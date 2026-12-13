@@ -1,0 +1,13 @@
+Create a UI that lets a user view a statemachine
+1. load a generated state machine from command line argument
+2. the state machine is depicted as a graph
+3. nodes on the graph are depicted as ovals
+4. edges on the graph are depicted as edges
+5. nodes may be clicked to get a detailed view that lists all the variables in the nodes
+6. edges have the name of the action or event which causes transition from one node to the next
+7. nodes may be formatted to emphasize based on filters that define them as desired or undesired
+7.1 selection works by having the user select a filter file to load via a menu
+7.2 on the screen where the user loads the filter, there are multiple options: show only filtered items, hide filtered items, emphasize filtered items in RED and BOLD, show all items without filter applied
+8. user pan zoom in and out and pan the view
+9. there is an option to same the model in different formats: jpg, mermaid
+10. there is a menu for loading models for viewing
