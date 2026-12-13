@@ -73,9 +73,22 @@ public class Program
         var outputPath = GetOptionValue(args, "--output", "-o");
 
         var filterPath = GetOptionValue(args, "--filter", "--filter");
+        var exportTypeOption = GetOptionValue(args, "--export-type", "--export-type");
+        var includeStateVariables = HasFlag(args, "--include-state-variables");
+
+        ExportType exportType;
+        try
+        {
+            exportType = ExportTypeParser.Parse(exportTypeOption);
+        }
+        catch (ArgumentException ex)
+        {
+            stderr.WriteLine(ex.Message);
+            return 1;
+        }
 
         var exportCommand = new ExportCommand();
-        exportCommand.Execute(filePath, outputPath, format, stdout, filterPath);
+        exportCommand.Execute(filePath, outputPath, format, stdout, filterPath, exportType, includeStateVariables);
         return 0;
     }
 
