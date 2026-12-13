@@ -31,6 +31,7 @@
   <ItemGroup>
     <ProjectReference Include="..\StateMaker\StateMaker.csproj" />
     <ProjectReference Include="..\StateMaker.Console\StateMaker.Console.csproj" />
+    <ProjectReference Include="..\StateMaker.Viewer\StateMaker.Viewer.csproj" />
   </ItemGroup>
 
 </Project>

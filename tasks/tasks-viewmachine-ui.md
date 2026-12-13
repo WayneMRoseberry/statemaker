@@ -6,7 +6,7 @@ Source PRD: [prd-viewmachine-ui.md](prd-viewmachine-ui.md)
 
 ### New project: `src/StateMaker.Viewer/` (its own executable)
 
-- `src/StateMaker.Viewer/StateMaker.Viewer.csproj` - ASP.NET Core web project (`Microsoft.NET.Sdk.Web`, `net6.0`) that references `StateMaker`. Add it to `StateMaker.sln`.
+- `src/StateMaker.Viewer/StateMaker.Viewer.csproj` - ASP.NET Core web project (`Microsoft.NET.Sdk.Web`, `net9.0` to match the other projects) that references `StateMaker`. Add it to `StateMaker.sln`.
 - `src/StateMaker.Viewer/Program.cs` - Entry point: parses arguments, starts the web server on `localhost`, prints the URL, opens the browser and maps the API endpoints.
 - `src/StateMaker.Viewer/ViewerOptions.cs` - Parsed command-line options (model file path, `--port`, `--no-browser`) and the default port.
 - `src/StateMaker.Viewer/ViewerSession.cs` - Holds the viewer's current state on the server: the original model JSON, the model file name, the loaded filter definition and file name, the display mode, and the last error. Builds the graph to send to the browser.
@@ -14,7 +14,7 @@ Source PRD: [prd-viewmachine-ui.md](prd-viewmachine-ui.md)
 - `src/StateMaker.Viewer/wwwroot/index.html` - The viewer page: menu bar, graph area, detail panel, status line, filter dialog and save dialog.
 - `src/StateMaker.Viewer/wwwroot/css/viewer.css` - Page layout and styles.
 - `src/StateMaker.Viewer/wwwroot/js/viewer.js` - Browser code: calls the API, draws the graph with Cytoscape.js, and handles clicks, menus, dialogs and saving.
-- `src/StateMaker.Viewer/wwwroot/lib/` - Local copies of `cytoscape.min.js`, `dagre.min.js` and `cytoscape-dagre.js`, so the viewer works offline. Include their license files.
+- `src/StateMaker.Viewer/wwwroot/lib/` - Local copies of `cytoscape.min.js` and `cytoscape-dagre.js` (4.x, which bundles dagre, so no separate `dagre.min.js` is needed), so the viewer works offline. License files and versions are in `lib/README.md`.
 
 ### Changes to the `StateMaker` library
 
@@ -63,25 +63,25 @@ Task order follows the PRD's guidance: the viewer is runnable from task 1.0 onwa
 
 ## Tasks
 
-- [ ] 0.0 Create feature branch
-  - [ ] 0.1 Check the current branch with `git branch --show-current`. If it is already `viewmachine`, use it. Otherwise create and check out a new branch: `git checkout -b feature/viewmachine-ui`.
+- [x] 0.0 Create feature branch
+  - [x] 0.1 Check the current branch with `git branch --show-current`. If it is already `viewmachine`, use it. Otherwise create and check out a new branch: `git checkout -b feature/viewmachine-ui`.
 
-- [ ] 1.0 Create the `StateMaker.Viewer` executable and show a model as a graph
-  - [ ] 1.1 Create `src/StateMaker.Viewer` as an empty ASP.NET Core project targeting `net6.0`, reference `src/StateMaker/StateMaker.csproj`, and add it to `StateMaker.sln`. Confirm `dotnet build --warnaserror` still passes.
-  - [ ] 1.2 Create `ViewerOptions` to parse arguments: an optional model file path, `--port <n>` (default `5000`), and `--no-browser` (for testing). Print a usage message and exit with code 1 for an invalid port or unknown option.
-  - [ ] 1.3 Add `ViewerOptionsTests` covering: no arguments, file only, file with `--port`, `--port` without a value, a non-numeric port, a port outside 1–65535, and an unknown option.
-  - [ ] 1.4 In `Program.cs`, bind Kestrel to `http://localhost:<port>` only, serve static files from `wwwroot`, and print `StateMaker Viewer running at http://localhost:<port>` to the console.
-  - [ ] 1.5 Open the default browser at that URL after the server starts (`Process.Start` with `UseShellExecute = true`), unless `--no-browser` was given. If opening the browser fails, keep running; the URL is already printed.
-  - [ ] 1.6 Create `ViewerSession` with a `LoadModelFromFile(path)` method that reads the file, imports it with `JsonImporter`, and stores the original JSON text and file name. Load the command-line file at startup.
-  - [ ] 1.7 Create `GraphDto` and a `ViewerSession.GetGraph()` method that converts the current model into it (state IDs, variables, attributes, `isStart`, transitions with rule names).
-  - [ ] 1.8 Add the endpoint `GET /api/graph` that returns `GetGraph()` as JSON.
-  - [ ] 1.9 Download Cytoscape.js, dagre and cytoscape-dagre into `wwwroot/lib/` with their license files.
-  - [ ] 1.10 Create `index.html`, `viewer.css` and `viewer.js` with the page layout from PRD section 6: a menu bar (buttons can be placeholders for now), the graph area, and the status line.
-  - [ ] 1.11 In `viewer.js`, fetch `/api/graph` on page load and draw it with Cytoscape: oval (`ellipse`) nodes labeled with the state ID only, directed edges with arrowheads labeled with the rule name, a thicker outline on the starting state, and the `dagre` layout running top to bottom.
-  - [ ] 1.12 Configure edges so that multiple transitions between the same two states are drawn separately with readable labels (`curve-style: bezier`), and so that self-transitions are drawn as loops.
-  - [ ] 1.13 Confirm that mouse-wheel zoom and drag-to-pan work (Cytoscape provides both), and fit the graph to the screen after the first layout.
-  - [ ] 1.14 Add `ViewerSessionTests` for loading a valid model and for the `GraphDto` contents (start state flag, transition rule names, variables).
-  - [ ] 1.15 Manual check: run the viewer on a sample machine file from `src/StateMaker.Tests/sampledata/` and confirm the graph appears in the browser.
+- [x] 1.0 Create the `StateMaker.Viewer` executable and show a model as a graph
+  - [x] 1.1 Create `src/StateMaker.Viewer` as an empty ASP.NET Core project targeting `net9.0` (the PRD says `net6.0`, but the existing projects target `net9.0`), reference `src/StateMaker/StateMaker.csproj`, and add it to `StateMaker.sln`. Confirm `dotnet build --warnaserror` still passes.
+  - [x] 1.2 Create `ViewerOptions` to parse arguments: an optional model file path, `--port <n>` (default `5000`), and `--no-browser` (for testing). Print a usage message and exit with code 1 for an invalid port or unknown option.
+  - [x] 1.3 Add `ViewerOptionsTests` covering: no arguments, file only, file with `--port`, `--port` without a value, a non-numeric port, a port outside 1–65535, and an unknown option.
+  - [x] 1.4 In `Program.cs`, bind Kestrel to `http://localhost:<port>` only, serve static files from `wwwroot`, and print `StateMaker Viewer running at http://localhost:<port>` to the console.
+  - [x] 1.5 Open the default browser at that URL after the server starts (`Process.Start` with `UseShellExecute = true`), unless `--no-browser` was given. If opening the browser fails, keep running; the URL is already printed.
+  - [x] 1.6 Create `ViewerSession` with a `LoadModelFromFile(path)` method that reads the file, imports it with `JsonImporter`, and stores the original JSON text and file name. Load the command-line file at startup.
+  - [x] 1.7 Create `GraphDto` and a `ViewerSession.GetGraph()` method that converts the current model into it (state IDs, variables, attributes, `isStart`, transitions with rule names).
+  - [x] 1.8 Add the endpoint `GET /api/graph` that returns `GetGraph()` as JSON.
+  - [x] 1.9 Download Cytoscape.js, dagre and cytoscape-dagre into `wwwroot/lib/` with their license files. (cytoscape-dagre 4.1.0 bundles dagre.)
+  - [x] 1.10 Create `index.html`, `viewer.css` and `viewer.js` with the page layout from PRD section 6: a menu bar (buttons can be placeholders for now), the graph area, and the status line.
+  - [x] 1.11 In `viewer.js`, fetch `/api/graph` on page load and draw it with Cytoscape: oval (`ellipse`) nodes labeled with the state ID only, directed edges with arrowheads labeled with the rule name, a thicker outline on the starting state, and the `dagre` layout running top to bottom.
+  - [x] 1.12 Configure edges so that multiple transitions between the same two states are drawn separately with readable labels (`curve-style: bezier`), and so that self-transitions are drawn as loops.
+  - [x] 1.13 Confirm that mouse-wheel zoom and drag-to-pan work (Cytoscape provides both), and fit the graph to the screen after the first layout.
+  - [x] 1.14 Add `ViewerSessionTests` for loading a valid model and for the `GraphDto` contents (start state flag, transition rule names, variables).
+  - [x] 1.15 Manual check: run the viewer on a sample machine file from `src/StateMaker.Tests/sampledata/` and confirm the graph appears in the browser.
 
 - [ ] 2.0 Add the state detail panel and zoom controls
   - [ ] 2.1 Add a right-hand side panel to `index.html` that is hidden by default.

@@ -1,0 +1,34 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>StateMaker Viewer</title>
+  <link rel="stylesheet" href="css/viewer.css">
+</head>
+<body>
+  <header id="menu-bar">
+    <nav class="menu">
+      <button type="button" id="menu-load-model" disabled title="Coming soon">Load Model</button>
+      <button type="button" id="menu-filter" disabled title="Coming soon">Filter</button>
+      <button type="button" id="menu-save-as" disabled title="Coming soon">Save As &#9662;</button>
+    </nav>
+    <span id="model-file-name"></span>
+  </header>
+
+  <div id="message-area" role="alert" hidden></div>
+
+  <main id="main-area">
+    <section id="graph-area">
+      <div id="cy"></div>
+      <div id="graph-placeholder" hidden></div>
+    </section>
+  </main>
+
+  <footer id="status-line" aria-live="polite"></footer>
+
+  <script src="lib/cytoscape.min.js"></script>
+  <script src="lib/cytoscape-dagre.js"></script>
+  <script src="js/viewer.js"></script>
+</body>
+</html>

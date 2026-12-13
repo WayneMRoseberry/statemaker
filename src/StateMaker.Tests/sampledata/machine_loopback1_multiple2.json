@@ -1,0 +1,20 @@
+{
+  "startingStateId": "S0",
+  "states": {
+    "S0": {
+      "step": 0
+    }
+  },
+  "transitions": [
+    {
+      "sourceStateId": "S0",
+      "targetStateId": "S0",
+      "ruleName": "return"
+    },
+    {
+      "sourceStateId": "S0",
+      "targetStateId": "S0",
+      "ruleName": "return 2"
+    }
+  ]
+}
