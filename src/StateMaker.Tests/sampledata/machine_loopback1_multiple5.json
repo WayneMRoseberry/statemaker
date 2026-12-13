@@ -1,0 +1,35 @@
+{
+  "startingStateId": "S0",
+  "states": {
+    "S0": {
+      "step": 0
+    }
+  },
+  "transitions": [
+    {
+      "sourceStateId": "S0",
+      "targetStateId": "S0",
+      "ruleName": "return"
+    },
+    {
+      "sourceStateId": "S0",
+      "targetStateId": "S0",
+      "ruleName": "return 2"
+    },
+    {
+      "sourceStateId": "S0",
+      "targetStateId": "S0",
+      "ruleName": "return 3"
+    },
+    {
+      "sourceStateId": "S0",
+      "targetStateId": "S0",
+      "ruleName": "return 4"
+    },
+    {
+      "sourceStateId": "S0",
+      "targetStateId": "S0",
+      "ruleName": "return 5"
+    }
+  ]
+}

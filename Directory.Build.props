@@ -5,5 +5,12 @@
     <EnforceCodeStyleInBuild>true</EnforceCodeStyleInBuild>
     <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
     <CheckEolTargetFramework>false</CheckEolTargetFramework>
+    <!--
+      The C# Dev Kit VS Code extension sets EnableProjectDataOnBuild=true in its terminals,
+      which runs an extra build task that needs the .NET 10 runtime. With only the .NET 9 SDK
+      installed, every build from a VS Code terminal then fails with MSB4062. Turning it off
+      only affects that optional caching step; Dev Kit's own design-time builds still work.
+    -->
+    <EnableProjectDataOnBuild>false</EnableProjectDataOnBuild>
   </PropertyGroup>
 </Project>
