@@ -83,15 +83,15 @@ Task order follows the PRD's guidance: the viewer is runnable from task 1.0 onwa
   - [x] 1.14 Add `ViewerSessionTests` for loading a valid model and for the `GraphDto` contents (start state flag, transition rule names, variables).
   - [x] 1.15 Manual check: run the viewer on a sample machine file from `src/StateMaker.Tests/sampledata/` and confirm the graph appears in the browser.
 
-- [ ] 2.0 Add the state detail panel and zoom controls
-  - [ ] 2.1 Add a right-hand side panel to `index.html` that is hidden by default.
-  - [ ] 2.2 When a node is clicked, show the panel with the state ID, a **Variables** section listing every variable, and an **Attributes** section that appears only when the state has attributes.
-  - [ ] 2.3 Format values so their type is clear: strings in quotes, numbers and booleans as plain values, and `null` as `null`. Make sure variable names and values are inserted as text, not HTML.
-  - [ ] 2.4 Add a close button to the panel. Clicking another node replaces the panel contents. Clicking an empty part of the graph does not close the panel.
-  - [ ] 2.5 Give the selected node a blue outline, and remove it when the panel closes or another node is selected.
-  - [ ] 2.6 Add **Zoom In**, **Zoom Out** and **Fit to Screen** buttons in a corner of the graph area.
-  - [ ] 2.7 Show the status line in the PRD requirement 37 format without a filter: "Showing 40 of 40 states · 52 of 52 transitions", using the visible and total counts from `GraphDto`.
-  - [ ] 2.8 Manual check: click several states and compare the panel with the model JSON file; try the zoom buttons.
+- [x] 2.0 Add the state detail panel and zoom controls
+  - [x] 2.1 Add a right-hand side panel to `index.html` that is hidden by default.
+  - [x] 2.2 When a node is clicked, show the panel with the state ID, a **Variables** section listing every variable, and an **Attributes** section that appears only when the state has attributes.
+  - [x] 2.3 Format values so their type is clear: strings in quotes, numbers and booleans as plain values, and `null` as `null`. Make sure variable names and values are inserted as text, not HTML.
+  - [x] 2.4 Add a close button to the panel. Clicking another node replaces the panel contents. Clicking an empty part of the graph does not close the panel.
+  - [x] 2.5 Give the selected node a blue outline, and remove it when the panel closes or another node is selected.
+  - [x] 2.6 Add **Zoom In**, **Zoom Out** and **Fit to Screen** buttons in a corner of the graph area.
+  - [x] 2.7 Show the status line in the PRD requirement 37 format without a filter: "Showing 40 of 40 states · 52 of 52 transitions", using the visible and total counts from `GraphDto`.
+  - [x] 2.8 Manual check: click several states and compare the panel with the model JSON file; try the zoom buttons.
 
 - [ ] 3.0 Add the Load Model menu and handle model errors
   - [ ] 3.1 Allow starting with no file argument. `GET /api/graph` then returns an empty graph, and the page shows "No model loaded. Use Load Model to open a state machine file." in the graph area.

@@ -9,8 +9,11 @@
   const FIT_MAX_ZOOM = 1.5;
   // Directions for the 1st, 2nd, ... self-loop on a state: right, left, lower right, lower left.
   const LOOP_DIRECTIONS = ['90deg', '-90deg', '135deg', '-135deg'];
+  const ZOOM_STEP = 1.25;
 
   let cy = null;
+  // ID of the state shown in the detail panel, or null when the panel is closed.
+  let detailStateId = null;
 
   // Styles. Classes such as "emphasized" and "selected" are added by later features,
   // so all node styling lives here in one place.
@@ -79,6 +82,21 @@
         'control-point-weights': (ele) => ele.scratch('controlPointWeights'),
         'control-point-distances': (ele) => ele.scratch('controlPointDistances'),
         'edge-distances': 'intersection'
+      }
+    },
+    {
+      // The state shown in the detail panel. Listed last so the blue outline wins over
+      // other node styles; the starting state keeps its thicker outline.
+      selector: 'node.selected',
+      style: {
+        'border-color': '#0969da',
+        'border-width': 3
+      }
+    },
+    {
+      selector: 'node.start.selected',
+      style: {
+        'border-width': 4
       }
     }
   ];
@@ -153,11 +171,22 @@
     el.hidden = !text;
   }
 
+  // "Showing 40 of 40 states · 52 of 52 transitions" (PRD requirement 37).
+  function formatStatus(graph) {
+    if (!graph.modelFileName) {
+      return '';
+    }
+    return `Showing ${graph.visibleStateCount} of ${graph.totalStateCount} states`
+      + ` \u00b7 ${graph.visibleTransitionCount} of ${graph.totalTransitionCount} transitions`;
+  }
+
   function renderGraph(graph) {
     document.getElementById('model-file-name').textContent = graph.modelFileName || '';
+    document.getElementById('status-line').textContent = formatStatus(graph);
 
     cy.elements().remove();
     cy.add(toElements(graph));
+    refreshDetailPanel();
 
     if (graph.states.length === 0) {
       setPlaceholder(graph.modelFileName
@@ -174,10 +203,104 @@
 
   // Sizes and centers the view so the whole graph fits, without zooming in past FIT_MAX_ZOOM.
   function fitToScreen() {
+    if (cy.elements().empty()) {
+      return;
+    }
     cy.fit(undefined, FIT_PADDING);
     if (cy.zoom() > FIT_MAX_ZOOM) {
       cy.zoom(FIT_MAX_ZOOM);
       cy.center();
+    }
+  }
+
+  // Zooms by the given factor around the middle of the graph area.
+  function zoomBy(factor) {
+    const level = Math.min(cy.maxZoom(), Math.max(cy.minZoom(), cy.zoom() * factor));
+    cy.zoom({ level, renderedPosition: { x: cy.width() / 2, y: cy.height() / 2 } });
+  }
+
+  // ---- State detail panel ----
+
+  // Shows a value so its type is clear: strings in quotes, numbers and booleans as they are,
+  // and null as null. Returns the text and a CSS class for the type.
+  function formatValue(value) {
+    if (value === null || value === undefined) {
+      return { text: 'null', type: 'null' };
+    }
+    switch (typeof value) {
+      case 'string':
+        return { text: JSON.stringify(value), type: 'string' };
+      case 'number':
+        return { text: String(value), type: 'number' };
+      case 'boolean':
+        return { text: String(value), type: 'boolean' };
+      default:
+        return { text: JSON.stringify(value), type: 'other' };
+    }
+  }
+
+  // Fills a <dl> with name/value pairs. Names and values are inserted as text, never as HTML.
+  function fillValueList(listElement, values) {
+    listElement.replaceChildren();
+    for (const [name, value] of Object.entries(values)) {
+      const formatted = formatValue(value);
+      const dt = document.createElement('dt');
+      dt.textContent = name;
+      const dd = document.createElement('dd');
+      dd.textContent = formatted.text;
+      dd.className = `value-${formatted.type}`;
+      listElement.append(dt, dd);
+    }
+  }
+
+  function setPanelVisible(visible) {
+    const panel = document.getElementById('detail-panel');
+    if (panel.hidden === !visible) {
+      return;
+    }
+    panel.hidden = !visible;
+    // The graph area changed size; tell Cytoscape so clicks and drawing stay aligned.
+    cy.resize();
+  }
+
+  function showStateDetails(node) {
+    cy.nodes('.selected').removeClass('selected');
+    node.addClass('selected');
+    detailStateId = node.id();
+
+    const state = node.data('state');
+    const variables = state.variables || {};
+    const attributes = state.attributes || {};
+
+    document.getElementById('detail-title').textContent = `State ${state.id}`;
+
+    fillValueList(document.getElementById('detail-variables'), variables);
+    document.getElementById('detail-no-variables').hidden = Object.keys(variables).length > 0;
+
+    const hasAttributes = Object.keys(attributes).length > 0;
+    fillValueList(document.getElementById('detail-attributes'), attributes);
+    document.getElementById('detail-attributes-section').hidden = !hasAttributes;
+
+    setPanelVisible(true);
+  }
+
+  function closeDetailPanel() {
+    cy.nodes('.selected').removeClass('selected');
+    detailStateId = null;
+    setPanelVisible(false);
+  }
+
+  // After the graph is redrawn: close the panel if its state is gone, otherwise refresh it
+  // with the state's new data (PRD requirement 22a).
+  function refreshDetailPanel() {
+    if (detailStateId === null) {
+      return;
+    }
+    const node = cy.getElementById(detailStateId);
+    if (node.empty()) {
+      closeDetailPanel();
+    } else {
+      showStateDetails(node);
     }
   }
 
@@ -200,8 +323,18 @@
       elements: [],
       minZoom: 0.05,
       maxZoom: 5,
-      boxSelectionEnabled: false
+      boxSelectionEnabled: false,
+      // The viewer tracks the selected state itself (the "selected" class), so Cytoscape's
+      // own selection is turned off. Clicking empty space then leaves the panel open.
+      autounselectify: true
     });
+
+    cy.on('tap', 'node', (event) => showStateDetails(event.target));
+    document.getElementById('detail-close').addEventListener('click', closeDetailPanel);
+    document.getElementById('zoom-in').addEventListener('click', () => zoomBy(ZOOM_STEP));
+    document.getElementById('zoom-out').addEventListener('click', () => zoomBy(1 / ZOOM_STEP));
+    document.getElementById('zoom-fit').addEventListener('click', fitToScreen);
+
     loadGraph();
   }
 

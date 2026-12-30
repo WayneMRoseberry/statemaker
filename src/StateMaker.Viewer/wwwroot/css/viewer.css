@@ -108,3 +108,137 @@ body {
   background: #f6f8fa;
   color: #57606a;
 }
+
+/* Zoom controls, bottom right corner of the graph area */
+#zoom-controls {
+  position: absolute;
+  right: 12px;
+  bottom: 12px;
+  display: flex;
+  gap: 4px;
+  z-index: 10;
+}
+
+#zoom-controls button {
+  min-width: 32px;
+  height: 32px;
+  padding: 0 8px;
+  font: inherit;
+  font-size: 16px;
+  line-height: 1;
+  border: 1px solid #d0d7de;
+  border-radius: 4px;
+  background: #ffffff;
+  box-shadow: 0 1px 2px rgba(31, 35, 40, 0.12);
+  cursor: pointer;
+}
+
+#zoom-controls #zoom-fit {
+  font-size: 13px;
+}
+
+#zoom-controls button:hover {
+  background: #eaeef2;
+}
+
+/* State detail panel, on the right of the graph */
+#detail-panel {
+  flex: 0 0 300px;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  overflow-y: auto;
+  border-left: 1px solid #d0d7de;
+  background: #ffffff;
+}
+
+#detail-panel[hidden] {
+  display: none;
+}
+
+.detail-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 10px 12px;
+  border-bottom: 1px solid #d0d7de;
+  background: #f6f8fa;
+}
+
+.detail-header h2 {
+  margin: 0;
+  font-size: 16px;
+  overflow-wrap: anywhere;
+}
+
+#detail-close {
+  flex: none;
+  width: 28px;
+  height: 28px;
+  font-size: 18px;
+  line-height: 1;
+  border: 1px solid transparent;
+  border-radius: 4px;
+  background: transparent;
+  cursor: pointer;
+}
+
+#detail-close:hover {
+  border-color: #d0d7de;
+  background: #eaeef2;
+}
+
+.detail-section {
+  padding: 8px 12px 12px;
+}
+
+.detail-section + .detail-section {
+  border-top: 1px solid #eaeef2;
+}
+
+.detail-section h3 {
+  margin: 4px 0 8px;
+  font-size: 13px;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: #57606a;
+}
+
+.value-list {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: 4px 12px;
+  margin: 0;
+}
+
+.value-list dt {
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.value-list dd {
+  margin: 0;
+  font-family: Consolas, "Cascadia Mono", monospace;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+.value-list dd.value-string {
+  color: #0a3069;
+}
+
+.value-list dd.value-number,
+.value-list dd.value-boolean {
+  color: #0550ae;
+}
+
+.value-list dd.value-null {
+  color: #6e7781;
+  font-style: italic;
+}
+
+.detail-empty {
+  margin: 0;
+  color: #6e7781;
+}

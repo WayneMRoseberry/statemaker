@@ -4,6 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>StateMaker Viewer</title>
+  <link rel="icon" href="data:,">
   <link rel="stylesheet" href="css/viewer.css">
 </head>
 <body>
@@ -22,7 +23,28 @@
     <section id="graph-area">
       <div id="cy"></div>
       <div id="graph-placeholder" hidden></div>
+      <div id="zoom-controls" role="group" aria-label="Zoom">
+        <button type="button" id="zoom-in" title="Zoom in" aria-label="Zoom in">+</button>
+        <button type="button" id="zoom-out" title="Zoom out" aria-label="Zoom out">&minus;</button>
+        <button type="button" id="zoom-fit" title="Fit to screen">Fit</button>
+      </div>
     </section>
+
+    <aside id="detail-panel" aria-labelledby="detail-title" hidden>
+      <div class="detail-header">
+        <h2 id="detail-title"></h2>
+        <button type="button" id="detail-close" title="Close" aria-label="Close state details">&times;</button>
+      </div>
+      <section class="detail-section">
+        <h3>Variables</h3>
+        <dl id="detail-variables" class="value-list"></dl>
+        <p id="detail-no-variables" class="detail-empty" hidden>This state has no variables.</p>
+      </section>
+      <section id="detail-attributes-section" class="detail-section" hidden>
+        <h3>Attributes</h3>
+        <dl id="detail-attributes" class="value-list"></dl>
+      </section>
+    </aside>
   </main>
 
   <footer id="status-line" aria-live="polite"></footer>

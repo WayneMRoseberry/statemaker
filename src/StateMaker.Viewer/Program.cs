@@ -53,7 +53,13 @@ public static class Program
         return 0;
     }
 
-    private static WebApplication CreateApp(ViewerSession session, string url)
+    /// <summary>
+    /// Builds the viewer's web app: static page files plus the API endpoints.
+    /// <paramref name="configure"/> lets tests change the builder before the app is built,
+    /// for example to run the app on an in-memory test server.
+    /// </summary>
+    public static WebApplication CreateApp(ViewerSession session, string url,
+        Action<WebApplicationBuilder>? configure = null)
     {
         var builder = WebApplication.CreateBuilder(new WebApplicationOptions
         {
@@ -62,10 +68,25 @@ public static class Program
         });
         builder.Logging.SetMinimumLevel(Microsoft.Extensions.Logging.LogLevel.Warning);
         builder.WebHost.UseUrls(url);
+        configure?.Invoke(builder);
 
         var app = builder.Build();
         app.UseDefaultFiles();
-        app.UseStaticFiles();
+        app.UseStaticFiles(new StaticFileOptions
+        {
+            // Without this the browser may reuse a saved copy of the page or its scripts from
+            // an earlier run (or an older viewer version) without asking the server.
+            // "no-cache" makes it check every time; unchanged files still come back as 304.
+            OnPrepareResponse = ctx => ctx.Context.Response.Headers.CacheControl = "no-cache",
+        });
+
+        // API results change as models and filters are loaded; the browser must never reuse one.
+        app.Use((context, next) =>
+        {
+            if (context.Request.Path.StartsWithSegments("/api", StringComparison.OrdinalIgnoreCase))
+                context.Response.Headers.CacheControl = "no-store";
+            return next(context);
+        });
 
         app.MapGet("/api/graph", () => session.GetGraph());
 

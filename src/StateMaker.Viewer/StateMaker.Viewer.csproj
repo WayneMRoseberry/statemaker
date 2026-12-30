@@ -5,6 +5,21 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
     <SuppressTfmSupportBuildWarnings>true</SuppressTfmSupportBuildWarnings>
+    <!--
+      Web projects run from their project folder under `dotnet run`, so a relative model path
+      typed at the repo root would be looked up in src/StateMaker.Viewer and not be found.
+      Run from the folder the command was typed in instead. Web files are found through
+      AppContext.BaseDirectory (see Program.cs), so they do not depend on this folder.
+    -->
+    <RunWorkingDirectory>$(MSBuildStartupDirectory)</RunWorkingDirectory>
+    <!--
+      Turn off the SDK's static web assets system. The viewer serves wwwroot from the build
+      output (copied by the Content item below), so it does not need it. With it on, builds
+      started from "E:\..." and from "e:\..." (for example a terminal and VS Code) put both
+      spellings of each file in the SDK's cache, and the next build fails with
+      "MSB4018: DiscoverPrecompressedAssets ... An item with the same key has already been added".
+    -->
+    <StaticWebAssetsEnabled>false</StaticWebAssetsEnabled>
   </PropertyGroup>
 
   <ItemGroup>
