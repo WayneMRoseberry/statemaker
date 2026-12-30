@@ -11,6 +11,12 @@ public sealed class ViewerSession
     private string? _modelFileName;
     private StateMachine? _model;
     private string? _startupError;
+    private FilterDefinition? _filter;
+    private string? _filterFileName;
+    private IReadOnlyList<FilterRuleDto>? _filterRules;
+    private ViewMode _mode = ViewMode.ShowAll;
+    // The visible part of the model, or null when no filter is loaded (the whole model shows).
+    private ViewFilterResult? _view;
 
     public string? ModelFileName
     {
@@ -21,6 +27,16 @@ public sealed class ViewerSession
     public string? OriginalJson
     {
         get { lock (_lock) { return _originalJson; } }
+    }
+
+    public string? FilterFileName
+    {
+        get { lock (_lock) { return _filterFileName; } }
+    }
+
+    public ViewMode Mode
+    {
+        get { lock (_lock) { return _mode; } }
     }
 
     /// <summary>
@@ -63,7 +79,8 @@ public sealed class ViewerSession
     }
 
     /// <summary>
-    /// Imports a state machine from JSON text and makes it the current model. Throws
+    /// Imports a state machine from JSON text, makes it the current model and unloads any
+    /// filter. Throws
     /// <see cref="ModelLoadException"/> if the text is not a valid state machine; the
     /// current model is kept in that case.
     /// </summary>
@@ -81,7 +98,99 @@ public sealed class ViewerSession
             _modelFileName = fileName;
             _model = model;
             _startupError = null;
+            ResetFilter();
         }
+    }
+
+    /// <summary>
+    /// Loads a filter definition and applies it. The first filter sets the mode to
+    /// <see cref="ViewMode.Emphasize"/>; replacing a loaded filter keeps the current mode.
+    /// Throws <see cref="FilterLoadException"/> if the filter is invalid or cannot be
+    /// evaluated on the current model; the previous filter and mode are kept in that case.
+    /// </summary>
+    public void LoadFilter(string fileName, string content)
+    {
+        ArgumentNullException.ThrowIfNull(fileName);
+        ArgumentNullException.ThrowIfNull(content);
+
+        lock (_lock)
+        {
+            if (_originalJson is null)
+                throw new FilterLoadException("Load a model before loading a filter.");
+            if (string.IsNullOrWhiteSpace(content))
+                throw new FilterLoadException("The file is empty.");
+
+            var mode = _filter is null ? ViewMode.Emphasize : _mode;
+            FilterDefinition filter;
+            ViewFilterResult view;
+            IReadOnlyList<int> ruleCounts;
+            try
+            {
+                filter = FilterDefinitionLoader.LoadFromJson(content);
+                view = ViewFilter.Apply(_originalJson, filter, ViewMode.Emphasize);
+                // Show All does not evaluate the conditions, so the filter always runs once
+                // above; a bad condition is then reported now and not on a later mode change.
+                if (mode != ViewMode.Emphasize)
+                    view = ViewFilter.Apply(_originalJson, filter, mode);
+                ruleCounts = ViewFilter.CountMatchesPerRule(_originalJson, filter);
+            }
+            catch (InvalidOperationException ex)
+            {
+                throw new FilterLoadException($"The file is not a valid filter definition. {ex.Message}", ex);
+            }
+            catch (Exception ex) when (ex is JsonParseException or ExpressionEvaluationException)
+            {
+                throw new FilterLoadException(ex.Message, ex);
+            }
+
+            _filter = filter;
+            _filterFileName = fileName;
+            _filterRules = filter.Filters
+                .Select((rule, i) => new FilterRuleDto(rule.Condition, rule.Attributes, ruleCounts[i]))
+                .ToList();
+            _mode = mode;
+            _view = view;
+        }
+    }
+
+    /// <summary>
+    /// Changes the display mode. Throws <see cref="InvalidOperationException"/> when the mode
+    /// needs a filter and none is loaded, and <see cref="NotSupportedException"/> for a mode
+    /// that is not available yet; the current mode is kept in both cases.
+    /// </summary>
+    public void SetMode(ViewMode mode)
+    {
+        lock (_lock)
+        {
+            if (_filter is null || _originalJson is null)
+            {
+                if (mode != ViewMode.ShowAll)
+                    throw new InvalidOperationException("Load a filter before choosing a display mode.");
+                return;
+            }
+
+            _view = ViewFilter.Apply(_originalJson, _filter, mode);
+            _mode = mode;
+        }
+    }
+
+    /// <summary>Unloads the filter and shows the whole model.</summary>
+    public void ClearFilter()
+    {
+        lock (_lock)
+        {
+            ResetFilter();
+        }
+    }
+
+    // Call only while holding _lock.
+    private void ResetFilter()
+    {
+        _filter = null;
+        _filterFileName = null;
+        _filterRules = null;
+        _mode = ViewMode.ShowAll;
+        _view = null;
     }
 
     private static StateMachine ImportModel(string content)
@@ -120,7 +229,7 @@ public sealed class ViewerSession
         return model;
     }
 
-    /// <summary>Converts the current model into the data sent to the browser.</summary>
+    /// <summary>Converts the visible part of the current model into the data sent to the browser.</summary>
     public GraphDto GetGraph()
     {
         lock (_lock)
@@ -128,16 +237,18 @@ public sealed class ViewerSession
             if (_model is null)
                 return GraphDto.Empty with { Error = _startupError };
 
-            var states = _model.States
+            var visible = _view?.StateMachine ?? _model;
+
+            var states = visible.States
                 .Select(kvp => new StateDto(
                     kvp.Key,
                     new Dictionary<string, object?>(kvp.Value.Variables),
                     new Dictionary<string, object?>(kvp.Value.Attributes),
-                    IsStart: kvp.Key == _model.StartingStateId,
-                    IsMatch: false))
+                    IsStart: kvp.Key == visible.StartingStateId,
+                    IsMatch: _view?.MatchingStateIds.Contains(kvp.Key) ?? false))
                 .ToList();
 
-            var transitions = _model.Transitions
+            var transitions = visible.Transitions
                 .Select((t, i) => new TransitionDto($"e{i}", t.SourceStateId, t.TargetStateId, t.RuleName))
                 .ToList();
 
@@ -146,10 +257,13 @@ public sealed class ViewerSession
                 states,
                 transitions,
                 VisibleStateCount: states.Count,
-                TotalStateCount: states.Count,
+                TotalStateCount: _model.States.Count,
                 VisibleTransitionCount: transitions.Count,
-                TotalTransitionCount: transitions.Count,
-                MatchedCount: 0,
+                TotalTransitionCount: _model.Transitions.Count,
+                MatchedCount: _view?.MatchingStateIds.Count ?? 0,
+                FilterFileName: _filterFileName,
+                Mode: _mode.ToString(),
+                FilterRules: _filterRules,
                 Error: _startupError);
         }
     }

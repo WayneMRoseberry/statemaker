@@ -62,7 +62,7 @@ This feature adds a **web-based viewer** for generated state machines. The user 
 19. The detail view must show the state ID and a list of **all** of the state's variables, with each variable's name and value.
 20. If the state has attributes (from a filter), the detail view must list them separately from the variables, under their own heading.
 21. Values must be shown in a way that makes their type clear: strings in quotes, numbers and booleans as plain values, and `null` shown as `null`.
-22. The user must be able to close the detail view. Clicking a different node must show that node's details instead. Clicking an empty part of the graph must not close the detail view.
+22. The user must be able to close the detail view. Clicking a different node must show that node's details instead. Clicking the selected node again, or clicking anywhere in the graph area outside a node, must deselect the node (remove its highlight) and close the detail view. Panning and zooming must not deselect it.
 22a. If the state shown in the detail view is no longer visible (because a filter or display mode hid it, the filter was cleared, or a new model was loaded), the detail view must close. If the state is still visible after a filter or mode change, the detail view must stay open and refresh, so attributes appear or disappear with the mode.
 
 ### 4.4 Pan and Zoom
@@ -79,6 +79,8 @@ This feature adds a **web-based viewer** for generated state machines. The user 
 29. The filter screen must show the name of the currently loaded filter file, or "No filter loaded."
 29a. Choosing a filter file loads it immediately. **Cancel** only closes the filter screen without applying a changed display-mode choice; it does not undo loading a filter file.
 29b. The filter screen must have a **Clear filter** button, enabled only when a filter is loaded. Clearing the filter unloads the filter file, shows the model with no filter (the same view as **Show all items (no filter)**), and the filter screen then shows "No filter loaded."
+29c. When a filter is loaded, the filter screen must show its rules, read-only and in file order. For each rule it must show the condition exactly as written in the file, the number of states in the model that match that rule on its own, and the attributes the rule adds (shown as in requirement 21), if any. The rules and counts are shown in every display mode, including **Show all items (no filter)**. A filter file with no rules must show "This filter has no rules."
+29d. The menu bar must show the name of the loaded filter file next to the model file name, marked "(off)" when the display mode is **Show all items (no filter)**. Nothing is shown when no filter is loaded.
 30. The filter screen must let the user choose exactly one of the following display modes:
     - **Show only filtered items**, with a sub-option the user must also choose (see requirements 30a and 30b). **Show all paths to state** is selected by default.
     - **Hide filtered items**: show every state except the matching states. Transitions to or from a hidden state must also be hidden.
@@ -118,7 +120,7 @@ This feature adds a **web-based viewer** for generated state machines. The user 
 - **Other input formats:** DOT, GraphML, and Mermaid files cannot be loaded.
 - **Other save formats:** Only JPG and Mermaid are supported for saving. PNG, SVG, DOT, GraphML, and JSON are not included.
 - **Editing:** The user cannot add, remove, move permanently, or change states, transitions, variables, or filter rules in the viewer.
-- **Writing filters in the UI:** Filters come only from filter files. There is no text box for typing conditions.
+- **Writing filters in the UI:** Filters come only from filter files. There is no text box for typing conditions. (The filter screen shows the loaded rules read-only; see requirement 29c.)
 - **Multiple filters at once:** Only one filter file can be loaded at a time.
 - **Custom styling from attributes:** Filter attributes are shown in the detail view but do not change node styling. The only emphasis style is red and bold.
 - **Remote access and multiple users:** The viewer is a local, single-user tool. It does not need authentication, and it must only listen on the local machine (`localhost`).
@@ -130,7 +132,7 @@ This feature adds a **web-based viewer** for generated state machines. The user 
 
 ```
 +--------------------------------------------------------------+
-| [Load Model] [Filter] [Save As ▾]           machine.json      |
+| [Load Model] [Filter] [Save As ▾]  machine.json · Filter: f.json |
 +--------------------------------------------------------------+
 |                                               | State S3      |
 |        ( S0 )                                 |---------------|
@@ -154,6 +156,10 @@ This feature adds a **web-based viewer** for generated state machines. The user 
 ```
 +----------------------- Filter -----------------------+
 | Filter file: undesired.json        [Choose file...]  |
+|                                                      |
+| Rules (a state matches if any rule is true):         |
+|  1. Status == 'Error'                      3 states  |
+|     severity="high"                                  |
 |                                                      |
 | Display mode:                                        |
 |  ( ) Show only filtered items                        |

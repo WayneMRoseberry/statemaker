@@ -1,0 +1,10 @@
+{
+  "filters": [
+    {
+      "condition": "branch == 'branch1'",
+      "attributes": {
+        "side": "one"
+      }
+    }
+  ]
+}

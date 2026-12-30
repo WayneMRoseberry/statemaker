@@ -1,0 +1,29 @@
+{
+  "filters": [
+    {
+      "condition": "step == 1",
+      "attributes": {
+        "text": "plain text",
+        "emptyText": "",
+        "numberLikeText": "42",
+        "integer": 42,
+        "negative": -7,
+        "decimal": 2.5,
+        "yes": true,
+        "no": false,
+        "nothing": null,
+        "html": "<b>not bold</b> & \"quoted\"",
+        "unicode": "café ✓",
+        "longText": "This is a long attribute value that should wrap inside the detail panel without pushing the panel wider or hiding the graph.",
+        "list": [
+          1,
+          2,
+          3
+        ],
+        "object": {
+          "nested": "value"
+        }
+      }
+    }
+  ]
+}

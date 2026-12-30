@@ -1,0 +1,10 @@
+{
+  "filters": [
+    {
+      "condition": "step == 4 && buy == 'done'",
+      "attributes": {
+        "outcome": "purchased"
+      }
+    }
+  ]
+}

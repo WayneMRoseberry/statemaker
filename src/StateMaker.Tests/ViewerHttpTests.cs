@@ -114,6 +114,53 @@ public sealed class ViewerHttpTests : IAsyncLifetime
         return graph.GetProperty("modelFileName").GetString();
     }
 
+    private async Task<(System.Net.HttpStatusCode Status, JsonElement Body)> Post(string path, object body)
+    {
+        using var response = await Client.PostAsJsonAsync(new Uri(path, UriKind.Relative), body);
+        return (response.StatusCode, await response.Content.ReadFromJsonAsync<JsonElement>());
+    }
+
+    [Fact]
+    public async Task FilterEndpoints_LoadChangeModeAndClear()
+    {
+        var filter = new { fileName = "f.json", content = """{ "filters": [ { "condition": "_stateId == 'S1'" } ] }""" };
+
+        var (status, graph) = await Post("/api/filter", filter);
+        Assert.Equal(System.Net.HttpStatusCode.OK, status);
+        Assert.Equal("f.json", graph.GetProperty("filterFileName").GetString());
+        Assert.Equal("Emphasize", graph.GetProperty("mode").GetString());
+        Assert.Equal(1, graph.GetProperty("matchedCount").GetInt32());
+
+        (status, graph) = await Post("/api/mode", new { mode = "ShowAll" });
+        Assert.Equal(System.Net.HttpStatusCode.OK, status);
+        Assert.Equal("ShowAll", graph.GetProperty("mode").GetString());
+        Assert.Equal("f.json", graph.GetProperty("filterFileName").GetString());
+
+        (status, graph) = await Post("/api/filter/clear", new { });
+        Assert.Equal(System.Net.HttpStatusCode.OK, status);
+        Assert.Equal(JsonValueKind.Null, graph.GetProperty("filterFileName").ValueKind);
+    }
+
+    [Fact]
+    public async Task FilterEndpoints_BadRequests_Return400WithError()
+    {
+        var cases = new (string Path, object Body, string Expected)[]
+        {
+            ("/api/filter", new { fileName = "f.json", content = "{}" }, "Could not load 'f.json'"),
+            ("/api/filter", new { fileName = "f.json" }, "must include a file name"),
+            ("/api/mode", new { mode = "Emphasize" }, "Load a filter"),
+            ("/api/mode", new { mode = "Sideways" }, "Unknown display mode 'Sideways'"),
+            ("/api/mode", new { }, "Unknown display mode"),
+        };
+
+        foreach (var (path, body, expected) in cases)
+        {
+            var (status, result) = await Post(path, body);
+            Assert.Equal(System.Net.HttpStatusCode.BadRequest, status);
+            Assert.Contains(expected, result.GetProperty("error").GetString(), StringComparison.Ordinal);
+        }
+    }
+
     [Fact]
     public async Task PostModel_ValidModel_ReturnsNewGraph()
     {

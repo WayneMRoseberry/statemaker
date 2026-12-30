@@ -82,24 +82,47 @@ public static class Program
         });
 
         app.MapGet("/api/graph", () => session.GetGraph());
-        app.MapPost("/api/model", (LoadFileRequest request) => LoadModel(session, request));
+        app.MapPost("/api/model", (LoadFileRequest request) => LoadFile(session, request, session.LoadModelFromJson));
+        app.MapPost("/api/filter", (LoadFileRequest request) => LoadFile(session, request, session.LoadFilter));
+        app.MapPost("/api/filter/clear", () =>
+        {
+            session.ClearFilter();
+            return session.GetGraph();
+        });
+        app.MapPost("/api/mode", (SetModeRequest request) => SetMode(session, request));
 
         return app;
     }
 
-    private static IResult LoadModel(ViewerSession session, LoadFileRequest request)
+    private static IResult LoadFile(ViewerSession session, LoadFileRequest request, Action<string, string> load)
     {
         if (string.IsNullOrEmpty(request.FileName) || request.Content is null)
             return Results.BadRequest(new ErrorResponse("The request must include a file name and its content."));
 
         try
         {
-            session.LoadModelFromJson(request.FileName, request.Content);
+            load(request.FileName, request.Content);
             return Results.Ok(session.GetGraph());
         }
-        catch (ModelLoadException ex)
+        catch (Exception ex) when (ex is ModelLoadException or FilterLoadException)
         {
             return Results.BadRequest(new ErrorResponse($"Could not load '{request.FileName}': {ex.Message}"));
+        }
+    }
+
+    private static IResult SetMode(ViewerSession session, SetModeRequest request)
+    {
+        if (!Enum.TryParse<ViewMode>(request.Mode, out var mode) || !Enum.IsDefined(mode))
+            return Results.BadRequest(new ErrorResponse($"Unknown display mode '{request.Mode}'."));
+
+        try
+        {
+            session.SetMode(mode);
+            return Results.Ok(session.GetGraph());
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or NotSupportedException)
+        {
+            return Results.BadRequest(new ErrorResponse(ex.Message));
         }
     }
 

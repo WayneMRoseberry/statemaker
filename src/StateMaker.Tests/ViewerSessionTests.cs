@@ -312,4 +312,234 @@ public class ViewerSessionTests
         session.LoadModelFromJson("small.json", SmallModelJson);
         Assert.Null(session.GetGraph().Error);
     }
+
+    // ---- Filters ----
+
+    // Matches S1 of SmallModelJson.
+    private const string CountFilterJson =
+        """{ "filters": [ { "condition": "count > 0", "attributes": { "tag": "late" } } ] }""";
+
+    // Matches S0 of SmallModelJson.
+    private const string NameFilterJson =
+        """{ "filters": [ { "condition": "name == 'start'", "attributes": { "tag": "first" } } ] }""";
+
+    private static ViewerSession SessionWithFilter()
+    {
+        var session = new ViewerSession();
+        session.LoadModelFromJson("small.json", SmallModelJson);
+        session.LoadFilter("count.json", CountFilterJson);
+        return session;
+    }
+
+    private static string[] MatchedIds(ViewerSession session) =>
+        session.GetGraph().States.Where(s => s.IsMatch).Select(s => s.Id).ToArray();
+
+    private static void AssertNoFilter(ViewerSession session)
+    {
+        var graph = session.GetGraph();
+        Assert.Null(session.FilterFileName);
+        Assert.Null(graph.FilterFileName);
+        Assert.Equal(ViewMode.ShowAll, session.Mode);
+        Assert.Equal("ShowAll", graph.Mode);
+        Assert.Equal(0, graph.MatchedCount);
+        Assert.All(graph.States, s => Assert.False(s.IsMatch));
+        Assert.All(graph.States, s => Assert.False(s.Attributes.ContainsKey("tag")));
+    }
+
+    [Fact]
+    public void LoadFilter_FirstFilter_EmphasizesMatches()
+    {
+        var session = SessionWithFilter();
+
+        var graph = session.GetGraph();
+        Assert.Equal("count.json", graph.FilterFileName);
+        Assert.Equal("Emphasize", graph.Mode);
+        Assert.Equal(1, graph.MatchedCount);
+        Assert.Equal(new[] { "S1" }, MatchedIds(session));
+        Assert.Equal(2, graph.VisibleStateCount);
+        Assert.Equal(2, graph.TotalStateCount);
+        Assert.Equal(3, graph.VisibleTransitionCount);
+        Assert.True(graph.States.Single(s => s.Id == "S0").IsStart);
+
+        var s1 = graph.States.Single(s => s.Id == "S1");
+        Assert.Equal("late", s1.Attributes["tag"]);
+        Assert.Equal("high", s1.Attributes["severity"]);
+        Assert.Empty(graph.States.Single(s => s.Id == "S0").Attributes);
+    }
+
+    [Fact]
+    public void LoadFilter_SecondFilter_ReplacesFirstAndKeepsMode()
+    {
+        var session = SessionWithFilter();
+        session.SetMode(ViewMode.ShowAll);
+
+        session.LoadFilter("name.json", NameFilterJson);
+
+        Assert.Equal("name.json", session.FilterFileName);
+        Assert.Equal(ViewMode.ShowAll, session.Mode);
+        Assert.Empty(MatchedIds(session));
+
+        session.SetMode(ViewMode.Emphasize);
+        Assert.Equal(new[] { "S0" }, MatchedIds(session));
+        Assert.False(session.GetGraph().States.Single(s => s.Id == "S1").Attributes.ContainsKey("tag"));
+    }
+
+    [Theory]
+    [InlineData(ViewMode.Emphasize)]
+    [InlineData(ViewMode.ShowAll)]
+    public void LoadFilter_BadFilter_KeepsPreviousFilterAndMode(ViewMode mode)
+    {
+        var badFilters = new (string Content, string Expected)[]
+        {
+            ("", "The file is empty."),
+            ("{ not json", "Invalid JSON at line 1"),
+            ("[]", "not a valid filter definition"),
+            ("""{ "states": {} }""", "must contain a 'filters' array"),
+            ("""{ "filters": [ { "attributes": {} } ] }""", "must contain a 'condition' field"),
+            ("""{ "filters": [ { "condition": 5 } ] }""", "not a valid filter definition"),
+            ("""{ "filters": [ { "condition": "missing == 1" } ] }""", "Undefined parameter"),
+        };
+        var session = SessionWithFilter();
+        session.SetMode(mode);
+
+        foreach (var (content, expected) in badFilters)
+        {
+            var ex = Assert.Throws<FilterLoadException>(() => session.LoadFilter("bad.json", content));
+
+            Assert.Contains(expected, ex.Message, StringComparison.Ordinal);
+            Assert.Equal("count.json", session.FilterFileName);
+            Assert.Equal(mode, session.Mode);
+        }
+
+        session.SetMode(ViewMode.Emphasize);
+        Assert.Equal(new[] { "S1" }, MatchedIds(session));
+    }
+
+    [Fact]
+    public void GetGraph_FilterRules_ShownInEveryModeUntilCleared()
+    {
+        var session = new ViewerSession();
+        session.LoadModelFromJson("small.json", SmallModelJson);
+        Assert.Null(session.GetGraph().FilterRules);
+
+        session.LoadFilter("two.json", """
+            { "filters": [
+                { "condition": "count  >= 0", "attributes": { "tag": "any", "level": 2 } },
+                { "condition": "count > 0" } ] }
+            """);
+
+        foreach (var mode in new[] { ViewMode.Emphasize, ViewMode.ShowAll })
+        {
+            session.SetMode(mode);
+            var rules = session.GetGraph().FilterRules;
+            Assert.NotNull(rules);
+            Assert.Equal(new[] { "count  >= 0", "count > 0" }, rules.Select(r => r.Condition));
+            Assert.Equal(new[] { 2, 1 }, rules.Select(r => r.MatchCount));
+            Assert.Equal("any", rules[0].Attributes["tag"]);
+            Assert.Equal(2, rules[0].Attributes["level"]);
+            Assert.Empty(rules[1].Attributes);
+        }
+
+        session.ClearFilter();
+        Assert.Null(session.GetGraph().FilterRules);
+    }
+
+    [Fact]
+    public void GetGraph_FilterWithNoRules_HasEmptyRuleList()
+    {
+        var session = new ViewerSession();
+        session.LoadModelFromJson("small.json", SmallModelJson);
+
+        session.LoadFilter("empty.json", """{ "filters": [] }""");
+
+        var rules = session.GetGraph().FilterRules;
+        Assert.NotNull(rules);
+        Assert.Empty(rules);
+    }
+
+    [Fact]
+    public void LoadFilter_NoModel_Throws()
+    {
+        var session = new ViewerSession();
+
+        Assert.Throws<FilterLoadException>(() => session.LoadFilter("count.json", CountFilterJson));
+        Assert.Null(session.FilterFileName);
+    }
+
+    [Fact]
+    public void LoadFilter_NoMatches_LoadsWithZeroMatched()
+    {
+        var session = new ViewerSession();
+        session.LoadModelFromJson("small.json", SmallModelJson);
+
+        session.LoadFilter("none.json", """{ "filters": [ { "condition": "count > 99" } ] }""");
+
+        var graph = session.GetGraph();
+        Assert.Equal("none.json", graph.FilterFileName);
+        Assert.Equal(0, graph.MatchedCount);
+        Assert.Equal(2, graph.VisibleStateCount);
+    }
+
+    [Fact]
+    public void SetMode_ShowAllAndBack_KeepsFilterLoaded()
+    {
+        var session = SessionWithFilter();
+
+        session.SetMode(ViewMode.ShowAll);
+        var graph = session.GetGraph();
+        Assert.Equal("count.json", graph.FilterFileName);
+        Assert.Equal(0, graph.MatchedCount);
+        Assert.False(graph.States.Single(s => s.Id == "S1").Attributes.ContainsKey("tag"));
+
+        session.SetMode(ViewMode.Emphasize);
+        Assert.Equal(new[] { "S1" }, MatchedIds(session));
+        Assert.Equal("late", session.GetGraph().States.Single(s => s.Id == "S1").Attributes["tag"]);
+    }
+
+    [Fact]
+    public void SetMode_NoFilter_OnlyShowAllIsAllowed()
+    {
+        var session = new ViewerSession();
+        session.LoadModelFromJson("small.json", SmallModelJson);
+
+        Assert.Throws<InvalidOperationException>(() => session.SetMode(ViewMode.Emphasize));
+        session.SetMode(ViewMode.ShowAll);
+
+        AssertNoFilter(session);
+    }
+
+    [Fact]
+    public void ClearFilter_UnloadsFilter_AndNextLoadEmphasizes()
+    {
+        var session = SessionWithFilter();
+        session.SetMode(ViewMode.ShowAll);
+
+        session.ClearFilter();
+        AssertNoFilter(session);
+
+        session.LoadFilter("name.json", NameFilterJson);
+        Assert.Equal(ViewMode.Emphasize, session.Mode);
+    }
+
+    [Fact]
+    public void LoadModelFromJson_Success_ClearsFilterAndMode()
+    {
+        var session = SessionWithFilter();
+
+        session.LoadModelFromJson("again.json", SmallModelJson);
+
+        Assert.Equal("again.json", session.ModelFileName);
+        AssertNoFilter(session);
+    }
+
+    [Fact]
+    public void LoadModelFromJson_Failure_KeepsFilter()
+    {
+        var session = SessionWithFilter();
+
+        Assert.Throws<ModelLoadException>(() => session.LoadModelFromJson("bad.json", "{}"));
+
+        Assert.Equal("count.json", session.FilterFileName);
+        Assert.Equal(new[] { "S1" }, MatchedIds(session));
+    }
 }

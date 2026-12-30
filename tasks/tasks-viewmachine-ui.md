@@ -12,6 +12,7 @@ Source PRD: [prd-viewmachine-ui.md](prd-viewmachine-ui.md)
 - `src/StateMaker.Viewer/ViewerSession.cs` - Holds the viewer's current state on the server: the original model JSON, the model file name, the loaded filter definition and file name, the display mode, and the last error. Builds the graph to send to the browser.
 - `src/StateMaker.Viewer/GraphDto.cs` - Data sent to the browser: states (ID, variables, attributes, isStart, isMatch), transitions (source, target, rule name), counts (visible, total, matched) and messages.
 - `src/StateMaker.Viewer/ModelLoadException.cs` - Thrown when a file is not a state machine the viewer can show; its message is shown to the user.
+- `src/StateMaker.Viewer/FilterLoadException.cs` - Thrown when a filter file is invalid or cannot be evaluated on the current model; its message is shown to the user.
 - `src/StateMaker.Viewer/ApiMessages.cs` - Request and error bodies for the API endpoints.
 - `src/StateMaker.Viewer/wwwroot/index.html` - The viewer page: menu bar, graph area, detail panel, status line, filter dialog and save dialog.
 - `src/StateMaker.Viewer/wwwroot/css/viewer.css` - Page layout and styles.
@@ -89,43 +90,50 @@ Task order follows the PRD's guidance: the viewer is runnable from task 1.0 onwa
   - [x] 2.1 Add a right-hand side panel to `index.html` that is hidden by default.
   - [x] 2.2 When a node is clicked, show the panel with the state ID, a **Variables** section listing every variable, and an **Attributes** section that appears only when the state has attributes.
   - [x] 2.3 Format values so their type is clear: strings in quotes, numbers and booleans as plain values, and `null` as `null`. Make sure variable names and values are inserted as text, not HTML.
-  - [x] 2.4 Add a close button to the panel. Clicking another node replaces the panel contents. Clicking an empty part of the graph does not close the panel.
+  - [x] 2.4 Add a close button to the panel. Clicking another node replaces the panel contents. (Clicking an empty part of the graph originally left the panel open; changed by 2.9.)
   - [x] 2.5 Give the selected node a blue outline, and remove it when the panel closes or another node is selected.
   - [x] 2.6 Add **Zoom In**, **Zoom Out** and **Fit to Screen** buttons in a corner of the graph area.
   - [x] 2.7 Show the status line in the PRD requirement 37 format without a filter: "Showing 40 of 40 states · 52 of 52 transitions", using the visible and total counts from `GraphDto`.
   - [x] 2.8 Manual check: click several states and compare the panel with the model JSON file; try the zoom buttons.
+  - [x] 2.9 Clicking the selected node again, or clicking outside a node, deselects it and closes the panel (PRD requirement 22). Panning and zooming keep the selection.
 
-- [ ] 3.0 Add the Load Model menu and handle model errors
+- [x] 3.0 Add the Load Model menu and handle model errors
   - [x] 3.1 Allow starting with no file argument. `GET /api/graph` then returns an empty graph, and the page shows "No model loaded. Use Load Model to open a state machine file." in the graph area.
   - [x] 3.2 Add `ViewerSession.LoadModelFromJson(fileName, content)`. It must import into a temporary variable first and replace the current model only if the import succeeds, so a failed load keeps the previous model.
-  - [ ] 3.3 Loading a model successfully must clear any loaded filter and set the display mode back to Show All. (Waiting on 4.4: no filter or mode exists yet. Do the reset in `ViewerSession.LoadModelFromJson`, where every model load ends.)
+  - [x] 3.3 Loading a model successfully must clear any loaded filter and set the display mode back to Show All.
   - [x] 3.4 Add the endpoint `POST /api/model` that receives the file name and file content and returns the new graph on success, or an error message with HTTP 400 on failure.
   - [x] 3.5 Connect the **Load Model** menu item to a hidden `<input type="file" accept=".json">`. Read the chosen file in the browser, post it, redraw the graph and fit it to the screen. Close the detail panel.
   - [x] 3.6 Show the model file name in the menu bar.
   - [x] 3.7 Show errors in a visible message area (not only in the browser console) for: invalid JSON, a JSON file that is not a state machine, and an empty file.
   - [x] 3.8 At startup, if the command-line file is missing or invalid, print the error to the console, keep the server running, and show the same error on the page.
-  - [ ] 3.9 Add `ViewerSessionTests` for: loading a second model, a failed load keeping the previous model, a missing file at startup, and a model load clearing the filter. (All done except the last, which waits on 3.3.)
+  - [x] 3.9 Add `ViewerSessionTests` for: loading a second model, a failed load keeping the previous model, a missing file at startup, and a model load clearing the filter.
   - [x] 3.10 Manual check: start with no file, load a model, then try loading a non-model JSON file and confirm the first model stays on screen.
 
-- [ ] 4.0 Add the Filter screen with Emphasize and Show All modes
-  - [ ] 4.1 Create the `ViewMode` enum with `ShowAll`, `Emphasize`, `ShowOnlyAllPaths`, `ShowOnlyShortestPath` and `Hide`.
-  - [ ] 4.2 Create `ViewFilter` with a method that takes the original model JSON, a `FilterDefinition` and a `ViewMode`, and returns the visible `StateMachine` and the set of matching state IDs. It must re-import a fresh copy with `JsonImporter` and use `FilterEngine.Apply` to find matches. Implement only `ShowAll` (return the unfiltered copy, no matches) and `Emphasize` (return the filtered copy with attributes, all states visible) in this task.
-  - [ ] 4.3 Add `ViewFilterTests` for `ShowAll` and `Emphasize`, including that the original model is unchanged and that attributes appear only on matching states.
-  - [ ] 4.4 Add `ViewerSession.LoadFilter(fileName, content)` using `FilterDefinitionLoader.LoadFromJson`. Run the filter once while loading, so condition errors (such as an undefined variable) are reported at load time. On any error, keep the previous filter and mode unchanged.
-  - [ ] 4.5 Set the mode on a successful filter load (PRD requirement 32): if no filter was loaded before, set it to `Emphasize`; if a filter was already loaded, keep the current mode.
-  - [ ] 4.6 Add `ViewerSession.SetMode(mode)`. Setting a mode other than `ShowAll` with no filter loaded must return an error.
-  - [ ] 4.6a Add `ViewerSession.ClearFilter()`: unload the filter and its file name and set the mode to `ShowAll`. The next filter load then counts as a first load (mode `Emphasize`).
-  - [ ] 4.7 Update `GetGraph()` to use `ViewFilter`, set `isMatch` on matching states, and include the matched count and the filter file name.
-  - [ ] 4.8 Add endpoints `POST /api/filter` (file name and content), `POST /api/mode` (mode name) and `POST /api/filter/clear`. Each returns the new graph or an error with HTTP 400.
-  - [ ] 4.9 Build the filter dialog from PRD section 6: the current filter file name or "No filter loaded", a **Choose file** button, the display-mode radio buttons (Show Only with its sub-options **Show all paths to state** and **Show shortest path only**, Hide, Emphasize, Show All), **Clear filter**, and **Cancel** / **Apply**. Disable the mode options and **Clear filter** until a filter is loaded. For now, also disable the modes that tasks 5.0 and 6.0 add.
-  - [ ] 4.9a Choosing a filter file loads it right away and redraws the graph (PRD requirement 29a). **Apply** applies the selected display mode. **Cancel** closes the dialog without applying a changed mode choice; it does not unload a file that was just chosen. **Clear filter** calls `POST /api/filter/clear` and updates the dialog to "No filter loaded".
-  - [ ] 4.10 Style matching states in `Emphasize` mode with a red outline and bold label text. Write the styling so tasks 5.0 and 6.0 can reuse it for the Show Only modes.
-  - [ ] 4.11 Update the status line when a filter is active, in the PRD requirement 37 format: "Showing 40 of 40 states · 52 of 52 transitions · 3 matched filter".
-  - [ ] 4.12 When a filter matches no states, show "Filter matched 0 states." in the message area.
-  - [ ] 4.13 Show filter errors (file not valid JSON, rule missing `condition`, condition fails to evaluate) in the message area with the error text from the library.
-  - [ ] 4.14 Fit the graph to the screen after every filter load, mode change and filter clear. If the detail panel is open (PRD requirement 22a): close it when its state is no longer visible; otherwise refresh it so attributes appear or disappear with the mode.
-  - [ ] 4.15 Add `ViewerSessionTests` for: loading a filter, `Emphasize` on the first load, loading a second filter while in a non-default mode keeps that mode, a bad filter keeping the previous filter, switching to `ShowAll` and back without reloading the file, setting a mode with no filter loaded, clearing the filter, a load after clearing using `Emphasize`, and a model load clearing the filter and mode (completes 3.3 and 3.9).
-  - [ ] 4.16 Manual check: load a sample model and a filter, check the red/bold states, switch to Show All and back, load a second filter, then use **Clear filter**.
+- [x] 4.0 Add the Filter screen with Emphasize and Show All modes
+  - [x] 4.1 Create the `ViewMode` enum with `ShowAll`, `Emphasize`, `ShowOnlyAllPaths`, `ShowOnlyShortestPath` and `Hide`.
+  - [x] 4.2 Create `ViewFilter` with a method that takes the original model JSON, a `FilterDefinition` and a `ViewMode`, and returns the visible `StateMachine` and the set of matching state IDs. It must re-import a fresh copy with `JsonImporter` and use `FilterEngine.Apply` to find matches. Implement only `ShowAll` (return the unfiltered copy, no matches) and `Emphasize` (return the filtered copy with attributes, all states visible) in this task.
+  - [x] 4.3 Add `ViewFilterTests` for `ShowAll` and `Emphasize`, including that the original model is unchanged and that attributes appear only on matching states.
+  - [x] 4.4 Add `ViewerSession.LoadFilter(fileName, content)` using `FilterDefinitionLoader.LoadFromJson`. Run the filter once while loading, so condition errors (such as an undefined variable) are reported at load time. On any error, keep the previous filter and mode unchanged.
+  - [x] 4.5 Set the mode on a successful filter load (PRD requirement 32): if no filter was loaded before, set it to `Emphasize`; if a filter was already loaded, keep the current mode.
+  - [x] 4.6 Add `ViewerSession.SetMode(mode)`. Setting a mode other than `ShowAll` with no filter loaded must return an error.
+  - [x] 4.6a Add `ViewerSession.ClearFilter()`: unload the filter and its file name and set the mode to `ShowAll`. The next filter load then counts as a first load (mode `Emphasize`).
+  - [x] 4.7 Update `GetGraph()` to use `ViewFilter`, set `isMatch` on matching states, and include the matched count and the filter file name.
+  - [x] 4.8 Add endpoints `POST /api/filter` (file name and content), `POST /api/mode` (mode name) and `POST /api/filter/clear`. Each returns the new graph or an error with HTTP 400.
+  - [x] 4.9 Build the filter dialog from PRD section 6: the current filter file name or "No filter loaded", a **Choose file** button, the display-mode radio buttons (Show Only with its sub-options **Show all paths to state** and **Show shortest path only**, Hide, Emphasize, Show All), **Clear filter**, and **Cancel** / **Apply**. Disable the mode options and **Clear filter** until a filter is loaded. For now, also disable the modes that tasks 5.0 and 6.0 add.
+  - [x] 4.9a Choosing a filter file loads it right away and redraws the graph (PRD requirement 29a). **Apply** applies the selected display mode. **Cancel** closes the dialog without applying a changed mode choice; it does not unload a file that was just chosen. **Clear filter** calls `POST /api/filter/clear` and updates the dialog to "No filter loaded".
+  - [x] 4.10 Style matching states in `Emphasize` mode with a red outline and bold label text. Write the styling so tasks 5.0 and 6.0 can reuse it for the Show Only modes.
+  - [x] 4.11 Update the status line when a filter is active, in the PRD requirement 37 format: "Showing 40 of 40 states · 52 of 52 transitions · 3 matched filter".
+  - [x] 4.12 When a filter matches no states, show "Filter matched 0 states." in the message area.
+  - [x] 4.13 Show filter errors (file not valid JSON, rule missing `condition`, condition fails to evaluate) in the message area with the error text from the library.
+  - [x] 4.14 Fit the graph to the screen after every filter load, mode change and filter clear. If the detail panel is open (PRD requirement 22a): close it when its state is no longer visible; otherwise refresh it so attributes appear or disappear with the mode.
+  - [x] 4.15 Add `ViewerSessionTests` for: loading a filter, `Emphasize` on the first load, loading a second filter while in a non-default mode keeps that mode, a bad filter keeping the previous filter, switching to `ShowAll` and back without reloading the file, setting a mode with no filter loaded, clearing the filter, a load after clearing using `Emphasize`, and a model load clearing the filter and mode.
+  - [x] 4.16 Manual check: load a sample model and a filter, check the red/bold states, switch to Show All and back, load a second filter, then use **Clear filter**.
+  - [x] 4.17 Show the loaded filter's rules (PRD requirements 29c and 29d).
+    - [x] 4.17a Add `ViewFilter.CountMatchesPerRule`, which counts the states each rule matches on its own, with tests for overlapping rules, a rule with no matches, and a filter with no rules.
+    - [x] 4.17b Include the rules (condition, attributes, match count) in `GraphDto` in every display mode, and none when no filter is loaded. Add `ViewerSessionTests` for this.
+    - [x] 4.17c Show the rules as a read-only list in the filter dialog, inserting conditions and attributes as text, not HTML. Show "This filter has no rules." for an empty filter.
+    - [x] 4.17d Show the filter file name next to the model name in the menu bar, with "(off)" in Show All mode.
+    - [x] 4.17e Manual check: load `filter_multiple_rules.json`, `filter_attribute_types.json`, `filter_no_attributes.json` and `filter_empty_rules.json` and compare the dialog with the files.
 
 - [ ] 5.0 Add the Show Only → Show all paths to state mode and the Hide mode
   - [ ] 5.1 In `ViewFilter`, implement `ShowOnlyAllPaths` with the existing `PathFilter`: show the matching states plus every state and transition on any path from the starting state to a matching state. Matching states that cannot be reached from the start are left out (PRD requirement 30c). Return the matching state IDs that are visible, so the browser can emphasize them.

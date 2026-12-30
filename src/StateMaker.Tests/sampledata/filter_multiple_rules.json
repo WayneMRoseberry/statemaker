@@ -1,0 +1,24 @@
+{
+  "filters": [
+    {
+      "condition": "step >= 3",
+      "attributes": {
+        "priority": "low",
+        "late": true
+      }
+    },
+    {
+      "condition": "step >= 5",
+      "attributes": {
+        "priority": "high",
+        "review": "needed"
+      }
+    },
+    {
+      "condition": "step == 0",
+      "attributes": {
+        "role": "start"
+      }
+    }
+  ]
+}

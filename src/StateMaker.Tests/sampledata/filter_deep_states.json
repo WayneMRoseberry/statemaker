@@ -1,0 +1,10 @@
+{
+  "filters": [
+    {
+      "condition": "step >= 9",
+      "attributes": {
+        "depth": "deep"
+      }
+    }
+  ]
+}

@@ -1,0 +1,10 @@
+{
+  "filters": [
+    {
+      "condition": "cart == 'fish'",
+      "attributes": {
+        "item": "fish"
+      }
+    }
+  ]
+}

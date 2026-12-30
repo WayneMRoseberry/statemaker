@@ -1,0 +1,7 @@
+{
+  "rules": [
+    {
+      "condition": "step == 1"
+    }
+  ]
+}

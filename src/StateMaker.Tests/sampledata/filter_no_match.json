@@ -1,0 +1,10 @@
+{
+  "filters": [
+    {
+      "condition": "step > 1000",
+      "attributes": {
+        "matched": true
+      }
+    }
+  ]
+}

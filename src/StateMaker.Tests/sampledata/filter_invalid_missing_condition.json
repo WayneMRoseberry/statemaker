@@ -1,0 +1,15 @@
+{
+  "filters": [
+    {
+      "condition": "step == 1",
+      "attributes": {
+        "ok": true
+      }
+    },
+    {
+      "attributes": {
+        "severity": "high"
+      }
+    }
+  ]
+}

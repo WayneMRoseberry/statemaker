@@ -10,10 +10,16 @@
   // Directions for the 1st, 2nd, ... self-loop on a state: right, left, lower right, lower left.
   const LOOP_DIRECTIONS = ['90deg', '-90deg', '135deg', '-135deg'];
   const ZOOM_STEP = 1.25;
+  // Display modes the server supports so far; the others stay disabled in the filter dialog.
+  const SUPPORTED_MODES = new Set(['Emphasize', 'ShowAll']);
 
   let cy = null;
   // ID of the state shown in the detail panel, or null when the panel is closed.
   let detailStateId = null;
+  // The graph on screen, as last returned by the server.
+  let currentGraph = null;
+  // True while a request that changes the graph is running; further ones are ignored.
+  let busy = false;
 
   // Styles. Classes such as "emphasized" and "selected" are added by later features,
   // so all node styling lives here in one place.
@@ -36,6 +42,21 @@
     },
     {
       selector: 'node.start',
+      style: {
+        'border-width': 4
+      }
+    },
+    {
+      // States that match the filter, in every mode that emphasizes matches.
+      selector: 'node.match',
+      style: {
+        'border-color': '#ff0000',
+        'border-width': 3,
+        'font-weight': 'bold'
+      }
+    },
+    {
+      selector: 'node.start.match',
       style: {
         'border-width': 4
       }
@@ -98,6 +119,16 @@
       style: {
         'border-width': 4
       }
+    },
+    {
+      // A matching state keeps its red outline while selected; the blue one goes around it.
+      selector: 'node.match.selected',
+      style: {
+        'border-color': '#ff0000',
+        'outline-color': '#0969da',
+        'outline-width': 3,
+        'outline-offset': 2
+      }
     }
   ];
 
@@ -122,7 +153,7 @@
     const nodes = graph.states.map((s) => ({
       group: 'nodes',
       data: { id: s.id, state: s },
-      classes: s.isStart ? 'start' : ''
+      classes: [s.isStart ? 'start' : '', s.isMatch ? 'match' : ''].join(' ').trim()
     }));
 
     // Count transitions per pair of states (either direction). Pairs with more than one
@@ -165,26 +196,62 @@
     el.hidden = !text;
   }
 
-  // Shows an error above the graph, or hides the message area when there is no text.
-  function showError(text) {
-    const el = document.getElementById('message-area');
-    el.textContent = text || '';
-    el.hidden = !text;
+  // Shows a message above the graph, and in the filter dialog because the dialog covers the
+  // page while it is open. No text hides the message.
+  function showMessage(text, isError) {
+    for (const id of ['message-area', 'filter-message']) {
+      const el = document.getElementById(id);
+      el.textContent = text || '';
+      el.hidden = !text;
+      el.classList.toggle('info', !isError);
+    }
     // The graph area may have changed size; keep clicks and drawing aligned.
     cy.resize();
   }
 
-  // "Showing 40 of 40 states · 52 of 52 transitions" (PRD requirement 37).
+  function showError(text) {
+    showMessage(text, true);
+  }
+
+  // A filter is active when one is loaded and the mode uses it.
+  function isFilterActive(graph) {
+    return Boolean(graph.filterFileName) && graph.mode !== 'ShowAll';
+  }
+
+  // Shows what the user should know about a graph the server just returned.
+  function showGraphMessage(graph) {
+    if (graph.error) {
+      // The file given on the command line could not be loaded.
+      showError(graph.error);
+    } else if (isFilterActive(graph) && graph.matchedCount === 0) {
+      showMessage('Filter matched 0 states.', false);
+    } else {
+      showMessage('');
+    }
+  }
+
+  // "Showing 40 of 40 states · 52 of 52 transitions · 3 matched filter" (PRD requirement 37).
+  // The last part appears only while a filter is active.
   function formatStatus(graph) {
     if (!graph.modelFileName) {
       return '';
     }
     return `Showing ${graph.visibleStateCount} of ${graph.totalStateCount} states`
-      + ` \u00b7 ${graph.visibleTransitionCount} of ${graph.totalTransitionCount} transitions`;
+      + ` \u00b7 ${graph.visibleTransitionCount} of ${graph.totalTransitionCount} transitions`
+      + (isFilterActive(graph) ? ` \u00b7 ${graph.matchedCount} matched filter` : '');
   }
 
   function renderGraph(graph) {
+    currentGraph = graph;
+    // Before drawing: a message changes the height the graph has to fit into.
+    showGraphMessage(graph);
+    document.getElementById('menu-filter').disabled = !graph.modelFileName;
     document.getElementById('model-file-name').textContent = graph.modelFileName || '';
+    const filterName = document.getElementById('active-filter-name');
+    filterName.hidden = !graph.filterFileName;
+    filterName.textContent = graph.filterFileName
+      ? `Filter: ${graph.filterFileName}${isFilterActive(graph) ? '' : ' (off)'}`
+      : '';
     document.getElementById('status-line').textContent = formatStatus(graph);
 
     cy.elements().remove();
@@ -313,51 +380,153 @@
       if (!response.ok) {
         throw new Error(`Server returned ${response.status} ${response.statusText}`);
       }
-      const graph = await response.json();
-      // Set when the file given on the command line could not be loaded.
-      showError(graph.error);
-      renderGraph(graph);
+      renderGraph(await response.json());
     } catch (err) {
       showError(`Could not load the graph: ${err.message}`);
     }
   }
 
-  // Posts a file the user picked and returns the new graph. Throws an Error with a message
-  // for the user when the server rejects the file or cannot be reached.
-  async function postFile(url, file) {
-    const content = await file.text();
+  // Posts a request and returns the new graph. Throws an Error with a message for the user
+  // when the server rejects the request or cannot be reached.
+  async function postJson(url, body) {
     let response;
     try {
       response = await fetch(url, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ fileName: file.name, content })
+        body: JSON.stringify(body)
       });
     } catch {
       throw new Error('Could not reach the viewer server. Check that it is still running.');
     }
     if (!response.ok) {
-      const body = await response.json().catch(() => null);
-      throw new Error((body && body.error)
-        || `Could not load '${file.name}': the server returned ${response.status} ${response.statusText}`);
+      const result = await response.json().catch(() => null);
+      throw new Error((result && result.error)
+        || `The server returned ${response.status} ${response.statusText}`);
     }
     return response.json();
   }
 
-  // Loads the picked model file. On an error the current graph stays on screen.
-  async function loadModelFile(file) {
-    const button = document.getElementById('menu-load-model');
-    button.disabled = true;
+  async function postFile(url, file) {
+    return postJson(url, { fileName: file.name, content: await file.text() });
+  }
+
+  // Runs a request that returns a new graph and draws it. On an error, shows the message and
+  // keeps the current graph. Returns whether it worked.
+  async function updateGraph(request, beforeRender) {
+    if (busy) {
+      return false;
+    }
+    busy = true;
     try {
-      const graph = await postFile('/api/model', file);
-      showError('');
-      // The same state ID in another model is a different state, so do not keep the panel open.
-      closeDetailPanel();
+      const graph = await request();
+      if (beforeRender) {
+        beforeRender();
+      }
       renderGraph(graph);
+      return true;
     } catch (err) {
       showError(err.message);
+      return false;
     } finally {
-      button.disabled = false;
+      busy = false;
+    }
+  }
+
+  function loadModelFile(file) {
+    // The same state ID in another model is a different state, so do not keep the panel open.
+    return updateGraph(() => postFile('/api/model', file), closeDetailPanel);
+  }
+
+  // Calls onFile with the file the user picks in a hidden file input.
+  function onFilePicked(inputId, onFile) {
+    const input = document.getElementById(inputId);
+    input.addEventListener('change', () => {
+      const file = input.files[0];
+      // Clear the picker so choosing the same file again (after editing it) still loads it.
+      input.value = '';
+      if (file) {
+        onFile(file);
+      }
+    });
+  }
+
+  // ---- Filter dialog ----
+
+  // Lists the loaded filter's rules. Everything is inserted as text, never as HTML.
+  function showFilterRules(rules) {
+    document.getElementById('filter-rules-section').hidden = !rules;
+    document.getElementById('filter-no-rules').hidden = !rules || rules.length > 0;
+
+    const items = (rules || []).map((rule) => {
+      const condition = document.createElement('code');
+      condition.textContent = rule.condition;
+      const count = document.createElement('span');
+      count.className = 'rule-count';
+      count.textContent = rule.matchCount === 1 ? '1 state' : `${rule.matchCount} states`;
+      const main = document.createElement('div');
+      main.className = 'rule-main';
+      main.append(condition, count);
+
+      const item = document.createElement('li');
+      item.append(main);
+      const attributes = Object.entries(rule.attributes);
+      if (attributes.length > 0) {
+        const line = document.createElement('div');
+        line.className = 'rule-attributes';
+        line.textContent = attributes
+          .map(([name, value]) => `${name}=${formatValue(value).text}`)
+          .join(', ');
+        item.append(line);
+      }
+      return item;
+    });
+    document.getElementById('filter-rules').replaceChildren(...items);
+  }
+
+  // Makes the dialog show the filter file, rules and display mode that are in use now.
+  function syncFilterDialog() {
+    const hasFilter = Boolean(currentGraph.filterFileName);
+    document.getElementById('filter-file-name').textContent =
+      currentGraph.filterFileName || 'No filter loaded';
+    document.getElementById('filter-clear').disabled = !hasFilter;
+    showFilterRules(currentGraph.filterRules);
+
+    for (const radio of document.querySelectorAll('#filter-modes input')) {
+      radio.disabled = !hasFilter || !SUPPORTED_MODES.has(radio.value);
+      if (radio.name === 'mode') {
+        radio.checked = radio.value === currentGraph.mode;
+      }
+    }
+  }
+
+  function openFilterDialog() {
+    syncFilterDialog();
+    // Do not repeat an older message, for example from loading a model.
+    document.getElementById('filter-message').hidden = true;
+    document.getElementById('filter-dialog').showModal();
+  }
+
+  function closeFilterDialog() {
+    document.getElementById('filter-dialog').close();
+  }
+
+  async function loadFilterFile(file) {
+    if (await updateGraph(() => postFile('/api/filter', file))) {
+      syncFilterDialog();
+    }
+  }
+
+  async function clearFilter() {
+    if (await updateGraph(() => postJson('/api/filter/clear', {}))) {
+      syncFilterDialog();
+    }
+  }
+
+  async function applyFilterMode() {
+    const mode = document.querySelector('#filter-modes input[name="mode"]:checked').value;
+    if (mode === currentGraph.mode || await updateGraph(() => postJson('/api/mode', { mode }))) {
+      closeFilterDialog();
     }
   }
 
@@ -370,26 +539,35 @@
       maxZoom: 5,
       boxSelectionEnabled: false,
       // The viewer tracks the selected state itself (the "selected" class), so Cytoscape's
-      // own selection is turned off. Clicking empty space then leaves the panel open.
+      // own selection is turned off.
       autounselectify: true
     });
 
-    const modelInput = document.getElementById('model-file-input');
-    document.getElementById('menu-load-model').addEventListener('click', () => modelInput.click());
-    modelInput.addEventListener('change', () => {
-      const file = modelInput.files[0];
-      // Clear the picker so choosing the same file again (after editing it) still loads it.
-      modelInput.value = '';
-      if (file) {
-        loadModelFile(file);
+    const onClick = (id, handler) => document.getElementById(id).addEventListener('click', handler);
+    onClick('menu-load-model', () => document.getElementById('model-file-input').click());
+    onFilePicked('model-file-input', loadModelFile);
+
+    onClick('menu-filter', openFilterDialog);
+    onClick('filter-choose', () => document.getElementById('filter-file-input').click());
+    onFilePicked('filter-file-input', loadFilterFile);
+    onClick('filter-clear', clearFilter);
+    onClick('filter-cancel', closeFilterDialog);
+    onClick('filter-apply', applyFilterMode);
+
+    // Clicking a state selects it. Clicking it again, or anywhere outside a state, deselects.
+    // Dragging to pan is not a tap, so it keeps the selection.
+    cy.on('tap', (event) => {
+      const isNode = event.target !== cy && event.target.isNode();
+      if (isNode && event.target.id() !== detailStateId) {
+        showStateDetails(event.target);
+      } else {
+        closeDetailPanel();
       }
     });
-
-    cy.on('tap', 'node', (event) => showStateDetails(event.target));
-    document.getElementById('detail-close').addEventListener('click', closeDetailPanel);
-    document.getElementById('zoom-in').addEventListener('click', () => zoomBy(ZOOM_STEP));
-    document.getElementById('zoom-out').addEventListener('click', () => zoomBy(1 / ZOOM_STEP));
-    document.getElementById('zoom-fit').addEventListener('click', fitToScreen);
+    onClick('detail-close', closeDetailPanel);
+    onClick('zoom-in', () => zoomBy(ZOOM_STEP));
+    onClick('zoom-out', () => zoomBy(1 / ZOOM_STEP));
+    onClick('zoom-fit', fitToScreen);
 
     loadGraph();
   }

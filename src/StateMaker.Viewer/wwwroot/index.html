@@ -12,10 +12,13 @@
     <nav class="menu">
       <button type="button" id="menu-load-model">Load Model</button>
       <input type="file" id="model-file-input" accept=".json" hidden>
-      <button type="button" id="menu-filter" disabled title="Coming soon">Filter</button>
+      <button type="button" id="menu-filter" disabled>Filter</button>
       <button type="button" id="menu-save-as" disabled title="Coming soon">Save As &#9662;</button>
     </nav>
-    <span id="model-file-name"></span>
+    <div class="file-names">
+      <span id="model-file-name"></span>
+      <span id="active-filter-name" hidden></span>
+    </div>
   </header>
 
   <div id="message-area" role="alert" hidden></div>
@@ -49,6 +52,37 @@
   </main>
 
   <footer id="status-line" aria-live="polite"></footer>
+
+  <dialog id="filter-dialog" aria-labelledby="filter-title">
+    <h2 id="filter-title">Filter</h2>
+    <div class="filter-file">
+      <span>Filter file: <strong id="filter-file-name">No filter loaded</strong></span>
+      <button type="button" id="filter-choose">Choose file&hellip;</button>
+      <input type="file" id="filter-file-input" accept=".json" hidden>
+    </div>
+    <p id="filter-message" role="alert" hidden></p>
+    <section id="filter-rules-section" aria-labelledby="filter-rules-title" hidden>
+      <h3 id="filter-rules-title">Rules <small>(a state matches if any rule is true)</small></h3>
+      <ol id="filter-rules"></ol>
+      <p id="filter-no-rules" class="detail-empty" hidden>This filter has no rules.</p>
+    </section>
+    <!-- Radio values are ViewMode names, except ShowOnly, whose sub-option gives the mode. -->
+    <fieldset id="filter-modes">
+      <legend>Display mode</legend>
+      <label><input type="radio" name="mode" value="ShowOnly"> Show only filtered items</label>
+      <label class="sub-option"><input type="radio" name="show-only" value="ShowOnlyAllPaths" checked> Show all paths to state</label>
+      <label class="sub-option"><input type="radio" name="show-only" value="ShowOnlyShortestPath"> Show shortest path only</label>
+      <label><input type="radio" name="mode" value="Hide"> Hide filtered items</label>
+      <label><input type="radio" name="mode" value="Emphasize"> Emphasize filtered items (red, bold)</label>
+      <label><input type="radio" name="mode" value="ShowAll"> Show all items (no filter)</label>
+    </fieldset>
+    <div class="dialog-buttons">
+      <button type="button" id="filter-clear">Clear filter</button>
+      <span class="spacer"></span>
+      <button type="button" id="filter-cancel">Cancel</button>
+      <button type="button" id="filter-apply">Apply</button>
+    </div>
+  </dialog>
 
   <script src="lib/cytoscape.min.js"></script>
   <script src="lib/cytoscape-dagre.js"></script>
