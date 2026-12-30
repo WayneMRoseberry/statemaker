@@ -11,7 +11,8 @@
   const LOOP_DIRECTIONS = ['90deg', '-90deg', '135deg', '-135deg'];
   const ZOOM_STEP = 1.25;
   // Display modes the server supports so far; the others stay disabled in the filter dialog.
-  const SUPPORTED_MODES = new Set(['Emphasize', 'ShowAll']);
+  // 'ShowOnly' is the dialog's choice that has sub-options, not a mode of its own.
+  const SUPPORTED_MODES = new Set(['ShowOnly', 'ShowOnlyAllPaths', 'Hide', 'Emphasize', 'ShowAll']);
 
   let cy = null;
   // ID of the state shown in the detail panel, or null when the panel is closed.
@@ -218,15 +219,39 @@
     return Boolean(graph.filterFileName) && graph.mode !== 'ShowAll';
   }
 
+  function isShowOnlyMode(mode) {
+    return mode.startsWith('ShowOnly');
+  }
+
+  // Explains a filter result that would otherwise look wrong, or returns ''.
+  function filterNotice(graph) {
+    if (!isFilterActive(graph) || graph.totalStateCount === 0) {
+      return '';
+    }
+    if (graph.matchedCount === 0) {
+      return 'Filter matched 0 states.';
+    }
+    if (graph.states.length === 0) {
+      return isShowOnlyMode(graph.mode)
+        ? `Filter matched ${graph.matchedCount} ${graph.matchedCount === 1 ? 'state' : 'states'},`
+          + ' but none can be reached from the starting state.'
+        : 'Filter matched every state, so all states are hidden.';
+    }
+    return '';
+  }
+
   // Shows what the user should know about a graph the server just returned.
   function showGraphMessage(graph) {
     if (graph.error) {
       // The file given on the command line could not be loaded.
       showError(graph.error);
-    } else if (isFilterActive(graph) && graph.matchedCount === 0) {
-      showMessage('Filter matched 0 states.', false);
     } else {
-      showMessage('');
+      showMessage(filterNotice(graph), false);
+      if (graph.states.length === 0) {
+        // The empty graph area shows the notice (see renderGraph); do not repeat it above.
+        document.getElementById('message-area').hidden = true;
+        cy.resize();
+      }
     }
   }
 
@@ -260,7 +285,7 @@
 
     if (graph.states.length === 0) {
       setPlaceholder(graph.modelFileName
-        ? 'The model has no states.'
+        ? filterNotice(graph) || 'The model has no states.'
         : 'No model loaded. Use Load Model to open a state machine file.');
       return;
     }
@@ -492,11 +517,28 @@
     document.getElementById('filter-clear').disabled = !hasFilter;
     showFilterRules(currentGraph.filterRules);
 
-    for (const radio of document.querySelectorAll('#filter-modes input')) {
+    const showOnly = isShowOnlyMode(currentGraph.mode);
+    const choice = showOnly ? 'ShowOnly' : currentGraph.mode;
+    const subChoice = showOnly ? currentGraph.mode : 'ShowOnlyAllPaths';
+    for (const radio of document.querySelectorAll('#filter-modes input[name="mode"]')) {
       radio.disabled = !hasFilter || !SUPPORTED_MODES.has(radio.value);
-      if (radio.name === 'mode') {
-        radio.checked = radio.value === currentGraph.mode;
-      }
+      radio.checked = radio.value === choice;
+    }
+    for (const radio of document.querySelectorAll('#filter-modes input[name="show-only"]')) {
+      radio.checked = radio.value === subChoice;
+    }
+    updateShowOnlyOptions();
+  }
+
+  function checkedValue(name) {
+    return document.querySelector(`#filter-modes input[name="${name}"]:checked`).value;
+  }
+
+  // The sub-options can be used only while "Show only filtered items" is selected.
+  function updateShowOnlyOptions() {
+    const enabled = Boolean(currentGraph.filterFileName) && checkedValue('mode') === 'ShowOnly';
+    for (const radio of document.querySelectorAll('#filter-modes input[name="show-only"]')) {
+      radio.disabled = !enabled || !SUPPORTED_MODES.has(radio.value);
     }
   }
 
@@ -524,7 +566,8 @@
   }
 
   async function applyFilterMode() {
-    const mode = document.querySelector('#filter-modes input[name="mode"]:checked').value;
+    const choice = checkedValue('mode');
+    const mode = choice === 'ShowOnly' ? checkedValue('show-only') : choice;
     if (mode === currentGraph.mode || await updateGraph(() => postJson('/api/mode', { mode }))) {
       closeFilterDialog();
     }
@@ -553,6 +596,7 @@
     onClick('filter-clear', clearFilter);
     onClick('filter-cancel', closeFilterDialog);
     onClick('filter-apply', applyFilterMode);
+    document.getElementById('filter-modes').addEventListener('change', updateShowOnlyOptions);
 
     // Clicking a state selects it. Clicking it again, or anywhere outside a state, deselects.
     // Dragging to pan is not a tap, so it keeps the selection.

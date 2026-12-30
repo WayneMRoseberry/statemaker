@@ -83,6 +83,119 @@ public class ViewFilterTests
         AssertSameMachine(new JsonImporter().Import(ModelJson), result.StateMachine);
     }
 
+    // ---- Show Only (all paths) and Hide ----
+
+    /// <summary>Builds model JSON from "A>B" transitions. States are listed first, the first
+    /// one is the start, and each has its own ID as the variable "id".</summary>
+    private static string Model(string states, string transitions)
+    {
+        var ids = states.Split(' ');
+        var stateJson = ids.Select(id => $"\"{id}\": {{ \"id\": \"{id}\" }}");
+        var transitionJson = transitions.Split(' ', StringSplitOptions.RemoveEmptyEntries)
+            .Select(t => t.Split('>'))
+            .Select(p => $"{{ \"sourceStateId\": \"{p[0]}\", \"targetStateId\": \"{p[1]}\", \"ruleName\": \"r\" }}");
+        return $"{{ \"startingStateId\": \"{ids[0]}\", \"states\": {{ {string.Join(", ", stateJson)} }}, "
+            + $"\"transitions\": [ {string.Join(", ", transitionJson)} ] }}";
+    }
+
+    private static string StateList(StateMachine machine) => string.Join(' ', machine.States.Keys);
+
+    private static string TransitionList(StateMachine machine) =>
+        string.Join(' ', machine.Transitions.Select(t => $"{t.SourceStateId}>{t.TargetStateId}"));
+
+    [Theory]
+    // Branches that merge before the match: both are kept, the dead end D is not.
+    [InlineData("A B C D E F", "A>B A>C B>D B>E C>E E>F", "id == 'F'", "A B C E F", "A>B A>C B>E C>E E>F")]
+    // A longer and a shorter path to the match are both kept.
+    [InlineData("A B C D", "A>B B>C A>C C>D", "id == 'C'", "A B C", "A>B B>C A>C")]
+    // A cycle on the way to the match, and one leading back from it.
+    [InlineData("A B C D", "A>B B>A B>C C>B C>D", "id == 'C'", "A B C", "A>B B>A B>C C>B")]
+    // The start matches: it is shown alone, or with the paths to other matches.
+    [InlineData("A B C", "A>B B>C", "id == 'A'", "A", "")]
+    [InlineData("A B C", "A>B B>C", "id == 'A' || id == 'B'", "A B", "A>B")]
+    // An unreachable match (X) is left out when another match can be reached.
+    [InlineData("A B X", "A>B X>B", "id == 'B' || id == 'X'", "A B", "A>B")]
+    // Several transitions between two states are all kept.
+    [InlineData("A B", "A>B A>B", "id == 'B'", "A B", "A>B A>B")]
+    public void ShowOnlyAllPaths_KeepsEveryPathToMatches(
+        string states, string transitions, string condition, string expectedStates, string expectedTransitions)
+    {
+        var result = ViewFilter.Apply(Model(states, transitions), Filter(condition), ViewMode.ShowOnlyAllPaths);
+
+        Assert.Equal(expectedStates, StateList(result.StateMachine));
+        Assert.Equal(expectedTransitions, TransitionList(result.StateMachine));
+        Assert.Equal("A", result.StateMachine.StartingStateId);
+        foreach (var (id, state) in result.StateMachine.States)
+            Assert.Equal(result.MatchingStateIds.Contains(id), state.Attributes.ContainsKey("tag"));
+    }
+
+    [Theory]
+    [InlineData("id == 'nothing'", 0)]
+    [InlineData("id == 'X'", 1)]
+    public void ShowOnlyAllPaths_NoReachableMatch_IsEmpty(string condition, int matchedCount)
+    {
+        var result = ViewFilter.Apply(Model("A B X", "A>B X>B"), Filter(condition), ViewMode.ShowOnlyAllPaths);
+
+        Assert.Empty(result.StateMachine.States);
+        Assert.Empty(result.StateMachine.Transitions);
+        Assert.Null(result.StateMachine.StartingStateId);
+        Assert.Empty(result.MatchingStateIds);
+        Assert.Equal(matchedCount, result.MatchedCount);
+    }
+
+    [Fact]
+    public void ShowOnlyAllPaths_UnreachableMatch_IsCountedButNotListed()
+    {
+        var result = ViewFilter.Apply(Model("A B X", "A>B X>B"), Filter("id != 'A'"), ViewMode.ShowOnlyAllPaths);
+
+        Assert.Equal(new[] { "B" }, result.MatchingStateIds);
+        Assert.Equal(2, result.MatchedCount);
+    }
+
+    [Theory]
+    [InlineData("machine_2branch_merge_10deep.json")]
+    [InlineData("machine_cart_3options_select_buy_2loopback.json")]
+    [InlineData("machine_doubleloopchain_4chain_20states.json")]
+    [InlineData("machine_empty_transition_list.json")]
+    public void ShowOnlyAllPaths_EqualsPathFilterOutput(string fileName)
+    {
+        var json = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "sampledata", fileName));
+        foreach (var condition in new[] { "step == 2", "step == 4", "step >= 9", "step % 2 == 0", "_stateId == 'S4'" })
+        {
+            var filtered = new FilterEngine(new ExpressionEvaluator()).Apply(new JsonImporter().Import(json), Filter(condition));
+            var expected = new PathFilter(filtered.StateMachine, filtered.SelectedStateIds).Filter();
+
+            var actual = ViewFilter.Apply(json, Filter(condition), ViewMode.ShowOnlyAllPaths);
+
+            Assert.Equal(expected.StartingStateId, actual.StateMachine.StartingStateId);
+            Assert.Equal(expected.States.OrderBy(s => s.Key, StringComparer.Ordinal),
+                actual.StateMachine.States.OrderBy(s => s.Key, StringComparer.Ordinal));
+            Assert.Equal(TransitionList(expected), TransitionList(actual.StateMachine));
+        }
+    }
+
+    [Theory]
+    // C can no longer be reached from the start; it is still shown.
+    [InlineData("id == 'B'", "A C", "C>A", "A", 1)]
+    // Transitions into and out of a hidden state go; the others stay.
+    [InlineData("id == 'C'", "A B", "A>B B>B", "A", 1)]
+    // The start is hidden like any other state, and no other state takes its place.
+    [InlineData("id == 'A'", "B C", "B>B B>C", null, 1)]
+    [InlineData("id == 'nothing'", "A B C", "A>B B>B B>C C>A", "A", 0)]
+    [InlineData("id != ''", "", "", null, 3)]
+    public void Hide_RemovesMatchesAndTheirTransitions(
+        string condition, string expectedStates, string expectedTransitions, string? expectedStart, int matchedCount)
+    {
+        var result = ViewFilter.Apply(Model("A B C", "A>B B>B B>C C>A"), Filter(condition), ViewMode.Hide);
+
+        Assert.Equal(expectedStates, StateList(result.StateMachine));
+        Assert.Equal(expectedTransitions, TransitionList(result.StateMachine));
+        Assert.Equal(expectedStart, result.StateMachine.StartingStateId);
+        Assert.Empty(result.MatchingStateIds);
+        Assert.Equal(matchedCount, result.MatchedCount);
+        Assert.All(result.StateMachine.States.Values, s => Assert.Empty(s.Attributes));
+    }
+
     [Fact]
     public void CountMatchesPerRule_CountsEachRuleOnItsOwn_InOrder()
     {

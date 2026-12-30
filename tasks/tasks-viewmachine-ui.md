@@ -135,17 +135,17 @@ Task order follows the PRD's guidance: the viewer is runnable from task 1.0 onwa
     - [x] 4.17d Show the filter file name next to the model name in the menu bar, with "(off)" in Show All mode.
     - [x] 4.17e Manual check: load `filter_multiple_rules.json`, `filter_attribute_types.json`, `filter_no_attributes.json` and `filter_empty_rules.json` and compare the dialog with the files.
 
-- [ ] 5.0 Add the Show Only → Show all paths to state mode and the Hide mode
-  - [ ] 5.1 In `ViewFilter`, implement `ShowOnlyAllPaths` with the existing `PathFilter`: show the matching states plus every state and transition on any path from the starting state to a matching state. Matching states that cannot be reached from the start are left out (PRD requirement 30c). Return the matching state IDs that are visible, so the browser can emphasize them.
-  - [ ] 5.2 Add `ViewFilterTests` for `ShowOnlyAllPaths`: branching and merging graphs (every path is kept), cycles, the start state itself matching, 0 matches (empty graph), only unreachable matches (empty graph), and results equal to `PathFilter` output.
-  - [ ] 5.3 In `ViewFilter`, implement `Hide`: remove every matching state and every transition to or from a matching state. Following PRD requirements 30 and 30e, the starting state is hidden too if it matches, and the result has no start marker.
-  - [ ] 5.4 Add `ViewFilterTests` for `Hide`: 0 matches (full graph), every state matching (empty graph), and the starting state matching.
-  - [ ] 5.5 Make sure states left disconnected in Hide mode still appear and the dagre layout places them without overlapping.
-  - [ ] 5.6 Enable **Show Only**, its **Show all paths to state** sub-option, and **Hide** in the filter dialog. Enable the Show Only sub-options only when Show Only is selected, and select **Show all paths to state** by default. Keep **Show shortest path only** disabled until task 6.0.
-  - [ ] 5.7 In `ShowOnlyAllPaths` mode, draw matching states with the red outline and bold label from task 4.10. States shown only because they are on a path keep the normal style (PRD requirement 30d).
-  - [ ] 5.8 When Show Only produces an empty graph, show "Filter matched 0 states." inside the graph area.
-  - [ ] 5.9 Status line: use the PRD requirement 37 format for every mode, for example "Showing 12 of 40 states · 15 of 52 transitions · 3 matched filter".
-  - [ ] 5.10 Manual check: on a branching sample model with a filter that matches a few deep states, try Show all paths to state and Hide. Compare Show all paths to state with the output of `statemaker.console filter`, and confirm matches are red and bold while the states on the way to them are not.
+- [x] 5.0 Add the Show Only → Show all paths to state mode and the Hide mode
+  - [x] 5.1 In `ViewFilter`, implement `ShowOnlyAllPaths` with the existing `PathFilter`: show the matching states plus every state and transition on any path from the starting state to a matching state. Matching states that cannot be reached from the start are left out (PRD requirement 30c). Return the matching state IDs that are visible, so the browser can emphasize them.
+  - [x] 5.2 Add `ViewFilterTests` for `ShowOnlyAllPaths`: branching and merging graphs (every path is kept), cycles, the start state itself matching, 0 matches (empty graph), only unreachable matches (empty graph), and results equal to `PathFilter` output.
+  - [x] 5.3 In `ViewFilter`, implement `Hide`: remove every matching state and every transition to or from a matching state. Following PRD requirements 30 and 30e, the starting state is hidden too if it matches, and the result has no start marker.
+  - [x] 5.4 Add `ViewFilterTests` for `Hide`: 0 matches (full graph), every state matching (empty graph), and the starting state matching.
+  - [x] 5.5 Make sure states left disconnected in Hide mode still appear and the dagre layout places them without overlapping.
+  - [x] 5.6 Enable **Show Only**, its **Show all paths to state** sub-option, and **Hide** in the filter dialog. Enable the Show Only sub-options only when Show Only is selected, and select **Show all paths to state** by default. Keep **Show shortest path only** disabled until task 6.0.
+  - [x] 5.7 In `ShowOnlyAllPaths` mode, draw matching states with the red outline and bold label from task 4.10. States shown only because they are on a path keep the normal style (PRD requirement 30d).
+  - [x] 5.8 When Show Only produces an empty graph, show "Filter matched 0 states." inside the graph area. If states matched but none can be reached from the start, say that instead. When Hide empties the graph, say that every state matched.
+  - [x] 5.9 Status line: use the PRD requirement 37 format for every mode, for example "Showing 12 of 40 states · 15 of 52 transitions · 3 matched filter".
+  - [x] 5.10 Manual check: on a branching sample model with a filter that matches a few deep states, try Show all paths to state and Hide. Compare Show all paths to state with the output of `statemaker.console filter`, and confirm matches are red and bold while the states on the way to them are not.
 
 - [ ] 6.0 Add the Show Only → Show shortest path only mode
   - [ ] 6.1 Create `ShortestPathFilter`: run a breadth-first search from the starting state, record each state's parent, and keep the starting state, each reachable matching state, and the states on the shortest path from the start to each of them. Keep only the transitions along those paths.

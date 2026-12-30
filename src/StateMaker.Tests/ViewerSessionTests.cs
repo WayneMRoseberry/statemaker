@@ -497,6 +497,36 @@ public class ViewerSessionTests
     }
 
     [Fact]
+    public void GetGraph_HideAndShowOnly_CountVisibleTotalAndMatched()
+    {
+        var session = SessionWithFilter();
+
+        // Hides S1, and with it every transition.
+        session.SetMode(ViewMode.Hide);
+        var graph = session.GetGraph();
+        Assert.Equal(new[] { "S0" }, graph.States.Select(s => s.Id));
+        Assert.Equal((1, 2), (graph.VisibleStateCount, graph.TotalStateCount));
+        Assert.Equal((0, 3), (graph.VisibleTransitionCount, graph.TotalTransitionCount));
+        Assert.Equal(1, graph.MatchedCount);
+
+        // Replacing the filter keeps Hide; S0 is the start, so nothing is marked as the start.
+        session.LoadFilter("name.json", NameFilterJson);
+        graph = session.GetGraph();
+        Assert.Equal("Hide", graph.Mode);
+        Assert.Equal(new[] { "S1" }, graph.States.Select(s => s.Id));
+        Assert.All(graph.States, s => Assert.False(s.IsStart));
+
+        session.SetMode(ViewMode.ShowOnlyAllPaths);
+        graph = session.GetGraph();
+        Assert.Equal("ShowOnlyAllPaths", graph.Mode);
+        Assert.Equal(new[] { "S0" }, MatchedIds(session));
+        Assert.Equal((1, 2), (graph.VisibleStateCount, graph.TotalStateCount));
+
+        session.SetMode(ViewMode.ShowAll);
+        Assert.Equal(2, session.GetGraph().VisibleStateCount);
+    }
+
+    [Fact]
     public void SetMode_NoFilter_OnlyShowAllIsAllowed()
     {
         var session = new ViewerSession();

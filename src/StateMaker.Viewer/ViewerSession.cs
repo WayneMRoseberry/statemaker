@@ -260,7 +260,7 @@ public sealed class ViewerSession
                 TotalStateCount: _model.States.Count,
                 VisibleTransitionCount: transitions.Count,
                 TotalTransitionCount: _model.Transitions.Count,
-                MatchedCount: _view?.MatchingStateIds.Count ?? 0,
+                MatchedCount: _view?.MatchedCount ?? 0,
                 FilterFileName: _filterFileName,
                 Mode: _mode.ToString(),
                 FilterRules: _filterRules,
