@@ -15,18 +15,11 @@ public static class Program
         }
 
         var session = new ViewerSession();
-        if (options.ModelFilePath is not null)
+        if (options.ModelFilePath is not null
+            && !session.TryLoadStartupModel(options.ModelFilePath, out var loadError))
         {
-            try
-            {
-                session.LoadModelFromFile(options.ModelFilePath);
-            }
-            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException
-                or InvalidOperationException or JsonParseException or KeyNotFoundException
-                or StateDoesNotExistException or System.Text.Json.JsonException)
-            {
-                Console.Error.WriteLine($"Error loading '{options.ModelFilePath}': {ex.Message}");
-            }
+            // Keep going: the page shows the same error and lets the user load another file.
+            Console.Error.WriteLine($"Error: {loadError}");
         }
 
         var url = $"http://localhost:{options.Port}";
@@ -89,8 +82,25 @@ public static class Program
         });
 
         app.MapGet("/api/graph", () => session.GetGraph());
+        app.MapPost("/api/model", (LoadFileRequest request) => LoadModel(session, request));
 
         return app;
+    }
+
+    private static IResult LoadModel(ViewerSession session, LoadFileRequest request)
+    {
+        if (string.IsNullOrEmpty(request.FileName) || request.Content is null)
+            return Results.BadRequest(new ErrorResponse("The request must include a file name and its content."));
+
+        try
+        {
+            session.LoadModelFromJson(request.FileName, request.Content);
+            return Results.Ok(session.GetGraph());
+        }
+        catch (ModelLoadException ex)
+        {
+            return Results.BadRequest(new ErrorResponse($"Could not load '{request.FileName}': {ex.Message}"));
+        }
     }
 
     private static void OpenBrowser(string url)

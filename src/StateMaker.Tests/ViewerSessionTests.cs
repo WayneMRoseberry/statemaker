@@ -205,7 +205,7 @@ public class ViewerSessionTests
         var path = WriteTempModel("{ \"notStates\": {} }");
         try
         {
-            Assert.Throws<InvalidOperationException>(() => session.LoadModelFromFile(path));
+            Assert.Throws<ModelLoadException>(() => session.LoadModelFromFile(path));
 
             Assert.Equal("machine_cart_3options_select_buy.json", session.ModelFileName);
             Assert.Equal(9, session.GetGraph().States.Count);
@@ -214,5 +214,102 @@ public class ViewerSessionTests
         {
             File.Delete(path);
         }
+    }
+
+    [Fact]
+    public void LoadModelFromJson_SecondModel_ReplacesFirst()
+    {
+        var session = new ViewerSession();
+        session.LoadModelFromFile(SamplePath("machine_cart_3options_select_buy.json"));
+
+        session.LoadModelFromJson("small.json", SmallModelJson);
+
+        var graph = session.GetGraph();
+        Assert.Equal("small.json", graph.ModelFileName);
+        Assert.Equal(SmallModelJson, session.OriginalJson);
+        Assert.Equal(new[] { "S0", "S1" }, graph.States.Select(s => s.Id));
+        Assert.Equal(3, graph.Transitions.Count);
+    }
+
+    [Theory]
+    [InlineData("", "The file is empty.")]
+    [InlineData("  \n ", "The file is empty.")]
+    [InlineData("{ not json", "Invalid JSON at line 1")]
+    [InlineData("[]", "not a valid state machine")]
+    [InlineData("5", "not a valid state machine")]
+    [InlineData("""{ "filters": [] }""", "must contain a 'states' object")]
+    [InlineData("""{ "states": [] }""", "not a valid state machine")]
+    [InlineData("""{ "states": { "S0": 1 } }""", "not a valid state machine")]
+    [InlineData("""{ "startingStateId": "S9", "states": { "S0": {} } }""", "S9")]
+    [InlineData("""{ "states": { "S0": {} }, "transitions": {} }""", "not a valid state machine")]
+    [InlineData("""{ "states": { "S0": {} }, "transitions": [ {} ] }""", "not a valid state machine")]
+    [InlineData("""{ "states": { "S0": {} }, "transitions": [ { "sourceStateId": "S0", "targetStateId": "S7", "ruleName": "Go" } ] }""",
+        "Transition 'Go' refers to state 'S7'")]
+    public void LoadModelFromJson_BadContent_ThrowsAndKeepsPreviousModel(string content, string expectedMessage)
+    {
+        var session = new ViewerSession();
+        session.LoadModelFromJson("small.json", SmallModelJson);
+
+        var ex = Assert.Throws<ModelLoadException>(() => session.LoadModelFromJson("bad.json", content));
+
+        Assert.Contains(expectedMessage, ex.Message, StringComparison.Ordinal);
+        var graph = session.GetGraph();
+        Assert.Equal("small.json", graph.ModelFileName);
+        Assert.Equal(SmallModelJson, session.OriginalJson);
+        Assert.Equal(2, graph.States.Count);
+        Assert.Null(graph.Error);
+    }
+
+    [Fact]
+    public void TryLoadStartupModel_MissingFile_ReportsErrorOnGraph()
+    {
+        var path = SamplePath("does_not_exist.json");
+        var session = new ViewerSession();
+
+        Assert.False(session.TryLoadStartupModel(path, out var error));
+
+        Assert.Equal($"Could not load '{path}': The file was not found.", error);
+        var graph = session.GetGraph();
+        Assert.Equal(error, graph.Error);
+        Assert.Null(graph.ModelFileName);
+        Assert.Empty(graph.States);
+    }
+
+    [Theory]
+    [InlineData("machine_empty_states.json")]
+    [InlineData("machine_invalid_nonexistent_nodes_in_transitions.json")]
+    public void TryLoadStartupModel_InvalidModel_ReportsErrorOnGraph(string fileName)
+    {
+        var session = new ViewerSession();
+
+        Assert.False(session.TryLoadStartupModel(SamplePath(fileName), out var error));
+
+        Assert.Contains("not a valid state machine", error, StringComparison.Ordinal);
+        Assert.Equal(error, session.GetGraph().Error);
+    }
+
+    [Fact]
+    public void TryLoadStartupModel_ValidModel_LoadsWithoutError()
+    {
+        var session = new ViewerSession();
+
+        Assert.True(session.TryLoadStartupModel(SamplePath("machine_loopback1.json"), out var error));
+
+        Assert.Null(error);
+        Assert.Null(session.GetGraph().Error);
+        Assert.Equal("machine_loopback1.json", session.ModelFileName);
+    }
+
+    [Fact]
+    public void LoadModelFromJson_AfterStartupError_ClearsError()
+    {
+        var session = new ViewerSession();
+        session.TryLoadStartupModel(SamplePath("does_not_exist.json"), out _);
+
+        Assert.Throws<ModelLoadException>(() => session.LoadModelFromJson("bad.json", "{}"));
+        Assert.NotNull(session.GetGraph().Error);
+
+        session.LoadModelFromJson("small.json", SmallModelJson);
+        Assert.Null(session.GetGraph().Error);
     }
 }

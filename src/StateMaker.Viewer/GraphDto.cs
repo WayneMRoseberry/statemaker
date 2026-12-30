@@ -1,6 +1,7 @@
 namespace StateMaker.Viewer;
 
-/// <summary>The graph sent to the browser.</summary>
+/// <summary>The graph sent to the browser. <see cref="Error"/> is the problem that kept the
+/// command-line model from loading, or null.</summary>
 public sealed record GraphDto(
     string? ModelFileName,
     IReadOnlyList<StateDto> States,
@@ -9,7 +10,8 @@ public sealed record GraphDto(
     int TotalStateCount,
     int VisibleTransitionCount,
     int TotalTransitionCount,
-    int MatchedCount)
+    int MatchedCount,
+    string? Error = null)
 {
     public static GraphDto Empty { get; } = new(
         null, Array.Empty<StateDto>(), Array.Empty<TransitionDto>(), 0, 0, 0, 0, 0);

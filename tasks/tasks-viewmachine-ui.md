@@ -11,6 +11,8 @@ Source PRD: [prd-viewmachine-ui.md](prd-viewmachine-ui.md)
 - `src/StateMaker.Viewer/ViewerOptions.cs` - Parsed command-line options (model file path, `--port`, `--no-browser`) and the default port.
 - `src/StateMaker.Viewer/ViewerSession.cs` - Holds the viewer's current state on the server: the original model JSON, the model file name, the loaded filter definition and file name, the display mode, and the last error. Builds the graph to send to the browser.
 - `src/StateMaker.Viewer/GraphDto.cs` - Data sent to the browser: states (ID, variables, attributes, isStart, isMatch), transitions (source, target, rule name), counts (visible, total, matched) and messages.
+- `src/StateMaker.Viewer/ModelLoadException.cs` - Thrown when a file is not a state machine the viewer can show; its message is shown to the user.
+- `src/StateMaker.Viewer/ApiMessages.cs` - Request and error bodies for the API endpoints.
 - `src/StateMaker.Viewer/wwwroot/index.html` - The viewer page: menu bar, graph area, detail panel, status line, filter dialog and save dialog.
 - `src/StateMaker.Viewer/wwwroot/css/viewer.css` - Page layout and styles.
 - `src/StateMaker.Viewer/wwwroot/js/viewer.js` - Browser code: calls the API, draws the graph with Cytoscape.js, and handles clicks, menus, dialogs and saving.
@@ -94,16 +96,16 @@ Task order follows the PRD's guidance: the viewer is runnable from task 1.0 onwa
   - [x] 2.8 Manual check: click several states and compare the panel with the model JSON file; try the zoom buttons.
 
 - [ ] 3.0 Add the Load Model menu and handle model errors
-  - [ ] 3.1 Allow starting with no file argument. `GET /api/graph` then returns an empty graph, and the page shows "No model loaded. Use Load Model to open a state machine file." in the graph area.
-  - [ ] 3.2 Add `ViewerSession.LoadModelFromJson(fileName, content)`. It must import into a temporary variable first and replace the current model only if the import succeeds, so a failed load keeps the previous model.
-  - [ ] 3.3 Loading a model successfully must clear any loaded filter and set the display mode back to Show All.
-  - [ ] 3.4 Add the endpoint `POST /api/model` that receives the file name and file content and returns the new graph on success, or an error message with HTTP 400 on failure.
-  - [ ] 3.5 Connect the **Load Model** menu item to a hidden `<input type="file" accept=".json">`. Read the chosen file in the browser, post it, redraw the graph and fit it to the screen. Close the detail panel.
-  - [ ] 3.6 Show the model file name in the menu bar.
-  - [ ] 3.7 Show errors in a visible message area (not only in the browser console) for: invalid JSON, a JSON file that is not a state machine, and an empty file.
-  - [ ] 3.8 At startup, if the command-line file is missing or invalid, print the error to the console, keep the server running, and show the same error on the page.
-  - [ ] 3.9 Add `ViewerSessionTests` for: loading a second model, a failed load keeping the previous model, a missing file at startup, and a model load clearing the filter.
-  - [ ] 3.10 Manual check: start with no file, load a model, then try loading a non-model JSON file and confirm the first model stays on screen.
+  - [x] 3.1 Allow starting with no file argument. `GET /api/graph` then returns an empty graph, and the page shows "No model loaded. Use Load Model to open a state machine file." in the graph area.
+  - [x] 3.2 Add `ViewerSession.LoadModelFromJson(fileName, content)`. It must import into a temporary variable first and replace the current model only if the import succeeds, so a failed load keeps the previous model.
+  - [ ] 3.3 Loading a model successfully must clear any loaded filter and set the display mode back to Show All. (Waiting on 4.4: no filter or mode exists yet. Do the reset in `ViewerSession.LoadModelFromJson`, where every model load ends.)
+  - [x] 3.4 Add the endpoint `POST /api/model` that receives the file name and file content and returns the new graph on success, or an error message with HTTP 400 on failure.
+  - [x] 3.5 Connect the **Load Model** menu item to a hidden `<input type="file" accept=".json">`. Read the chosen file in the browser, post it, redraw the graph and fit it to the screen. Close the detail panel.
+  - [x] 3.6 Show the model file name in the menu bar.
+  - [x] 3.7 Show errors in a visible message area (not only in the browser console) for: invalid JSON, a JSON file that is not a state machine, and an empty file.
+  - [x] 3.8 At startup, if the command-line file is missing or invalid, print the error to the console, keep the server running, and show the same error on the page.
+  - [ ] 3.9 Add `ViewerSessionTests` for: loading a second model, a failed load keeping the previous model, a missing file at startup, and a model load clearing the filter. (All done except the last, which waits on 3.3.)
+  - [x] 3.10 Manual check: start with no file, load a model, then try loading a non-model JSON file and confirm the first model stays on screen.
 
 - [ ] 4.0 Add the Filter screen with Emphasize and Show All modes
   - [ ] 4.1 Create the `ViewMode` enum with `ShowAll`, `Emphasize`, `ShowOnlyAllPaths`, `ShowOnlyShortestPath` and `Hide`.
@@ -122,7 +124,7 @@ Task order follows the PRD's guidance: the viewer is runnable from task 1.0 onwa
   - [ ] 4.12 When a filter matches no states, show "Filter matched 0 states." in the message area.
   - [ ] 4.13 Show filter errors (file not valid JSON, rule missing `condition`, condition fails to evaluate) in the message area with the error text from the library.
   - [ ] 4.14 Fit the graph to the screen after every filter load, mode change and filter clear. If the detail panel is open (PRD requirement 22a): close it when its state is no longer visible; otherwise refresh it so attributes appear or disappear with the mode.
-  - [ ] 4.15 Add `ViewerSessionTests` for: loading a filter, `Emphasize` on the first load, loading a second filter while in a non-default mode keeps that mode, a bad filter keeping the previous filter, switching to `ShowAll` and back without reloading the file, setting a mode with no filter loaded, clearing the filter, and a load after clearing using `Emphasize`.
+  - [ ] 4.15 Add `ViewerSessionTests` for: loading a filter, `Emphasize` on the first load, loading a second filter while in a non-default mode keeps that mode, a bad filter keeping the previous filter, switching to `ShowAll` and back without reloading the file, setting a mode with no filter loaded, clearing the filter, a load after clearing using `Emphasize`, and a model load clearing the filter and mode (completes 3.3 and 3.9).
   - [ ] 4.16 Manual check: load a sample model and a filter, check the red/bold states, switch to Show All and back, load a second filter, then use **Clear filter**.
 
 - [ ] 5.0 Add the Show Only → Show all paths to state mode and the Hide mode
@@ -165,7 +167,7 @@ Task order follows the PRD's guidance: the viewer is runnable from task 1.0 onwa
 - [ ] 8.0 Verify against the console and write documentation
   - [ ] 8.1 Add `ViewerConsistencyTests`: for each sample model and a set of filter files, check that the matching state IDs equal the IDs from `statemaker.console filter --list`, and that the `ShowOnlyAllPaths` states and transitions equal the output of `statemaker.console filter`.
   - [ ] 8.2 Add a test that switching from each mode back to `ShowAll` returns the same states, transitions and variables as the originally loaded model.
-  - [ ] 8.3 Add a test that every `machine_*.json` sample file loads into `ViewerSession` without errors.
+  - [ ] 8.3 Add a test that every `machine_*.json` sample file loads into `ViewerSession` without errors, except `machine_empty_states.json` and `machine_invalid_nonexistent_nodes_in_transitions.json`, which are invalid on purpose and must be rejected.
   - [ ] 8.4 Generate a model with at least 500 states (using a build definition from `samples/` or `sampledata/`, or a new one), then check by hand that loading, filtering, panning and zooming have no noticeable delays. Record the result in the architecture doc.
   - [ ] 8.5 Write `docs/statemaker-viewer-usage.md`: how to start the viewer, command-line options, loading models, the filter modes, and saving.
   - [ ] 8.6 Write `docs/architecture/viewer-architecture.md`: the server/browser split, the API endpoints, `ViewFilter` and display modes (including how Show shortest path only breaks ties, and that both Show Only options leave out unreachable matches), the filter-loading rules (first load uses Emphasize, later loads keep the mode, Clear filter), and why filters run on a fresh copy of the model.

@@ -1,3 +1,5 @@
+using System.Net.Http.Json;
+using System.Text.Json;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.TestHost;
@@ -101,5 +103,41 @@ public sealed class ViewerHttpTests : IAsyncLifetime
             $"/api/graph must be sent with 'Cache-Control: no-store'. Got: '{response.Headers.CacheControl}'.");
         var json = await response.Content.ReadAsStringAsync();
         Assert.Contains("\"modelFileName\":\"machine_cart_3options_select_buy.json\"", json, StringComparison.Ordinal);
+    }
+
+    private Task<HttpResponseMessage> PostModel(string? fileName, string? content) =>
+        Client.PostAsJsonAsync(new Uri("/api/model", UriKind.Relative), new { fileName, content });
+
+    private async Task<string?> CurrentModelFileName()
+    {
+        var graph = await Client.GetFromJsonAsync<JsonElement>(new Uri("/api/graph", UriKind.Relative));
+        return graph.GetProperty("modelFileName").GetString();
+    }
+
+    [Fact]
+    public async Task PostModel_ValidModel_ReturnsNewGraph()
+    {
+        using var response = await PostModel("new.json", """{ "startingStateId": "A", "states": { "A": { "x": 1 } } }""");
+
+        Assert.Equal(System.Net.HttpStatusCode.OK, response.StatusCode);
+        var graph = await response.Content.ReadFromJsonAsync<JsonElement>();
+        Assert.Equal("new.json", graph.GetProperty("modelFileName").GetString());
+        Assert.Equal("A", graph.GetProperty("states")[0].GetProperty("id").GetString());
+        Assert.Equal("new.json", await CurrentModelFileName());
+    }
+
+    [Theory]
+    [InlineData("bad.json", "{ \"filters\": [] }", "Could not load 'bad.json'")]
+    [InlineData("bad.json", "", "The file is empty.")]
+    [InlineData("bad.json", null, "must include a file name")]
+    [InlineData(null, "{}", "must include a file name")]
+    public async Task PostModel_BadRequest_Returns400WithErrorAndKeepsModel(string? fileName, string? content, string expected)
+    {
+        using var response = await PostModel(fileName, content);
+
+        Assert.Equal(System.Net.HttpStatusCode.BadRequest, response.StatusCode);
+        var body = await response.Content.ReadFromJsonAsync<JsonElement>();
+        Assert.Contains(expected, body.GetProperty("error").GetString(), StringComparison.Ordinal);
+        Assert.Equal("machine_cart_3options_select_buy.json", await CurrentModelFileName());
     }
 }

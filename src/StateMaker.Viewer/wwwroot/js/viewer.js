@@ -165,10 +165,13 @@
     el.hidden = !text;
   }
 
+  // Shows an error above the graph, or hides the message area when there is no text.
   function showError(text) {
     const el = document.getElementById('message-area');
     el.textContent = text || '';
     el.hidden = !text;
+    // The graph area may have changed size; keep clicks and drawing aligned.
+    cy.resize();
   }
 
   // "Showing 40 of 40 states · 52 of 52 transitions" (PRD requirement 37).
@@ -310,9 +313,51 @@
       if (!response.ok) {
         throw new Error(`Server returned ${response.status} ${response.statusText}`);
       }
-      renderGraph(await response.json());
+      const graph = await response.json();
+      // Set when the file given on the command line could not be loaded.
+      showError(graph.error);
+      renderGraph(graph);
     } catch (err) {
       showError(`Could not load the graph: ${err.message}`);
+    }
+  }
+
+  // Posts a file the user picked and returns the new graph. Throws an Error with a message
+  // for the user when the server rejects the file or cannot be reached.
+  async function postFile(url, file) {
+    const content = await file.text();
+    let response;
+    try {
+      response = await fetch(url, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ fileName: file.name, content })
+      });
+    } catch {
+      throw new Error('Could not reach the viewer server. Check that it is still running.');
+    }
+    if (!response.ok) {
+      const body = await response.json().catch(() => null);
+      throw new Error((body && body.error)
+        || `Could not load '${file.name}': the server returned ${response.status} ${response.statusText}`);
+    }
+    return response.json();
+  }
+
+  // Loads the picked model file. On an error the current graph stays on screen.
+  async function loadModelFile(file) {
+    const button = document.getElementById('menu-load-model');
+    button.disabled = true;
+    try {
+      const graph = await postFile('/api/model', file);
+      showError('');
+      // The same state ID in another model is a different state, so do not keep the panel open.
+      closeDetailPanel();
+      renderGraph(graph);
+    } catch (err) {
+      showError(err.message);
+    } finally {
+      button.disabled = false;
     }
   }
 
@@ -327,6 +372,17 @@
       // The viewer tracks the selected state itself (the "selected" class), so Cytoscape's
       // own selection is turned off. Clicking empty space then leaves the panel open.
       autounselectify: true
+    });
+
+    const modelInput = document.getElementById('model-file-input');
+    document.getElementById('menu-load-model').addEventListener('click', () => modelInput.click());
+    modelInput.addEventListener('change', () => {
+      const file = modelInput.files[0];
+      // Clear the picker so choosing the same file again (after editing it) still loads it.
+      modelInput.value = '';
+      if (file) {
+        loadModelFile(file);
+      }
     });
 
     cy.on('tap', 'node', (event) => showStateDetails(event.target));
