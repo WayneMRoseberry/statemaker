@@ -10,9 +10,6 @@
   // Directions for the 1st, 2nd, ... self-loop on a state: right, left, lower right, lower left.
   const LOOP_DIRECTIONS = ['90deg', '-90deg', '135deg', '-135deg'];
   const ZOOM_STEP = 1.25;
-  // Display modes the server supports so far; the others stay disabled in the filter dialog.
-  // 'ShowOnly' is the dialog's choice that has sub-options, not a mode of its own.
-  const SUPPORTED_MODES = new Set(['ShowOnly', 'ShowOnlyAllPaths', 'Hide', 'Emphasize', 'ShowAll']);
 
   let cy = null;
   // ID of the state shown in the detail panel, or null when the panel is closed.
@@ -517,11 +514,12 @@
     document.getElementById('filter-clear').disabled = !hasFilter;
     showFilterRules(currentGraph.filterRules);
 
+    // 'ShowOnly' is the dialog's choice that has sub-options, not a mode of its own.
     const showOnly = isShowOnlyMode(currentGraph.mode);
     const choice = showOnly ? 'ShowOnly' : currentGraph.mode;
     const subChoice = showOnly ? currentGraph.mode : 'ShowOnlyAllPaths';
     for (const radio of document.querySelectorAll('#filter-modes input[name="mode"]')) {
-      radio.disabled = !hasFilter || !SUPPORTED_MODES.has(radio.value);
+      radio.disabled = !hasFilter;
       radio.checked = radio.value === choice;
     }
     for (const radio of document.querySelectorAll('#filter-modes input[name="show-only"]')) {
@@ -538,7 +536,7 @@
   function updateShowOnlyOptions() {
     const enabled = Boolean(currentGraph.filterFileName) && checkedValue('mode') === 'ShowOnly';
     for (const radio of document.querySelectorAll('#filter-modes input[name="show-only"]')) {
-      radio.disabled = !enabled || !SUPPORTED_MODES.has(radio.value);
+      radio.disabled = !enabled;
     }
   }
 

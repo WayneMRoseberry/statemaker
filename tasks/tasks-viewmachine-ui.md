@@ -147,16 +147,16 @@ Task order follows the PRD's guidance: the viewer is runnable from task 1.0 onwa
   - [x] 5.9 Status line: use the PRD requirement 37 format for every mode, for example "Showing 12 of 40 states · 15 of 52 transitions · 3 matched filter".
   - [x] 5.10 Manual check: on a branching sample model with a filter that matches a few deep states, try Show all paths to state and Hide. Compare Show all paths to state with the output of `statemaker.console filter`, and confirm matches are red and bold while the states on the way to them are not.
 
-- [ ] 6.0 Add the Show Only → Show shortest path only mode
-  - [ ] 6.1 Create `ShortestPathFilter`: run a breadth-first search from the starting state, record each state's parent, and keep the starting state, each reachable matching state, and the states on the shortest path from the start to each of them. Keep only the transitions along those paths.
-  - [ ] 6.2 When two shortest paths to a match have the same length, choose one consistently (for example, the first one found by following transitions in model order), so the result is the same on every run.
-  - [ ] 6.3 Handle the same cases as `PathFilter` (PRD requirement 30c): leave out matching states that cannot be reached from the starting state, and return an empty state machine when no matching state is reachable (including when nothing matches).
-  - [ ] 6.4 Add `ShortestPathFilterTests` for: a linear chain, branches, two paths of different length merging at a match (only the shorter one is kept), two equal-length paths (the same one is chosen every run), cycles, the start state itself matching, an unreachable matching state (left out), only unreachable matches (empty result), and no matches (empty result).
-  - [ ] 6.5 In `ViewFilter`, implement `ShowOnlyShortestPath` with `ShortestPathFilter`, returning the visible matching state IDs as in task 5.1.
-  - [ ] 6.6 Add `ViewFilterTests` for `ShowOnlyShortestPath`, including a check, on every `machine_*.json` sample with several filters, that its states are always a subset of the `ShowOnlyAllPaths` states for the same model and filter.
-  - [ ] 6.7 Enable the **Show shortest path only** sub-option in the filter dialog. Switching between the two sub-options must not require reloading the filter file.
-  - [ ] 6.8 In `ShowOnlyShortestPath` mode, draw matching states red and bold, and path states in the normal style, as in task 5.7.
-  - [ ] 6.9 Manual check: on a sample model with several routes to the same state (for example a `loopback` or `merge` sample), compare Show all paths to state with Show shortest path only.
+- [x] 6.0 Add the Show Only → Show shortest path only mode
+  - [x] 6.1 Create `ShortestPathFilter`: run a breadth-first search from the starting state, record each state's parent, and keep the starting state, each reachable matching state, and the states on the shortest path from the start to each of them. Keep only the transitions along those paths.
+  - [x] 6.2 When two shortest paths to a match have the same length, choose one consistently (for example, the first one found by following transitions in model order), so the result is the same on every run.
+  - [x] 6.3 Handle the same cases as `PathFilter` (PRD requirement 30c): leave out matching states that cannot be reached from the starting state, and return an empty state machine when no matching state is reachable (including when nothing matches).
+  - [x] 6.4 Add `ShortestPathFilterTests` for: a linear chain, branches, two paths of different length merging at a match (only the shorter one is kept), two equal-length paths (the same one is chosen every run), cycles, the start state itself matching, an unreachable matching state (left out), only unreachable matches (empty result), and no matches (empty result).
+  - [x] 6.5 In `ViewFilter`, implement `ShowOnlyShortestPath` with `ShortestPathFilter`, returning the visible matching state IDs as in task 5.1.
+  - [x] 6.6 Add `ViewFilterTests` for `ShowOnlyShortestPath`, including a check, on every `machine_*.json` sample with several filters, that its states are always a subset of the `ShowOnlyAllPaths` states for the same model and filter.
+  - [x] 6.7 Enable the **Show shortest path only** sub-option in the filter dialog. Switching between the two sub-options must not require reloading the filter file.
+  - [x] 6.8 In `ShowOnlyShortestPath` mode, draw matching states red and bold, and path states in the normal style, as in task 5.7.
+  - [x] 6.9 Manual check: on a sample model with several routes to the same state (for example a `loopback` or `merge` sample), compare Show all paths to state with Show shortest path only.
 
 - [ ] 7.0 Add Save As Mermaid and JPG
   - [ ] 7.1 Add optional settings to `MermaidExporter` (for example a `MermaidExportOptions` class passed to the constructor) so the viewer's output matches the screen (PRD requirement 41):

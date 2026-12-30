@@ -522,6 +522,17 @@ public class ViewerSessionTests
         Assert.Equal(new[] { "S0" }, MatchedIds(session));
         Assert.Equal((1, 2), (graph.VisibleStateCount, graph.TotalStateCount));
 
+        // Switching between the Show Only options does not need the file again. In the shortest
+        // path to S1, only the first of the two S0 to S1 transitions is kept.
+        session.LoadFilter("count.json", CountFilterJson);
+        Assert.Equal(3, session.GetGraph().VisibleTransitionCount);
+        session.SetMode(ViewMode.ShowOnlyShortestPath);
+        graph = session.GetGraph();
+        Assert.Equal("ShowOnlyShortestPath", graph.Mode);
+        Assert.Equal("count.json", graph.FilterFileName);
+        Assert.Equal("Go", Assert.Single(graph.Transitions).RuleName);
+        Assert.Equal(new[] { "S1" }, MatchedIds(session));
+
         session.SetMode(ViewMode.ShowAll);
         Assert.Equal(2, session.GetGraph().VisibleStateCount);
     }

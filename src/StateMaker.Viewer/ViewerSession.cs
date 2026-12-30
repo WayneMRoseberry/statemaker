@@ -155,8 +155,7 @@ public sealed class ViewerSession
 
     /// <summary>
     /// Changes the display mode. Throws <see cref="InvalidOperationException"/> when the mode
-    /// needs a filter and none is loaded, and <see cref="NotSupportedException"/> for a mode
-    /// that is not available yet; the current mode is kept in both cases.
+    /// needs a filter and none is loaded; the current mode is kept in that case.
     /// </summary>
     public void SetMode(ViewMode mode)
     {

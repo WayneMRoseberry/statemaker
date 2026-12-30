@@ -174,6 +174,93 @@ public class ViewFilterTests
         }
     }
 
+    [Fact]
+    public void ShowOnlyShortestPath_KeepsOnePathAndMarksOnlyMatches()
+    {
+        var result = ViewFilter.Apply(
+            Model("A B C D X", "A>B B>C C>D A>C X>D"), Filter("id == 'D' || id == 'X'"), ViewMode.ShowOnlyShortestPath);
+
+        Assert.Equal("A C D", StateList(result.StateMachine));
+        Assert.Equal("C>D A>C", TransitionList(result.StateMachine));
+        Assert.Equal("A", result.StateMachine.StartingStateId);
+        Assert.Equal(new[] { "D" }, result.MatchingStateIds);
+        Assert.Equal(2, result.MatchedCount);
+        Assert.Equal("hit", result.StateMachine.States["D"].Attributes["tag"]);
+        Assert.Empty(result.StateMachine.States["C"].Attributes);
+    }
+
+    [Theory]
+    [InlineData("id == 'nothing'", 0)]
+    [InlineData("id == 'X'", 1)]
+    public void ShowOnlyShortestPath_NoReachableMatch_IsEmpty(string condition, int matchedCount)
+    {
+        var result = ViewFilter.Apply(Model("A B X", "A>B X>B"), Filter(condition), ViewMode.ShowOnlyShortestPath);
+
+        Assert.Empty(result.StateMachine.States);
+        Assert.Empty(result.MatchingStateIds);
+        Assert.Equal(matchedCount, result.MatchedCount);
+    }
+
+    /// <summary>Every sample model except the two that are invalid on purpose.</summary>
+    public static IEnumerable<object[]> SampleModels() =>
+        Directory.EnumerateFiles(Path.Combine(AppContext.BaseDirectory, "sampledata"), "machine_*.json")
+            .Select(f => Path.GetFileName(f)!)
+            .Where(f => f is not "machine_empty_states.json"
+                and not "machine_invalid_nonexistent_nodes_in_transitions.json")
+            .Order(StringComparer.Ordinal)
+            .Select(f => new object[] { f });
+
+    /// <summary>Number of steps from the start to each reachable state.</summary>
+    private static Dictionary<string, int> Distances(StateMachine machine)
+    {
+        var distances = new Dictionary<string, int>();
+        if (machine.StartingStateId is null)
+            return distances;
+
+        distances[machine.StartingStateId] = 0;
+        // Repeat over all transitions until nothing improves: slow, but independent of the
+        // breadth-first search being tested.
+        for (var changed = true; changed;)
+        {
+            changed = false;
+            foreach (var t in machine.Transitions)
+            {
+                if (distances.TryGetValue(t.SourceStateId, out var d)
+                    && d + 1 < distances.GetValueOrDefault(t.TargetStateId, int.MaxValue))
+                {
+                    distances[t.TargetStateId] = d + 1;
+                    changed = true;
+                }
+            }
+        }
+        return distances;
+    }
+
+    [Theory]
+    [MemberData(nameof(SampleModels))]
+    public void ShowOnlyShortestPath_OnSamples_IsShortestAndWithinAllPaths(string fileName)
+    {
+        var json = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "sampledata", fileName));
+        var modelDistances = Distances(new JsonImporter().Import(json));
+
+        foreach (var condition in new[]
+            { "step == 0", "step == 2", "step == 5", "step >= 4", "step % 2 == 0", "step > 1000", "_stateId == 'S4'" })
+        {
+            var all = ViewFilter.Apply(json, Filter(condition), ViewMode.ShowOnlyAllPaths);
+            var shortest = ViewFilter.Apply(json, Filter(condition), ViewMode.ShowOnlyShortestPath);
+
+            Assert.Subset(all.StateMachine.States.Keys.ToHashSet(), shortest.StateMachine.States.Keys.ToHashSet());
+            Assert.Equal(all.MatchingStateIds.Order(), shortest.MatchingStateIds.Order());
+            Assert.Equal(all.StateMachine.StartingStateId, shortest.StateMachine.StartingStateId);
+
+            // One path to each state means every state but the start is entered exactly once.
+            Assert.Equal(Math.Max(0, shortest.StateMachine.States.Count - 1), shortest.StateMachine.Transitions.Count);
+            var distances = Distances(shortest.StateMachine);
+            Assert.Equal(shortest.StateMachine.States.Count, distances.Count);
+            Assert.All(distances, d => Assert.Equal(modelDistances[d.Key], d.Value));
+        }
+    }
+
     [Theory]
     // C can no longer be reached from the start; it is still shown.
     [InlineData("id == 'B'", "A C", "C>A", "A", 1)]

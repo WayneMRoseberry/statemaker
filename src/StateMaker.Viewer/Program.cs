@@ -120,7 +120,7 @@ public static class Program
             session.SetMode(mode);
             return Results.Ok(session.GetGraph());
         }
-        catch (Exception ex) when (ex is InvalidOperationException or NotSupportedException)
+        catch (InvalidOperationException ex)
         {
             return Results.BadRequest(new ErrorResponse(ex.Message));
         }

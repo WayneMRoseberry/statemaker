@@ -44,7 +44,8 @@ public static class ViewFilter
             ViewMode.Emphasize => model,
             ViewMode.ShowOnlyAllPaths => InModelOrder(new PathFilter(model, matches).Filter(), model),
             ViewMode.Hide => RemoveStates(model, matches),
-            _ => throw new NotSupportedException($"Display mode '{mode}' is not supported yet."),
+            ViewMode.ShowOnlyShortestPath => new ShortestPathFilter(model, matches).Filter(),
+            _ => throw new ArgumentOutOfRangeException(nameof(mode), mode, "Unknown display mode."),
         };
 
         var visibleMatches = matches.Where(visible.States.ContainsKey).ToHashSet();
