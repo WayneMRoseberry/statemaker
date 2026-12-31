@@ -282,4 +282,217 @@ public class ViewerBuildTests
         Assert.Equal("build.json", session.GetGraph().BuildFile!.FileName);
         Assert.Equal("Rules", session.GetGraph().View);
     }
+
+    // ---- Building ----
+
+    /// <summary>Counts up from 0 while the condition holds.</summary>
+    private static string CountBuild(string condition, string config = "{}") => $$"""
+        {
+          "initialState": { "count": 0 },
+          "rules": [ { "name": "Count", "condition": "{{condition}}", "transformations": { "count": "count + 1" } } ],
+          "config": {{config}}
+        }
+        """;
+
+    private static ViewerSession Built(string buildJson)
+    {
+        var session = new ViewerSession();
+        session.LoadBuildFile("my.build.json", buildJson);
+        session.Build();
+        return session;
+    }
+
+    [Fact]
+    public void Build_ShowsMachineAndKeepsBuildFile()
+    {
+        var graph = Built(CountBuild("count < 3")).GetGraph();
+
+        Assert.Equal("Machine", graph.View);
+        Assert.Equal("my.build-machine.json", graph.ModelFileName);
+        Assert.Equal("my.build.json", graph.BuildFile!.FileName);
+        Assert.Equal(new[] { "S0", "S1", "S2", "S3" }, graph.States.Select(s => s.Id));
+        Assert.Equal(new object?[] { 0, 1, 2, 3 }, graph.States.Select(s => s.Variables["count"]));
+        Assert.All(graph.Transitions, t => Assert.Equal("Count", t.RuleName));
+        Assert.Equal(3, graph.Transitions.Count);
+        Assert.True(graph.States[0].IsStart);
+        Assert.Null(graph.BuildNotice);
+    }
+
+    [Theory]
+    // A limit set in the file is intended, so it is only named.
+    [InlineData("""{ "maxStates": 5 }""", 5, "The build stopped at the build file's limit of 5 states.")]
+    [InlineData("""{ "maxStates": 1 }""", 1, "The build stopped at the build file's limit of 1 state.")]
+    [InlineData("""{ "maxDepth": 4 }""", 5, "The build stopped at the build file's depth limit of 4.")]
+    [InlineData("""{ "maxDepth": 200 }""", 100, "The build stopped at the default limit of 100 states."
+        + " The machine may be incomplete. To change this, set maxStates in the build file.")]
+    [InlineData("""{ "maxStates": 1000 }""", 51, "The build stopped at the default depth limit of 50."
+        + " The machine may be incomplete. To change this, set maxDepth in the build file.")]
+    // No limits: without the defaults this would never finish.
+    [InlineData("{}", 51, "The build stopped at the default depth limit of 50."
+        + " The machine may be incomplete. To change this, set maxDepth in the build file.")]
+    public void Build_CutShort_NamesTheLimit(string config, int states, string notice)
+    {
+        var graph = Built(CountBuild("true", config)).GetGraph();
+
+        Assert.Equal(states, graph.States.Count);
+        Assert.Equal(notice, graph.BuildNotice);
+    }
+
+    [Theory]
+    [InlineData("""{ "maxStates": 3, "maxDepth": 1 }""",
+        "The build stopped at the build file's limit of 3 states and the build file's depth limit of 1.")]
+    // Only the default limit comes with advice.
+    [InlineData("""{ "maxDepth": 4 }""",
+        "The build stopped at the default limit of 100 states and the build file's depth limit of 4."
+        + " The machine may be incomplete. To change this, set maxStates in the build file.")]
+    public void Build_CutShortByBothLimits_NamesBoth(string config, string notice)
+    {
+        var graph = Built($$"""
+            {
+              "initialState": { "n": 0 },
+              "rules": [
+                { "name": "A", "condition": "true", "transformations": { "n": "n * 10 + 1" } },
+                { "name": "B", "condition": "true", "transformations": { "n": "n * 10 + 2" } },
+                { "name": "C", "condition": "true", "transformations": { "n": "n * 10 + 3" } }
+              ],
+              "config": {{config}}
+            }
+            """).GetGraph();
+
+        Assert.Equal(notice, graph.BuildNotice);
+    }
+
+    [Theory]
+    [InlineData("""{ "maxStates": 4 }""")]
+    [InlineData("""{ "maxDepth": 3 }""")]
+    public void Build_CompleteMachineExactlyAtLimit_HasNoNotice(string config)
+    {
+        Assert.Null(Built(CountBuild("count < 3", config)).GetGraph().BuildNotice);
+    }
+
+    [Fact]
+    public void Build_NoRules_GivesOnlyTheStartingState()
+    {
+        var graph = Built("""{ "initialState": { "a": 1 }, "rules": [] }""").GetGraph();
+
+        Assert.Single(graph.States);
+        Assert.Empty(graph.Transitions);
+        Assert.Null(graph.BuildNotice);
+    }
+
+    [Fact]
+    public void Build_NoBuildFile_ThrowsAndKeepsModel()
+    {
+        var session = SessionWithModelAndFilter();
+
+        Assert.Throws<BuildFileLoadException>(session.Build);
+
+        Assert.Equal("machine.json", session.GetGraph().ModelFileName);
+        Assert.Equal("filter.json", session.GetGraph().FilterFileName);
+    }
+
+    [Theory]
+    [InlineData("count +", "Invalid syntax")]
+    [InlineData("count + 1", "Expected a boolean result")]
+    public void Build_BadCondition_ThrowsAndStaysInRulesView(string condition, string reason)
+    {
+        var session = new ViewerSession();
+        session.LoadBuildFile("build.json", CountBuild(condition));
+
+        var ex = Assert.Throws<BuildFileLoadException>(session.Build);
+
+        Assert.StartsWith("Could not build 'build.json': ", ex.Message, StringComparison.Ordinal);
+        Assert.Contains(reason, ex.Message, StringComparison.Ordinal);
+        Assert.Equal("Rules", session.GetGraph().View);
+        Assert.Null(session.GetGraph().ModelFileName);
+    }
+
+    [Fact]
+    public void Build_Failure_KeepsPreviousMachineFilterAndNotice()
+    {
+        var fail = false;
+        var session = new ViewerSession((state, rules, config) => fail
+            ? throw new ExpressionEvaluationException("x", "Failed on purpose.")
+            : new StateMachineBuilder().BuildWithReport(state, rules, config));
+        session.LoadBuildFile("build.json", CountBuild("true", """{ "maxStates": 5 }"""));
+        session.Build();
+        session.LoadFilter("filter.json", """{ "filters": [ { "condition": "count == 2" } ] }""");
+        session.SetMode(ViewMode.Hide);
+        fail = true;
+
+        Assert.Throws<BuildFileLoadException>(session.Build);
+
+        var graph = session.GetGraph();
+        Assert.Equal("Machine", graph.View);
+        Assert.Equal("Hide", graph.Mode);
+        Assert.Equal(4, graph.States.Count);
+        Assert.Equal(5, graph.TotalStateCount);
+        Assert.NotNull(graph.BuildNotice);
+    }
+
+    [Fact]
+    public void Build_Machine_SupportsFiltersAndMermaid()
+    {
+        var session = Built(CountBuild("count < 3"));
+
+        session.LoadFilter("filter.json", """{ "filters": [ { "condition": "count == 1", "attributes": { "mark": "yes" } } ] }""");
+        session.SetMode(ViewMode.ShowOnlyAllPaths);
+
+        var graph = session.GetGraph();
+        Assert.Equal(new[] { "S0", "S1" }, graph.States.Select(s => s.Id));
+        Assert.Equal("yes", graph.States[1].Attributes["mark"]);
+        Assert.Equal("my.build-machine.mmd", session.ExportMermaid().FileName);
+    }
+
+    [Fact]
+    public void Build_Again_ClearsFilterAndGivesTheSameMachine()
+    {
+        var session = Built(CountBuild("count < 3"));
+        var first = session.OriginalJson;
+        session.LoadFilter("filter.json", """{ "filters": [ { "condition": "count == 1", "attributes": { "mark": "yes" } } ] }""");
+
+        session.Build();
+
+        Assert.Null(session.GetGraph().FilterFileName);
+        Assert.Equal("ShowAll", session.GetGraph().Mode);
+        Assert.Equal(first, session.OriginalJson);
+    }
+
+    [Fact]
+    public void LoadingAnotherFile_RemovesNotice()
+    {
+        var session = Built(CountBuild("true"));
+        session.LoadBuildFile("build.json", BuildJson);
+        Assert.Null(session.GetGraph().BuildNotice);
+        Assert.Null(session.GetGraph().ModelFileName);
+
+        session.Build();
+        session.LoadModelFromJson("machine.json", ModelJson);
+        Assert.Null(session.GetGraph().BuildNotice);
+    }
+
+    [Fact]
+    public async Task Build_AnotherFileLoadedMeanwhile_DiscardsResult()
+    {
+        using var started = new ManualResetEventSlim();
+        using var finish = new ManualResetEventSlim();
+        var session = new ViewerSession((state, rules, config) =>
+        {
+            started.Set();
+            finish.Wait(TimeSpan.FromSeconds(30));
+            return new StateMachineBuilder().BuildWithReport(state, rules, config);
+        });
+        session.LoadBuildFile("first.json", CountBuild("count < 3"));
+
+        var build = Task.Run(session.Build);
+        Assert.True(started.Wait(TimeSpan.FromSeconds(30)));
+        // Must not wait for the build: it runs outside the session's lock.
+        session.LoadBuildFile("second.json", BuildJson);
+        finish.Set();
+
+        var ex = await Assert.ThrowsAsync<BuildFileLoadException>(() => build);
+        Assert.Contains("'first.json' was discarded", ex.Message, StringComparison.Ordinal);
+        Assert.Equal("second.json", session.GetGraph().BuildFile!.FileName);
+        Assert.Null(session.GetGraph().ModelFileName);
+    }
 }

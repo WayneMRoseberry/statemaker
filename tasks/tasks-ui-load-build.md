@@ -90,19 +90,19 @@ Update the file after completing each sub-task, not just after completing an ent
   - [x] 2.5 Add tests for `BuildWithReport`: no limits; each limit reached; both reached; a complete machine with exactly `maxStates` states (not reached); a complete machine whose deepest states have no available rules (not reached); and depth-first as well as breadth-first search.
   - [x] 2.6 Add tests that `Build` and `BuildWithReport` return the same machine, and that `Build` still does not evaluate rules for states at the maximum depth.
 
-- [ ] 3.0 Build the machine from the menu and show it (PRD 4.3)
-  - [ ] 3.1 Add `Build()` to `ViewerSession`. It calls `BuildWithReport` with the limits from `BuildFile`, exports the machine with `JsonExporter`, and stores it through the same code that stores a loaded model. The build file must be kept, so separate "store the machine" from "remove the build file" (task 1.6).
-  - [ ] 3.2 Name the machine `<build file name>-machine.json`. The existing Mermaid and JPG saving then suggests the right names (PRD 42).
-  - [ ] 3.3 Run the build outside the lock, so other requests are not blocked. Take the lock to read the build file and again to store the result. If a different file was loaded in the meantime, discard the result and report that.
-  - [ ] 3.4 On success, remove the filter and make Machine the active view (PRD 27 and 29). On failure, throw a `BuildFileLoadException` with the reason (for example from `ExpressionEvaluationException`) and keep the view, machine and filter (PRD 28).
-  - [ ] 3.5 When a limit was reached, add a build notice to `GraphDto` that names each limit, its value and whether it was a default (PRD 24). Keep it with the machine, so it is still there after a page refresh, and remove it when another file is loaded.
-  - [ ] 3.6 Add the endpoint `POST /api/build`. Return status 400 with a message if no build file is loaded or the build fails.
-  - [ ] 3.7 Add the **Build** menu item, enabled only when a build file is loaded (PRD 19). While the build runs, show "Building…" and disable the item, and always restore it afterwards, also after an error (PRD 26).
-  - [ ] 3.8 Show the build notice above the graph in the Machine view. If there is also a filter notice, show both.
-  - [ ] 3.9 Add tests: the built machine and its file name; the notice for a default limit, a limit from the file, both limits, and none; a bad condition keeps the previous machine and filter; building again clears the filter; a build file with no rules gives one state; filters and display modes work on a built machine; and building with no build file fails.
-  - [ ] 3.10 Add a test with a rule that never stops applying and no limits: it must finish and give the notice.
-  - [ ] 3.11 Add an HTTP test for the new endpoint: success, a failed build, and no build file.
-  - [ ] 3.12 Manual check: build `samples/simple-build.json` and click a state. Then build `samples/large-build.json` and check that the message says the default depth limit of 50 was reached (486 states).
+- [x] 3.0 Build the machine from the menu and show it (PRD 4.3)
+  - [x] 3.1 Add `Build()` to `ViewerSession`. It calls `BuildWithReport` with the limits from `BuildFile`, exports the machine with `JsonExporter`, and stores it through the same code that stores a loaded model. The build file must be kept, so separate "store the machine" from "remove the build file" (task 1.6).
+  - [x] 3.2 Name the machine `<build file name>-machine.json`. The existing Mermaid and JPG saving then suggests the right names (PRD 42).
+  - [x] 3.3 Run the build outside the lock, so other requests are not blocked. Take the lock to read the build file and again to store the result. If a different file was loaded in the meantime, discard the result and report that.
+  - [x] 3.4 On success, remove the filter and make Machine the active view (PRD 27 and 29). On failure, throw a `BuildFileLoadException` with the reason (for example from `ExpressionEvaluationException`) and keep the view, machine and filter (PRD 28).
+  - [x] 3.5 When a limit was reached, add a build notice to `GraphDto` that names each limit, its value and whether it was a default (PRD 24). Keep it with the machine, so it is still there after a page refresh, and remove it when another file is loaded.
+  - [x] 3.6 Add the endpoint `POST /api/build`. Return status 400 with a message if no build file is loaded or the build fails.
+  - [x] 3.7 Add the **Build** menu item, enabled only when a build file is loaded (PRD 19). While the build runs, show "Building…" and disable the item, and always restore it afterwards, also after an error (PRD 26).
+  - [x] 3.8 Show the build notice above the graph in the Machine view. If there is also a filter notice, show both.
+  - [x] 3.9 Add tests: the built machine and its file name; the notice for a default limit, a limit from the file, both limits, and none; a bad condition keeps the previous machine and filter; building again clears the filter; a build file with no rules gives one state; filters and display modes work on a built machine; and building with no build file fails.
+  - [x] 3.10 Add a test with a rule that never stops applying and no limits: it must finish and give the notice.
+  - [x] 3.11 Add an HTTP test for the new endpoint: success, a failed build, and no build file.
+  - [x] 3.12 Manual check: build `samples/simple-build.json` and click a state. Then build `samples/large-build.json` and check that the message says the default depth limit of 50 was reached (486 states).
 
 - [ ] 4.0 Switch between the Rules and Machine views (PRD 4.4)
   - [ ] 4.1 Add `SetView` to `ViewerSession`. It changes only the active view, and refuses a view that has nothing to show, following the table in PRD 32.

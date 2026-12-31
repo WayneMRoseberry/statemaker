@@ -177,6 +177,51 @@ public sealed class ViewerHttpTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task BuildEndpoint_BuildsLoadedFile()
+    {
+        await Post("/api/build-file", new
+        {
+            fileName = "build.json",
+            content = """{ "initialState": { "x": 0 }, "rules": [ { "name": "Go", "condition": "true", "transformations": { "x": "x + 1" } } ], "config": { "maxStates": 3 } }""",
+        });
+
+        var (status, graph) = await Post("/api/build", new { });
+
+        Assert.Equal(System.Net.HttpStatusCode.OK, status);
+        Assert.Equal("Machine", graph.GetProperty("view").GetString());
+        Assert.Equal("build-machine.json", graph.GetProperty("modelFileName").GetString());
+        Assert.Equal(3, graph.GetProperty("states").GetArrayLength());
+        Assert.Contains("limit of 3 states", graph.GetProperty("buildNotice").GetString(), StringComparison.Ordinal);
+        Assert.Equal("build.json", graph.GetProperty("buildFile").GetProperty("fileName").GetString());
+    }
+
+    [Fact]
+    public async Task BuildEndpoint_NoBuildFile_Returns400AndKeepsModel()
+    {
+        var (status, result) = await Post("/api/build", new { });
+
+        Assert.Equal(System.Net.HttpStatusCode.BadRequest, status);
+        Assert.Contains("Load a build file", result.GetProperty("error").GetString(), StringComparison.Ordinal);
+        Assert.Equal("machine_cart_3options_select_buy.json", await CurrentModelFileName());
+    }
+
+    [Fact]
+    public async Task BuildEndpoint_FailedBuild_Returns400WithReason()
+    {
+        await Post("/api/build-file", new
+        {
+            fileName = "build.json",
+            content = """{ "initialState": {}, "rules": [ { "name": "Go", "condition": "1 +" } ] }""",
+        });
+
+        var (status, result) = await Post("/api/build", new { });
+
+        Assert.Equal(System.Net.HttpStatusCode.BadRequest, status);
+        Assert.Contains("Could not build 'build.json': Error in expression '1 +'",
+            result.GetProperty("error").GetString(), StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task ExportMermaid_IsAFileDownloadNamedAfterTheModel()
     {
         using var response = await Client.GetAsync(new Uri("/api/export/mermaid", UriKind.Relative));

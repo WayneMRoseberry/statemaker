@@ -48,6 +48,49 @@ public sealed class BuildFile
     /// <summary>True when the file does not set the strategy, so the library's default is used.</summary>
     public bool IsExplorationStrategyDefault { get; }
 
+    /// <summary>The configuration for a build, with the viewer's defaults filled in.</summary>
+    public BuilderConfig CreateConfig() => new()
+    {
+        MaxStates = MaxStates,
+        MaxDepth = MaxDepth,
+        ExplorationStrategy = ExplorationStrategy,
+    };
+
+    /// <summary>
+    /// Says which limits cut a build of this file short, or returns null if none did. A limit
+    /// set in the file is intended, so only the viewer's defaults come with a warning.
+    /// </summary>
+    public string? DescribeLimits(BuildResult result)
+    {
+        ArgumentNullException.ThrowIfNull(result);
+
+        var limits = new List<string>();
+        var missingSettings = new List<string>();
+        if (result.MaxStatesReached)
+        {
+            limits.Add($"{Source(IsMaxStatesDefault)} limit of {MaxStates} {(MaxStates == 1 ? "state" : "states")}");
+            if (IsMaxStatesDefault)
+                missingSettings.Add("maxStates");
+        }
+        if (result.MaxDepthReached)
+        {
+            limits.Add($"{Source(IsMaxDepthDefault)} depth limit of {MaxDepth}");
+            if (IsMaxDepthDefault)
+                missingSettings.Add("maxDepth");
+        }
+
+        if (limits.Count == 0)
+            return null;
+
+        var notice = $"The build stopped at {string.Join(" and ", limits)}.";
+        return missingSettings.Count == 0
+            ? notice
+            : $"{notice} The machine may be incomplete."
+                + $" To change this, set {string.Join(" and ", missingSettings)} in the build file.";
+
+        static string Source(bool isDefault) => isDefault ? "the default" : "the build file's";
+    }
+
     /// <summary>
     /// Reads a build file. Throws <see cref="BuildFileLoadException"/> if the text is not a
     /// valid build definition or uses custom rules.

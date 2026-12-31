@@ -88,7 +88,9 @@ This PRD extends [prd-viewmachine-ui.md](./prd-viewmachine-ui.md), called "the v
 
 22. Each default must apply separately. For example, a file that sets only `maxStates` still gets a `maxDepth` of 50. A limit that is set in the file must be used as written, even if it is higher than the default.
 23. The defaults must apply only in the viewer. `statemaker.console build` must keep having no limits by default.
-24. If a limit cut the machine short, the viewer must show a message that names the limit, its value, and whether it was a viewer default. For example: "The build stopped at the default limit of 100 states. The machine may be incomplete. Set maxStates in the build file to change the limit." If both limits cut the machine short, the message must name both.
+24. If a limit cut the machine short, the viewer must show a message that names the limit, its value, and whether it was a viewer default. If both limits cut the machine short, the message must name both.
+    - **Limit set in the build file:** the message must only name the limit, because the user chose it and may want the build to stop there. For example: "The build stopped at the build file's depth limit of 5."
+    - **Viewer default:** the message must also say that the machine may be incomplete, and which setting changes the limit. For example: "The build stopped at the default limit of 100 states. The machine may be incomplete. To change this, set maxStates in the build file."
 25. The message in requirement 24 must **not** appear when the machine is complete, even if its size happens to equal a limit (for example, a machine that has exactly 100 states and no more to find). See "Detecting that a limit was reached" in section 7.
 26. While the build runs, the page must show that it is working (for example, "Building…"), and the user must not be able to start a second build.
 27. If the build succeeds, the viewer must switch to the Machine view and show the new machine, fitted to the screen.

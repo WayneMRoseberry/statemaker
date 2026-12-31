@@ -3,7 +3,8 @@ namespace StateMaker.Viewer;
 /// <summary>The graph sent to the browser. <see cref="Error"/> is the problem that kept the
 /// command-line model from loading, or null. <see cref="View"/> is the name of the
 /// <see cref="ViewerView"/> to show, and <see cref="BuildFile"/> is null when no build file is
-/// loaded.</summary>
+/// loaded. <see cref="BuildNotice"/> says which limits cut the built machine short, or is
+/// null.</summary>
 public sealed record GraphDto(
     string? ModelFileName,
     IReadOnlyList<StateDto> States,
@@ -18,7 +19,8 @@ public sealed record GraphDto(
     IReadOnlyList<FilterRuleDto>? FilterRules = null,
     string? Error = null,
     string View = nameof(ViewerView.Machine),
-    BuildFileDto? BuildFile = null)
+    BuildFileDto? BuildFile = null,
+    string? BuildNotice = null)
 {
     public static GraphDto Empty { get; } = new(
         null, Array.Empty<StateDto>(), Array.Empty<TransitionDto>(), 0, 0, 0, 0, 0);

@@ -282,12 +282,13 @@
   }
 
   // Shows a message above the graph, and in the dialogs because an open dialog covers the
-  // page. No text hides the message.
-  function showMessage(text, isError) {
+  // page. No text hides the message. The dialogs can show less than the page does.
+  function showMessage(text, isError, dialogText = text) {
     for (const id of ['message-area', 'filter-message', 'jpg-message']) {
       const el = document.getElementById(id);
-      el.textContent = text || '';
-      el.hidden = !text;
+      const shown = id === 'message-area' ? text : dialogText;
+      el.textContent = shown || '';
+      el.hidden = !shown;
       el.classList.toggle('info', !isError);
     }
     // The graph area may have changed size; keep clicks and drawing aligned.
@@ -330,12 +331,13 @@
       // The file given on the command line could not be loaded.
       showError(graph.error);
     } else {
-      showMessage(filterNotice(graph), false);
-      if (graph.states.length === 0) {
-        // The empty graph area shows the notice (see renderGraph); do not repeat it above.
-        document.getElementById('message-area').hidden = true;
-        cy.resize();
-      }
+      const notice = filterNotice(graph);
+      const pageNotices = [
+        isRulesView(graph) ? '' : graph.buildNotice,
+        // The empty graph area shows this one (see renderGraph); do not repeat it above.
+        graph.states.length === 0 ? '' : notice
+      ];
+      showMessage(pageNotices.filter(Boolean).join(' '), false, notice);
     }
   }
 
@@ -403,6 +405,7 @@
     // Before drawing: a message or a panel changes the space the graph has to fit into.
     showGraphMessage(graph);
     updateBuildPanel(graph);
+    document.getElementById('menu-build').disabled = !graph.buildFile;
     // Filters and saving work on the machine, so not in the Rules view.
     document.getElementById('menu-filter').disabled = rulesView || !graph.modelFileName;
     document.getElementById('menu-save-as').disabled = rulesView || graph.states.length === 0;
@@ -637,11 +640,31 @@
     return loadNewContent('/api/build-file', file);
   }
 
-  // Loads a file that replaces everything on screen.
+  // Builds the loaded build file and shows the machine.
+  async function buildMachine() {
+    const button = document.getElementById('menu-build');
+    const status = document.getElementById('status-line');
+    button.disabled = true;
+    button.textContent = 'Building\u2026';
+    status.textContent = 'Building\u2026';
+    try {
+      await replaceContent(() => postJson('/api/build', {}));
+    } finally {
+      button.textContent = 'Build';
+      button.disabled = !currentGraph.buildFile;
+      status.textContent = formatStatus(currentGraph);
+    }
+  }
+
   function loadNewContent(url, file) {
+    return replaceContent(() => postFile(url, file));
+  }
+
+  // Runs a request that replaces everything on screen.
+  function replaceContent(request) {
     // The same state ID in another model is a different state, so do not keep the panel open.
     // Forgetting the graph makes a reloaded model get a fresh layout, undoing dragged states.
-    return updateGraph(() => postFile(url, file), () => {
+    return updateGraph(request, () => {
       closeDetailPanel();
       currentGraph = null;
     });
@@ -912,6 +935,7 @@
 
     onClick('menu-load-build', () => document.getElementById('build-file-input').click());
     onFilePicked('build-file-input', loadBuildFile);
+    onClick('menu-build', buildMachine);
 
     onClick('menu-filter', openFilterDialog);
     onClick('filter-choose', () => document.getElementById('filter-file-input').click());

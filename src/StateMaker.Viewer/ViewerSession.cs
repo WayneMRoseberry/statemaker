@@ -7,6 +7,7 @@ namespace StateMaker.Viewer;
 public sealed class ViewerSession
 {
     private readonly object _lock = new();
+    private readonly Func<State, IRule[], BuilderConfig, BuildResult> _build;
     private string? _originalJson;
     private string? _modelFileName;
     private StateMachine? _model;
@@ -19,6 +20,20 @@ public sealed class ViewerSession
     private ViewFilterResult? _view;
     private BuildFile? _buildFile;
     private ViewerView _activeView = ViewerView.Machine;
+    // Which limits cut the built machine short, or null.
+    private string? _buildNotice;
+
+    public ViewerSession()
+        : this(new StateMachineBuilder().BuildWithReport)
+    {
+    }
+
+    /// <summary>Uses another build function, so that tests can control when a build ends.</summary>
+    public ViewerSession(Func<State, IRule[], BuilderConfig, BuildResult> build)
+    {
+        ArgumentNullException.ThrowIfNull(build);
+        _build = build;
+    }
 
     public string? ModelFileName
     {
@@ -97,17 +112,68 @@ public sealed class ViewerSession
 
         var model = ImportModel(content);
 
-        // Every model load ends here, so anything tied to the previous model is reset here.
         lock (_lock)
         {
-            _originalJson = content;
-            _modelFileName = fileName;
-            _model = model;
-            _startupError = null;
+            SetModel(fileName, content, model);
+            // This model does not come from the build file.
             _buildFile = null;
-            _activeView = ViewerView.Machine;
-            ResetFilter();
         }
+    }
+
+    /// <summary>
+    /// Builds the loaded build file, makes the result the current model and unloads any filter.
+    /// Throws <see cref="BuildFileLoadException"/> if no build file is loaded or the build
+    /// fails; everything loaded is kept in that case.
+    /// </summary>
+    public void Build()
+    {
+        BuildFile? file;
+        lock (_lock)
+        {
+            file = _buildFile;
+        }
+        if (file is null)
+            throw new BuildFileLoadException("Load a build file before building.");
+
+        // A build can take long, so it must not hold the lock: every other request needs it.
+        BuildResult result;
+        try
+        {
+            result = _build(file.InitialState, file.Rules.ToArray<IRule>(), file.CreateConfig());
+        }
+        catch (ExpressionEvaluationException ex)
+        {
+            throw new BuildFileLoadException($"Could not build '{file.FileName}': {ex.Message}", ex);
+        }
+
+        // From here on the machine is the same as one loaded from a file the console wrote.
+        var json = new JsonExporter().Export(result.StateMachine);
+        var model = ImportModel(json);
+
+        lock (_lock)
+        {
+            if (!ReferenceEquals(_buildFile, file))
+            {
+                throw new BuildFileLoadException($"The build of '{file.FileName}' was discarded,"
+                    + " because another file was loaded before it finished.");
+            }
+
+            SetModel(Path.GetFileNameWithoutExtension(file.FileName) + "-machine.json", json, model);
+            _buildNotice = file.DescribeLimits(result);
+        }
+    }
+
+    // Every new model is stored here, so anything tied to the previous model is reset here.
+    // Call only while holding _lock.
+    private void SetModel(string fileName, string json, StateMachine model)
+    {
+        _originalJson = json;
+        _modelFileName = fileName;
+        _model = model;
+        _startupError = null;
+        _buildNotice = null;
+        _activeView = ViewerView.Machine;
+        ResetFilter();
     }
 
     /// <summary>
@@ -126,6 +192,7 @@ public sealed class ViewerSession
             _originalJson = null;
             _modelFileName = null;
             _model = null;
+            _buildNotice = null;
             _startupError = null;
             ResetFilter();
         }
@@ -348,7 +415,8 @@ public sealed class ViewerSession
                 FilterRules: _filterRules,
                 Error: _startupError,
                 View: _activeView.ToString(),
-                BuildFile: buildFile);
+                BuildFile: buildFile,
+                BuildNotice: _buildNotice);
         }
     }
 }

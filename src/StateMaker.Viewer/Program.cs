@@ -84,6 +84,7 @@ public static class Program
         app.MapGet("/api/graph", () => session.GetGraph());
         app.MapPost("/api/model", (LoadFileRequest request) => LoadFile(session, request, session.LoadModelFromJson));
         app.MapPost("/api/build-file", (LoadFileRequest request) => LoadFile(session, request, session.LoadBuildFile));
+        app.MapPost("/api/build", () => Build(session));
         app.MapPost("/api/filter", (LoadFileRequest request) => LoadFile(session, request, session.LoadFilter));
         app.MapPost("/api/filter/clear", () =>
         {
@@ -109,6 +110,19 @@ public static class Program
         catch (Exception ex) when (ex is ModelLoadException or FilterLoadException or BuildFileLoadException)
         {
             return Results.BadRequest(new ErrorResponse($"Could not load '{request.FileName}': {ex.Message}"));
+        }
+    }
+
+    private static IResult Build(ViewerSession session)
+    {
+        try
+        {
+            session.Build();
+            return Results.Ok(session.GetGraph());
+        }
+        catch (BuildFileLoadException ex)
+        {
+            return Results.BadRequest(new ErrorResponse(ex.Message));
         }
     }
 
