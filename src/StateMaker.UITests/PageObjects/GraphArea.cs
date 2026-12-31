@@ -5,6 +5,14 @@ using StateMaker.Viewer;
 
 namespace StateMaker.UITests.PageObjects;
 
+/// <summary>The page did not finish what it was doing in time.</summary>
+public sealed class PageNotIdleException : TimeoutException
+{
+    public PageNotIdleException(string message, Exception innerException) : base(message, innerException)
+    {
+    }
+}
+
 /// <summary>
 /// The drawing in the middle of the page. It has no elements for its states and arrows, so it
 /// is read through the viewer's test hook and used with the mouse at positions on the page.
@@ -35,7 +43,7 @@ public sealed class GraphArea
 
     /// <summary>
     /// Waits until no request is running and everything is drawn. Throws
-    /// <see cref="TimeoutException"/> if that takes more than 30 seconds.
+    /// <see cref="PageNotIdleException"/> if that takes more than 30 seconds.
     /// </summary>
     public async Task WaitUntilIdleAsync()
     {
@@ -47,9 +55,9 @@ public sealed class GraphArea
         catch (TimeoutException ex)
         {
             var hasHook = await _page.EvaluateAsync<bool>("() => Boolean(window.stateMakerViewer)");
-            throw new TimeoutException(hasHook
-                ? $"The page was still busy after {IdleTimeoutMs / 1000} seconds."
-                : "The page does not have the test hook window.stateMakerViewer.", ex);
+            if (hasHook)
+                throw new PageNotIdleException($"The page was still busy after {IdleTimeoutMs / 1000} seconds.", ex);
+            throw new InvalidOperationException("The page does not have the test hook window.stateMakerViewer.", ex);
         }
     }
 

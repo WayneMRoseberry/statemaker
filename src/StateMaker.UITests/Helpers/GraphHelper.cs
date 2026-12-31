@@ -13,12 +13,14 @@ public sealed class GraphHelper
     private readonly GraphArea _graph;
     private readonly DetailPanel _panel;
     private readonly StepLog _log;
+    private readonly UserSteps _steps;
 
-    public GraphHelper(GraphArea graph, DetailPanel panel, StepLog log)
+    public GraphHelper(GraphArea graph, DetailPanel panel, StepLog log, UserSteps steps)
     {
         _graph = graph;
         _panel = panel;
         _log = log;
+        _steps = steps;
     }
 
     /// <summary>
@@ -36,7 +38,7 @@ public sealed class GraphHelper
     private async Task<bool> ClickNodeAsync(string purpose, Func<DrawnGraph, DrawnNode?> find)
     {
         var clicked = false;
-        await _log.StepAsync(purpose, async () =>
+        await _steps.DoAsync(purpose, UserAction.Other, async () =>
         {
             var node = await FindClickableAsync(find);
             if (node is null)
@@ -61,7 +63,7 @@ public sealed class GraphHelper
     public async Task<bool> ClickEmptyAreaAsync()
     {
         var clicked = false;
-        await _log.StepAsync("Click an empty area", async () =>
+        await _steps.DoAsync("Click an empty area", UserAction.Other, async () =>
         {
             if (await FindEmptyPointAsync() is not var (x, y))
             {
@@ -76,7 +78,7 @@ public sealed class GraphHelper
     }
 
     public Task CloseDetailsAsync() =>
-        _log.StepAsync("Close the details", async () =>
+        _steps.DoAsync("Close the details", UserAction.Other, async () =>
         {
             await _panel.ClickCloseAsync();
             await _graph.WaitUntilIdleAsync();
@@ -86,7 +88,7 @@ public sealed class GraphHelper
 
     public Task ZoomOutAsync() => DoAsync("Zoom out", _graph.ClickZoomOutAsync);
 
-    public Task FitAsync() => _log.StepAsync("Show the whole graph", FitCoreAsync);
+    public Task FitAsync() => _steps.DoAsync("Show the whole graph", UserAction.Fit, FitCoreAsync);
 
     public Task ZoomInWithWheelAsync() => ZoomWithWheelAsync("Zoom in with the mouse wheel", -WheelTurn);
 
@@ -96,7 +98,7 @@ public sealed class GraphHelper
     public async Task<bool> PanAsync(double right, double down)
     {
         var moved = false;
-        await _log.StepAsync("Move the drawing", async () =>
+        await _steps.DoAsync("Move the drawing", UserAction.Other, async () =>
         {
             if (await FindEmptyPointAsync() is not var (x, y))
             {
@@ -120,7 +122,7 @@ public sealed class GraphHelper
     }
 
     private Task DoAsync(string purpose, Func<Task> action) =>
-        _log.StepAsync(purpose, async () =>
+        _steps.DoAsync(purpose, UserAction.Other, async () =>
         {
             await action();
             await _graph.WaitUntilIdleAsync();

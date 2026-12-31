@@ -13,23 +13,25 @@ public sealed class ViewerHelper
     private readonly ViewerPage _page;
     private readonly GraphArea _graph;
     private readonly StepLog _log;
+    private readonly UserSteps _steps;
 
-    public ViewerHelper(ViewerPage page, GraphArea graph, StepLog log)
+    public ViewerHelper(ViewerPage page, GraphArea graph, StepLog log, UserSteps steps)
     {
         _page = page;
         _graph = graph;
         _log = log;
+        _steps = steps;
     }
 
-    public Task OpenAsync() => DoAsync("Open the viewer", _page.GotoAsync);
+    public Task OpenAsync() => DoAsync("Open the viewer", UserAction.Open, _page.GotoAsync);
 
-    public Task RefreshAsync() => DoAsync("Refresh the page", _page.RefreshAsync);
+    public Task RefreshAsync() => DoAsync("Refresh the page", UserAction.Refresh, _page.RefreshAsync);
 
     public Task LoadMachineAsync(MachineFile machine)
     {
         ArgumentNullException.ThrowIfNull(machine);
 
-        return DoAsync($"Load the machine file {machine.FileName}", async () =>
+        return DoAsync($"Load the machine file {machine.FileName}", UserAction.LoadMachine(machine), async () =>
         {
             await _log.DetailAsync(machine.IsValid
                 ? $"The file has {machine.StateCount} states and {machine.TransitionCount} transitions"
@@ -42,7 +44,7 @@ public sealed class ViewerHelper
     {
         ArgumentNullException.ThrowIfNull(file);
 
-        return DoAsync($"Load the build file {file.FileName}", async () =>
+        return DoAsync($"Load the build file {file.FileName}", UserAction.LoadBuildFile(file), async () =>
         {
             await _log.DetailAsync(file.Content is null
                 ? "The file is not a valid build file"
@@ -51,16 +53,23 @@ public sealed class ViewerHelper
         });
     }
 
-    public Task BuildAsync() => DoAsync("Build the machine", _page.ClickBuildAsync);
+    public Task BuildAsync() => DoAsync("Build the machine", UserAction.Build, _page.ClickBuildAsync);
 
-    public Task ShowRulesAsync() => DoAsync("Switch to the rules", _page.ClickRulesViewAsync);
+    public Task ShowRulesAsync() => DoAsync("Switch to the rules", UserAction.ShowRules, _page.ClickRulesViewAsync);
 
-    public Task ShowMachineAsync() => DoAsync("Switch to the machine", _page.ClickMachineViewAsync);
+    public Task ShowMachineAsync() => DoAsync("Switch to the machine", UserAction.ShowMachine, _page.ClickMachineViewAsync);
 
-    private Task DoAsync(string purpose, Func<Task> action) =>
-        _log.StepAsync(purpose, async () =>
+    /// <summary>Closes the dialog or menu that is open, if any.</summary>
+    public async Task CloseDialogAsync()
+    {
+        if (await _page.HasOpenDialogAsync())
+            await DoAsync("Close what is open over the page", UserAction.Other, _page.PressEscapeAsync);
+    }
+
+    private Task DoAsync(string purpose, UserAction action, Func<Task> body) =>
+        _steps.DoAsync(purpose, action, async () =>
         {
-            await action();
+            await body();
             await _graph.WaitUntilIdleAsync();
         });
 }

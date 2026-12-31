@@ -172,7 +172,7 @@ public class SuiteSetupTests : RichUITest
         RunAsync("A test can start the viewer with a file, and cancel a save dialog", async () =>
         {
             var machine = MachineFile.FromSampleData("machine_cart_3options_select_buy.json");
-            await StartViewerAsync(machine.FullPath);
+            await StartViewerAsync(machine);
             await Viewer.OpenAsync();
             await Log.StepAsync("Check that the file is loaded",
                 () => Expect(ViewerPage.StatusLine).ToHaveTextAsync(machine.WholeMachineStatus));

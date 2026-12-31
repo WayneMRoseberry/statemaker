@@ -23,6 +23,7 @@ public abstract class ViewerUITest : PageTest
     private ViewerPage? _viewerPage;
     private GraphArea? _graphArea;
     private ViewerHelper? _viewer;
+    private UserSteps? _steps;
 
     protected ViewerUITest(ITestOutputHelper output) => _output = output;
 
@@ -37,10 +38,19 @@ public abstract class ViewerUITest : PageTest
     /// <summary>The things a user does with the viewer.</summary>
     protected ViewerHelper Viewer => _viewer ?? throw NotStarted();
 
+    /// <summary>Runs what a user does, for a step that no helper has.</summary>
+    protected UserSteps Steps => _steps ?? throw NotStarted();
+
+    /// <summary>The address of the viewer.</summary>
+    protected string ViewerUrl => _host?.Url ?? throw NotStarted();
+
+    protected void WriteOutput(string text) => _output.WriteLine(text);
+
     public override async Task InitializeAsync()
     {
         await base.InitializeAsync();
         _log = new StepLog(Context.Tracing, _output);
+        _steps = new UserSteps(_log, WatchStepAsync);
         await PreparePageAsync();
         await StartViewerAsync();
     }
@@ -50,6 +60,25 @@ public abstract class ViewerUITest : PageTest
 
     /// <summary>Called whenever a viewer has started, to create page objects and helpers for it.</summary>
     protected virtual void OnViewerStarted()
+    {
+    }
+
+    /// <summary>Called for everything a helper does as a user. Must run <paramref name="body"/> once.</summary>
+    protected virtual Task WatchStepAsync(string purpose, UserAction action, Func<Task> body)
+    {
+        ArgumentNullException.ThrowIfNull(body);
+        return body();
+    }
+
+    /// <summary>Called to run the body of the test. Can do more after it, which is in the trace too.</summary>
+    protected virtual Task RunBodyAsync(Func<Task> test)
+    {
+        ArgumentNullException.ThrowIfNull(test);
+        return test();
+    }
+
+    /// <summary>Called at the very end, whether the test passed or not, when its trace is saved.</summary>
+    protected virtual void OnTestEnded(string purpose, string testName, string tracePath)
     {
     }
 
@@ -73,7 +102,7 @@ public abstract class ViewerUITest : PageTest
         _host = await ViewerHost.StartAsync(startupFile, ViewerLogs);
         _viewerPage = new ViewerPage(Page, _host.Url, Log);
         _graphArea = new GraphArea(Page, Log);
-        _viewer = new ViewerHelper(_viewerPage, _graphArea, Log);
+        _viewer = new ViewerHelper(_viewerPage, _graphArea, Log, Steps);
         OnViewerStarted();
     }
 
@@ -95,13 +124,14 @@ public abstract class ViewerUITest : PageTest
         await Context.Tracing.StartAsync(new() { Title = purpose, Screenshots = true, Snapshots = true, Sources = true });
         try
         {
-            await Log.StepAsync(purpose, test, file, line);
+            await Log.StepAsync(purpose, () => RunBodyAsync(test), file, line);
         }
         finally
         {
             var path = TracePath(testName);
             await Context.Tracing.StopAsync(new() { Path = path });
             _output.WriteLine($"Trace: {path}");
+            OnTestEnded(purpose, testName, path);
         }
     }
 

@@ -17,7 +17,7 @@ public class LoadingStoriesTests : RichUITest
         RunAsync("VM-01: A tester can start the viewer with a machine file and see its graph", async () =>
         {
             var machine = CartMachine;
-            await StartViewerAsync(machine.FullPath);
+            await StartViewerAsync(machine);
             await Viewer.OpenAsync();
             await Log.StepAsync("Check that every state and transition is shown, with its label", async () =>
             {
@@ -56,7 +56,7 @@ public class LoadingStoriesTests : RichUITest
     public Task VM01_CommandLineFileThatCannotBeLoaded_IsReported(string fileName, string reason) =>
         RunAsync($"VM-01: A tester sees why the command-line file {fileName} cannot be loaded", async () =>
         {
-            await StartViewerAsync(MachineFile.SamplePath(fileName));
+            await StartViewerAsync(new MachineFile(MachineFile.SamplePath(fileName), null));
             await Viewer.OpenAsync();
             await Log.StepAsync("Check that the page and the log give the same error", async () =>
             {

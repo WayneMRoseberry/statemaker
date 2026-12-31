@@ -35,7 +35,7 @@ public class BuildingStoriesTests : RichUITest
         {
             await Viewer.OpenAsync();
             await Viewer.LoadBuildFileAsync(BuildFileData.Simple);
-            await Log.StepAsync("Start a build, and check the page while it is running", async () =>
+            await Steps.DoAsync("Start a build, and check the page while it is running", UserAction.Build, async () =>
             {
                 var letBuildsGoOn = await ViewerPage.HoldBuildsAsync();
                 await ViewerPage.ClickBuildAsync();

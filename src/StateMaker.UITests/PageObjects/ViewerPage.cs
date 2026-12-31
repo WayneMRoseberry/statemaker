@@ -1,3 +1,4 @@
+using System.Text.Json;
 using Microsoft.Playwright;
 using StateMaker.UITests.Infrastructure;
 using StateMaker.Viewer;
@@ -106,6 +107,85 @@ public sealed class ViewerPage
         await _log.DetailAsync($"Choose {path}");
         await chooser.SetFilesAsync(path);
     }
+
+    /// <summary>
+    /// Reads everything that the oracles look at. It is one call, so that all of it is from the
+    /// same moment. Wait until the page is idle first.
+    /// </summary>
+    public async Task<PageSnapshot> ReadSnapshotAsync()
+    {
+        var json = await _page.EvaluateAsync<string>(SnapshotScript, SnapshotIds);
+        return JsonSerializer.Deserialize<PageSnapshot>(json, JsonSerializerOptions.Web)!;
+    }
+
+    private const string SnapshotScript = """
+        (ids) => {
+          const find = (id) => document.getElementById(id);
+          const isVisible = (id) => find(id).checkVisibility();
+          const text = (id) => (isVisible(id) && find(id).textContent.trim()) || null;
+          const isActive = (id) => find(id).getAttribute('aria-pressed') === 'true';
+          const area = find(ids.graphCanvas).getBoundingClientRect();
+          return JSON.stringify({
+            drawn: window.stateMakerViewer.getDrawnGraph(),
+            graphArea: { x: area.x, y: area.y, width: area.width, height: area.height },
+            modelFileName: text(ids.modelFileName),
+            filterName: text(ids.activeFilterName),
+            message: text(ids.messageArea),
+            placeholder: text(ids.graphPlaceholder),
+            statusLine: text(ids.statusLine),
+            buildButtonText: text(ids.menuBuild),
+            canBuild: !find(ids.menuBuild).disabled,
+            canFilter: !find(ids.menuFilter).disabled,
+            canSave: !find(ids.menuSaveAs).disabled,
+            canShowRules: !find(ids.viewRules).disabled,
+            canShowMachine: !find(ids.viewMachine).disabled,
+            isRulesViewActive: isActive(ids.viewRules),
+            isMachineViewActive: isActive(ids.viewMachine),
+            detailTitle: isVisible(ids.detailPanel) ? find(ids.detailTitle).textContent : null,
+            isBuildPanelOpen: isVisible(ids.buildPanel),
+            text: document.body.innerText,
+          });
+        }
+        """;
+
+    private static readonly object SnapshotIds = new
+    {
+        graphCanvas = UiElementIds.GraphCanvas,
+        modelFileName = UiElementIds.ModelFileName,
+        activeFilterName = UiElementIds.ActiveFilterName,
+        messageArea = UiElementIds.MessageArea,
+        graphPlaceholder = UiElementIds.GraphPlaceholder,
+        statusLine = UiElementIds.StatusLine,
+        menuBuild = UiElementIds.MenuBuild,
+        menuFilter = UiElementIds.MenuFilter,
+        menuSaveAs = UiElementIds.MenuSaveAs,
+        viewRules = UiElementIds.ViewRules,
+        viewMachine = UiElementIds.ViewMachine,
+        detailPanel = UiElementIds.DetailPanel,
+        detailTitle = UiElementIds.DetailTitle,
+        buildPanel = UiElementIds.BuildPanel,
+    };
+
+    /// <summary>Whether a dialog or the Save As menu is open.</summary>
+    public async Task<bool> HasOpenDialogAsync()
+    {
+        foreach (var id in ClosedByEscape)
+        {
+            if (await ById(id).IsVisibleAsync())
+                return true;
+        }
+        return false;
+    }
+
+    /// <summary>Presses Escape, which closes an open dialog or the Save As menu.</summary>
+    public async Task PressEscapeAsync()
+    {
+        await _log.DetailAsync("Press Escape");
+        await _page.Keyboard.PressAsync("Escape");
+    }
+
+    private static readonly string[] ClosedByEscape =
+        [UiElementIds.FilterDialog, UiElementIds.JpgDialog, UiElementIds.JsonDialog, UiElementIds.SaveAsItems];
 
     private static readonly System.Text.RegularExpressions.Regex NotEmpty = new(@"\S");
 

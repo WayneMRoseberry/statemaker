@@ -1,5 +1,6 @@
 using System.Diagnostics.CodeAnalysis;
 using StateMaker.UITests.Helpers;
+using StateMaker.UITests.Helpers.Oracles;
 using StateMaker.UITests.Infrastructure;
 using StateMaker.UITests.PageObjects;
 using Xunit.Abstractions;
@@ -8,7 +9,8 @@ namespace StateMaker.UITests.Tests.RichStories;
 
 /// <summary>
 /// Base class of the rich UI suite. Gives each test page objects and helpers for every part of
-/// the page, files of its own, and a record of what the viewer and the browser reported.
+/// the page, files of its own, and a record of what the viewer and the browser reported. Runs
+/// the oracles after each step and at the end, and decides what their findings mean for the test.
 /// Mark tests with <see cref="RichFactAttribute"/> or <see cref="RichTheoryAttribute"/>, so that
 /// they run only when the suite is asked for.
 /// </summary>
@@ -28,6 +30,10 @@ public abstract class RichUITest : ViewerUITest
     private SaveHelper? _save;
     private SavedFiles? _savedFiles;
     private RichSuiteSettings? _settings;
+    private ResponseTimer? _timer;
+    private OracleRunner? _oracles;
+    private MachineFile? _startupFile;
+    private Exception? _error;
 
     protected RichUITest(ITestOutputHelper output) : base(output)
     {
@@ -79,6 +85,8 @@ public abstract class RichUITest : ViewerUITest
     protected override async Task PreparePageAsync()
     {
         _browser = new BrowserMonitor(Page);
+        _oracles = new OracleRunner(Log, _viewerLogs, _browser);
+        _timer = await ResponseTimer.InstallAsync(Page);
         _savedFiles = new SavedFiles(new ImageReader(Context));
         // Playwright cannot use the system's save dialog. Without this function, the page
         // downloads files instead. SaveMenu can put a stand-in in its place.
@@ -91,9 +99,88 @@ public abstract class RichUITest : ViewerUITest
         _buildPanel = new BuildPanel(Page);
         _filterDialog = new FilterDialog(Page, Log);
         _saveMenu = new SaveMenu(Page, Log);
-        _graph = new GraphHelper(GraphArea, _detailPanel, Log);
-        _filter = new FilterHelper(_filterDialog, GraphArea, Log);
-        _save = new SaveHelper(_saveMenu, GraphArea, Files, Log);
+        _graph = new GraphHelper(GraphArea, _detailPanel, Log, Steps);
+        _filter = new FilterHelper(_filterDialog, GraphArea, Steps);
+        _save = new SaveHelper(_saveMenu, GraphArea, Files, Log, Steps);
+        Oracles.StartViewer(new SnapshotReader(ViewerPage, GraphArea, _timer ?? throw NotStarted(), ViewerUrl), _startupFile);
+    }
+
+    private OracleRunner Oracles => _oracles ?? throw NotStarted();
+
+    /// <summary>
+    /// Starts the viewer again with a machine file on its command line. Use this and not the
+    /// method that takes a path, so that the oracles know what must be loaded.
+    /// </summary>
+    protected Task StartViewerAsync(MachineFile file)
+    {
+        ArgumentNullException.ThrowIfNull(file);
+        _startupFile = file;
+        return StartViewerAsync(file.FullPath);
+    }
+
+    protected override async Task WatchStepAsync(string purpose, UserAction action, Func<Task> body)
+    {
+        await Oracles.WatchAsync(purpose, action, body);
+        StopAfterFailFinding();
+    }
+
+    // Later results are not reliable, so a test does not go on after a Fail finding.
+    private void StopAfterFailFinding()
+    {
+        if (Oracles.HasFailed)
+        {
+            Assert.Fail(string.Join(Environment.NewLine,
+                Oracles.Findings.Where(f => f.Level == FindingLevel.Fail).Select(f => $"{f}. Expected: {f.Expected}")));
+        }
+    }
+
+    protected override async Task RunBodyAsync(Func<Task> test)
+    {
+        try
+        {
+            await base.RunBodyAsync(test);
+        }
+        catch (Exception ex)
+        {
+            _error = ex;
+            Oracles.SkipEnd("the steps of the test did not finish");
+            throw;
+        }
+
+        // Without a page, no step was watched, and there is nothing to check.
+        if (Oracles.Now is null)
+        {
+            Oracles.SkipEnd("the page was not opened");
+            return;
+        }
+
+        try
+        {
+            await Viewer.CloseDialogAsync();
+            await Oracles.RunEndAsync(new EndContext(Oracles, Viewer, Filter, Save));
+            StopAfterFailFinding();
+        }
+        catch (Exception ex)
+        {
+            _error = ex;
+            throw;
+        }
+    }
+
+    protected override void OnTestEnded(string purpose, string testName, string tracePath)
+    {
+        var replay = $"""
+            $env:{RichSuiteSettings.EnabledVariable} = "1"
+            dotnet test src/StateMaker.UITests --filter "FullyQualifiedName~{GetType().Name}.{testName}"
+            """;
+        // The trace has a number when the test has several cases, and so has the report.
+        var report = new TestReport(Path.GetFileNameWithoutExtension(tracePath), purpose, Seed: null, replay, tracePath,
+            Oracles.Findings, Oracles.Skipped, _error?.Message);
+        var path = FindingsReport.Current.Add(report);
+        if (report.Findings.Count > 0)
+            WriteOutput(report.ToMarkdown());
+        WriteOutput($"Report: {path}");
+        WriteOutput(report.Result);
     }
 
     /// <summary>What a user sees of the loaded files, for checking later that it is still the same.</summary>

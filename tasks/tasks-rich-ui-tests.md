@@ -35,18 +35,21 @@ Source PRD: [prd-rich-ui-tests.md](prd-rich-ui-tests.md)
 - `Infrastructure/LogCollector.cs` - New. Keeps the viewer's log entries of one test.
 - `Infrastructure/BrowserMonitor.cs` - New. Keeps console messages, page exceptions, refused requests and saved files of one test.
 - `Infrastructure/Finding.cs`, `FindingsReport.cs` - New. One violation, and the files for a test and a run.
+- `Infrastructure/ResponseTimer.cs` - New. Measures in the page how long the viewer takes to respond, for A-22.
+- `PageObjects/PageSnapshot.cs` - New. Everything on the page that the oracles look at, read at one moment.
 - `PageObjects/GraphArea.cs`, `DetailPanel.cs`, `BuildPanel.cs`, `FilterDialog.cs`, `SaveMenu.cs` - New. The parts of the page.
 - `PageObjects/DrawnGraph.cs`, `ValueList.cs` - New. What the test hook returns, and the lists in the side panels.
 - `Helpers/MachineContent.cs`, `MachineFile.cs` - What a machine file contains, and the pool of machine files. The first is new.
 - `Helpers/BuildFileData.cs`, `FilterFileData.cs`, `TestFiles.cs` - New. Test data, the facts about it, and temporary files.
 - `Helpers/ViewerHelper.cs`, `FilterHelper.cs`, `GraphHelper.cs`, `SaveHelper.cs` - What a user does. All but the first are new.
+- `Helpers/UserSteps.cs` - New. What a user did, and the one place through which all helpers do it, so that the oracles can run after each step.
 - `Helpers/ConsoleCommand.cs` - New. Runs `statemaker.console` on a file that the viewer saved.
 - `Helpers/SavedFiles.cs` - New. Reads saved machine, Mermaid and JPG files.
-- `Helpers/Oracles/` - New. The oracle type, and the oracles of PRD 5.1, 5.2 and 5.3.
+- `Helpers/Oracles/` - New. The oracle type, the list of all oracles (`OracleList.cs`), the runner, the session record, and the oracles of PRD 5.1, 5.2 and 5.3.
 - `Helpers/Walks/` - New. Flowchart descriptions, session record, walker and coverage.
 - `Tests/RichStories/RichUITest.cs` - New. Base class of the suite.
 - `Tests/RichStories/SuiteSetupTests.cs` - New. Shows that the parts of the suite work together.
-- `Tests/Support/` - New. Tests of the settings and the test data. They need no browser and always run.
+- `Tests/Support/` - New. Tests of the settings, the test data, the oracles and the reports. They need no browser and always run.
 - `Tests/RichStories/LoadingStoriesTests.cs`, `ExploringStoriesTests.cs`, `FilteringStoriesTests.cs`, `BuildingStoriesTests.cs`, `SavingStoriesTests.cs` - New. Simple tests for `VM-01` to `VM-09` and `LB-01` to `LB-08`, one class for each of the tasks 4.1 to 4.5.
 - `Tests/RichStories/FlowchartTests.cs` - New. Compares the flowcharts in code with the stories document.
 - `Tests/RichStories/WalkTests.cs` - New. The six walk tests.
@@ -74,6 +77,15 @@ Source PRD: [prd-rich-ui-tests.md](prd-rich-ui-tests.md)
 - Warnings are errors in every project. CI also requires 80% line coverage from `StateMaker.Tests`.
 - If a test finds a fault in the viewer, do not change the test to hide it, and do not fix the viewer as part of these tasks. Write the fault down and report it (PRD section 6).
 - The file names above are suggestions. If you choose others, update this list.
+
+## Findings to Inspect
+
+An oracle is believed until a person has inspected its finding. Do not relax an oracle to make a finding go away.
+
+| Oracle | Found by | What was seen | Status |
+|---|---|---|---|
+| A-20 (Investigate) | `LB06_ViewerMaximum_IsReported` | A machine of 1000 states in a chain does not fit on the screen after a build or a load: about 890 of the 1000 states are outside the graph area. The viewer is at its smallest zoom level, 0.05, so **Fit** cannot show the whole graph either. | Open. The viewer has not been changed. |
+| A-22 (Investigate) | Several simple tests | Steps took 5 to 11.5 seconds. The traces of two of them showed that most of the time was Playwright and its trace recording, so the oracle now measures only how long the page is busy. No findings since. | The oracle was changed. To be confirmed by a person. |
 
 ## Instructions for Completing Tasks
 
@@ -144,22 +156,22 @@ Update the file after completing each sub-task, not just after completing an ent
   - [x] 4.7 Check that the name or purpose of every test has its story ID (PRD 8), that all 17 are present (PRD 7), and that exact values are compared where the stories document gives them (PRD 9).
   - [x] 4.8 Run the tests ten times. Correct any test that fails because of timing. Do not add fixed delays.
 
-- [ ] 5.0 Add findings, reports, and the oracles that run after each step and at the end (PRD 4.6, 4.7, 5.1, 5.2)
-  - [ ] 5.1 Create the oracle type: ID, level, description, when it runs, whether it applies now, and a check that returns findings and never asserts (PRD 31 to 34). Keep all oracles in one list, so that adding one needs no change in any test (PRD 38).
-  - [ ] 5.2 Give the oracles one snapshot of the page, server and logs for each step, taken when the page is idle (PRD 37). Then all oracles judge the same moment, and the page is read only once.
-  - [ ] 5.3 Create the session record: what is loaded, the filter, mode and view, and whether the last step used an input that must be refused. Update it from the actions, not from the page. Keep it small.
-  - [ ] 5.4 Write the oracles for faults and logs: A-01 to A-04 and A-18. Allow the console error that Chromium writes for a refusal that is expected. Leave out requests that the tests themselves make.
-  - [ ] 5.5 Write the oracles for the graph and status line: A-05 to A-07, A-10, A-15 and A-16. In A-05, count each transition, because there can be several between the same two states. In the Rules view, compare the rules.
-  - [ ] 5.6 Write the oracles for controls and panels: A-08, A-09, A-11 and A-12.
-  - [ ] 5.7 Write the oracles that compare with the step before or with the session record: A-13, A-14 and A-23.
-  - [ ] 5.8 Write the oracles for time, text and layout: A-17 and A-19 to A-22. A-20 and A-21 apply only right after an action that arranges or fits the graph. A-19 must allow words that are in the loaded file.
-  - [ ] 5.9 Write the oracles for the end of a test, E-01 to E-06, in this order (PRD 5.2). List those that do not apply as skipped. E-05 needs a fresh drawing of the original, so load the original again before the comparison.
-  - [ ] 5.10 Report a check that throws, or a hook that does not answer, as a Fail finding (PRD 36).
-  - [ ] 5.11 Make `RichUITest` run the oracles after each step and at the end, and decide the result: fail on a Fail finding, and pass with the message in PRD 41 when there are only Investigate findings.
-  - [ ] 5.12 Write the findings with everything listed in PRD 39 to the test output and to one file for each test in `ui-findings` (PRD 40). The trace path is known only when the test ends, so write the file after that.
-  - [ ] 5.13 Write `ui-findings/summary.md` (PRD 42). xUnit has no simple event for the end of a run, so write the summary again after every test, under a lock. Clear the folder once, when the run starts. The summary is then also complete after a run that was stopped.
-  - [ ] 5.14 Test the oracles without a browser where possible: give each one a good snapshot and a bad one, and check that only the bad one gives a finding. Oracles that need a browser are tested in 8.1.
-  - [ ] 5.15 Run all simple tests with the oracles. Look into every finding, and decide whether the oracle or the viewer is wrong.
+- [x] 5.0 Add findings, reports, and the oracles that run after each step and at the end (PRD 4.6, 4.7, 5.1, 5.2)
+  - [x] 5.1 Create the oracle type: ID, level, description, when it runs, whether it applies now, and a check that returns findings and never asserts (PRD 31 to 34). Keep all oracles in one list, so that adding one needs no change in any test (PRD 38).
+  - [x] 5.2 Give the oracles one snapshot of the page, server and logs for each step, taken when the page is idle (PRD 37). Then all oracles judge the same moment, and the page is read only once.
+  - [x] 5.3 Create the session record: what is loaded, the filter, mode and view, and whether the last step used an input that must be refused. Update it from the actions, not from the page. Keep it small.
+  - [x] 5.4 Write the oracles for faults and logs: A-01 to A-04 and A-18. Allow the console error that Chromium writes for a refusal that is expected. Leave out requests that the tests themselves make.
+  - [x] 5.5 Write the oracles for the graph and status line: A-05 to A-07, A-10, A-15 and A-16. In A-05, count each transition, because there can be several between the same two states. In the Rules view, compare the rules.
+  - [x] 5.6 Write the oracles for controls and panels: A-08, A-09, A-11 and A-12.
+  - [x] 5.7 Write the oracles that compare with the step before or with the session record: A-13, A-14 and A-23.
+  - [x] 5.8 Write the oracles for time, text and layout: A-17 and A-19 to A-22. A-20 and A-21 apply only right after an action that arranges or fits the graph. A-19 must allow words that are in the loaded file.
+  - [x] 5.9 Write the oracles for the end of a test, E-01 to E-06, in this order (PRD 5.2). List those that do not apply as skipped. E-05 needs a fresh drawing of the original, so load the original again before the comparison.
+  - [x] 5.10 Report a check that throws, or a hook that does not answer, as a Fail finding (PRD 36).
+  - [x] 5.11 Make `RichUITest` run the oracles after each step and at the end, and decide the result: fail on a Fail finding, and pass with the message in PRD 41 when there are only Investigate findings.
+  - [x] 5.12 Write the findings with everything listed in PRD 39 to the test output and to one file for each test in `ui-findings` (PRD 40). The trace path is known only when the test ends, so write the file after that.
+  - [x] 5.13 Write `ui-findings/summary.md` (PRD 42). xUnit has no simple event for the end of a run, so write the summary again after every test, under a lock. Clear the folder once, when the run starts. The summary is then also complete after a run that was stopped.
+  - [x] 5.14 Test the oracles without a browser where possible: give each one a good snapshot and a bad one, and check that only the bad one gives a finding. Oracles that need a browser are tested in 8.1.
+  - [x] 5.15 Run all simple tests with the oracles. Look into every finding, and decide whether the oracle or the viewer is wrong.
 
 - [ ] 6.0 Build the random walker and the Filter walk, C3 (PRD 4.3)
   - [ ] 6.1 Create the flowchart description: nodes (ID, kind, whether optional) and arrows (from, to, label, and whether it is a skip or a repeat). Keep it apart from the walker (PRD 11).

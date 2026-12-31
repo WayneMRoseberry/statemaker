@@ -13,13 +13,15 @@ public sealed class SaveHelper
     private readonly GraphArea _graph;
     private readonly TestFiles _files;
     private readonly StepLog _log;
+    private readonly UserSteps _steps;
 
-    public SaveHelper(SaveMenu menu, GraphArea graph, TestFiles files, StepLog log)
+    public SaveHelper(SaveMenu menu, GraphArea graph, TestFiles files, StepLog log, UserSteps steps)
     {
         _menu = menu;
         _graph = graph;
         _files = files;
         _log = log;
+        _steps = steps;
     }
 
     public Task<SavedFile> SaveMermaidAsync() =>
@@ -80,7 +82,7 @@ public sealed class SaveHelper
     private async Task<string?> CancelAsync(string purpose, Func<Task> chooseFormatAsync)
     {
         string? suggestedName = null;
-        await _log.StepAsync(purpose, async () =>
+        await _steps.DoAsync(purpose, UserAction.Other, async () =>
         {
             await _menu.CancelNextSaveDialogAsync();
             await _menu.OpenAsync();
@@ -95,7 +97,7 @@ public sealed class SaveHelper
     private async Task<SavedFile> SaveAsync(string purpose, Func<Task<Func<Task>>> prepareAsync)
     {
         SavedFile? saved = null;
-        await _log.StepAsync(purpose, async () =>
+        await _steps.DoAsync(purpose, UserAction.Other, async () =>
         {
             var save = await prepareAsync();
             var download = await _menu.WaitForDownloadAsync(save);
