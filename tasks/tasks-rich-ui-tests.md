@@ -25,7 +25,7 @@ Source PRD: [prd-rich-ui-tests.md](prd-rich-ui-tests.md)
 
 ### UI tests: `src/StateMaker.UITests/`
 
-- `StateMaker.UITests.csproj` - Copy the sample files and the stories document to the output.
+- `StateMaker.UITests.csproj` - Copy the sample files and the stories document to the output, and refer to `StateMaker.Console`.
 - `Infrastructure/ViewerHost.cs` - Collect log entries, and start with a command-line file.
 - `Infrastructure/ViewerUITest.cs` - Small extension points for the new base class, and starting the viewer with a file.
 - `Infrastructure/RichSuiteSettings.cs` - New. Reads and checks the environment variables.
@@ -33,20 +33,21 @@ Source PRD: [prd-rich-ui-tests.md](prd-rich-ui-tests.md)
 - `Infrastructure/RecordedEntries.cs` - New. A list of entries that can return those since a given moment.
 - `Infrastructure/ImageReader.cs` - New. Reads JPG files with the browser.
 - `Infrastructure/LogCollector.cs` - New. Keeps the viewer's log entries of one test.
-- `Infrastructure/BrowserMonitor.cs` - New. Keeps console messages, page exceptions and responses of one test.
+- `Infrastructure/BrowserMonitor.cs` - New. Keeps console messages, page exceptions, refused requests and saved files of one test.
 - `Infrastructure/Finding.cs`, `FindingsReport.cs` - New. One violation, and the files for a test and a run.
 - `PageObjects/GraphArea.cs`, `DetailPanel.cs`, `BuildPanel.cs`, `FilterDialog.cs`, `SaveMenu.cs` - New. The parts of the page.
 - `PageObjects/DrawnGraph.cs`, `ValueList.cs` - New. What the test hook returns, and the lists in the side panels.
 - `Helpers/MachineContent.cs`, `MachineFile.cs` - What a machine file contains, and the pool of machine files. The first is new.
 - `Helpers/BuildFileData.cs`, `FilterFileData.cs`, `TestFiles.cs` - New. Test data, the facts about it, and temporary files.
 - `Helpers/ViewerHelper.cs`, `FilterHelper.cs`, `GraphHelper.cs`, `SaveHelper.cs` - What a user does. All but the first are new.
+- `Helpers/ConsoleCommand.cs` - New. Runs `statemaker.console` on a file that the viewer saved.
 - `Helpers/SavedFiles.cs` - New. Reads saved machine, Mermaid and JPG files.
 - `Helpers/Oracles/` - New. The oracle type, and the oracles of PRD 5.1, 5.2 and 5.3.
 - `Helpers/Walks/` - New. Flowchart descriptions, session record, walker and coverage.
 - `Tests/RichStories/RichUITest.cs` - New. Base class of the suite.
 - `Tests/RichStories/SuiteSetupTests.cs` - New. Shows that the parts of the suite work together.
 - `Tests/Support/` - New. Tests of the settings and the test data. They need no browser and always run.
-- `Tests/RichStories/ViewStoriesTests.cs`, `BuildStoriesTests.cs` - New. Simple tests for `VM-01` to `VM-09` and `LB-01` to `LB-08`.
+- `Tests/RichStories/LoadingStoriesTests.cs`, `ExploringStoriesTests.cs`, `FilteringStoriesTests.cs`, `BuildingStoriesTests.cs`, `SavingStoriesTests.cs` - New. Simple tests for `VM-01` to `VM-09` and `LB-01` to `LB-08`, one class for each of the tasks 4.1 to 4.5.
 - `Tests/RichStories/FlowchartTests.cs` - New. Compares the flowcharts in code with the stories document.
 - `Tests/RichStories/WalkTests.cs` - New. The six walk tests.
 
@@ -133,15 +134,15 @@ Update the file after completing each sub-task, not just after completing an ent
   - [x] 3.13 Write one small test with `RichFact` that loads a machine, clicks a state and saves a file, to prove that the parts work together.
   - [x] 3.14 Check the ways to run (PRD 3 to 5): without the variable, the new test is skipped and `LoadMachineTests` passes; with it and the filter, only the new test runs. Confirm that `ci.yml` does not set the variable.
 
-- [ ] 4.0 Write a simple test for each of the 17 stories (PRD 4.2)
-  - [ ] 4.1 Write tests for loading: `VM-01` (from the command line and from the menu), `VM-09`, and `LB-01` (valid, each fault, custom rule).
-  - [ ] 4.2 Write tests for exploring: `VM-02` (open, change, and close in each of the three ways), `VM-07`, `LB-02`, `LB-03`, and `LB-05` (the table of buttons, and a page refresh).
-  - [ ] 4.3 Write tests for filtering: `VM-03`, `VM-04`, `VM-05` and `VM-06`. Use the results table under F3 in the stories document as the data of a theory.
-  - [ ] 4.4 Write tests for building: `LB-04`, and `LB-06` with each kind of limit message and with a complete machine of exactly 100 states.
-  - [ ] 4.5 Write tests for saving: `VM-08`, `LB-07` and `LB-08`, including the suggested names.
-  - [ ] 4.6 Write the test that replaces `showSaveFilePicker` with a stand-in, cancels, and checks that nothing is saved and no error is shown (PRD 29).
-  - [ ] 4.7 Check that the name or purpose of every test has its story ID (PRD 8), that all 17 are present (PRD 7), and that exact values are compared where the stories document gives them (PRD 9).
-  - [ ] 4.8 Run the tests ten times. Correct any test that fails because of timing. Do not add fixed delays.
+- [x] 4.0 Write a simple test for each of the 17 stories (PRD 4.2)
+  - [x] 4.1 Write tests for loading: `VM-01` (from the command line and from the menu), `VM-09`, and `LB-01` (valid, each fault, custom rule).
+  - [x] 4.2 Write tests for exploring: `VM-02` (open, change, and close in each of the three ways), `VM-07`, `LB-02`, `LB-03`, and `LB-05` (the table of buttons, and a page refresh).
+  - [x] 4.3 Write tests for filtering: `VM-03`, `VM-04`, `VM-05` and `VM-06`. Use the results table under F3 in the stories document as the data of a theory.
+  - [x] 4.4 Write tests for building: `LB-04`, and `LB-06` with each kind of limit message and with a complete machine of exactly 100 states.
+  - [x] 4.5 Write tests for saving: `VM-08`, `LB-07` and `LB-08`, including the suggested names.
+  - [x] 4.6 Write the test that replaces `showSaveFilePicker` with a stand-in, cancels, and checks that nothing is saved and no error is shown (PRD 29).
+  - [x] 4.7 Check that the name or purpose of every test has its story ID (PRD 8), that all 17 are present (PRD 7), and that exact values are compared where the stories document gives them (PRD 9).
+  - [x] 4.8 Run the tests ten times. Correct any test that fails because of timing. Do not add fixed delays.
 
 - [ ] 5.0 Add findings, reports, and the oracles that run after each step and at the end (PRD 4.6, 4.7, 5.1, 5.2)
   - [ ] 5.1 Create the oracle type: ID, level, description, when it runs, whether it applies now, and a check that returns findings and never asserts (PRD 31 to 34). Keep all oracles in one list, so that adding one needs no change in any test (PRD 38).

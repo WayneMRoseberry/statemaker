@@ -73,6 +73,22 @@ public sealed class ViewerPage
     /// <summary>Clicks Build. Does not wait for the build.</summary>
     public Task ClickBuildAsync() => ClickAsync(BuildButton, "Build");
 
+    /// <summary>
+    /// Keeps builds waiting on their way to the server, so that a test can look at the page while
+    /// one is running. The returned action lets them go on.
+    /// </summary>
+    public async Task<Action> HoldBuildsAsync()
+    {
+        await _log.DetailAsync("Builds will wait until the test lets them go on");
+        var released = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        await _page.RouteAsync("**/api/build", async route =>
+        {
+            await released.Task;
+            await route.ContinueAsync();
+        });
+        return released.SetResult;
+    }
+
     public Task ClickRulesViewAsync() => ClickAsync(RulesViewButton, "Rules");
 
     public Task ClickMachineViewAsync() => ClickAsync(MachineViewButton, "Machine");

@@ -64,7 +64,16 @@ public abstract class RichUITest : ViewerUITest
         // First, so that a wrong setting stops the test before anything starts.
         _settings = RichSuiteSettings.FromEnvironment();
         _files = new TestFiles();
-        await base.InitializeAsync();
+        try
+        {
+            await base.InitializeAsync();
+        }
+        catch
+        {
+            // xUnit does not call DisposeAsync for a test that could not start.
+            _files.Dispose();
+            throw;
+        }
     }
 
     protected override async Task PreparePageAsync()
@@ -85,6 +94,82 @@ public abstract class RichUITest : ViewerUITest
         _graph = new GraphHelper(GraphArea, _detailPanel, Log);
         _filter = new FilterHelper(_filterDialog, GraphArea, Log);
         _save = new SaveHelper(_saveMenu, GraphArea, Files, Log);
+    }
+
+    /// <summary>What a user sees of the loaded files, for checking later that it is still the same.</summary>
+    protected sealed record PageContent(DrawnGraph Drawn, string? StatusLine, string? ModelFileName, string? FilterName);
+
+    protected async Task<PageContent> ReadPageAsync() => new(await GraphArea.ReadAsync(),
+        await ViewerPage.StatusLine.TextContentAsync(), await ViewerPage.ModelFileName.TextContentAsync(),
+        await ViewerPage.ActiveFilterName.TextContentAsync());
+
+    /// <summary>
+    /// Checks that the same files are loaded, and that the drawing looks the same. Places and
+    /// sizes do not count, because a message or a panel can move the drawing.
+    /// </summary>
+    protected async Task AssertUnchangedAsync(PageContent before)
+    {
+        ArgumentNullException.ThrowIfNull(before);
+        var now = await ReadPageAsync();
+        Assert.Equal((before.StatusLine, before.ModelFileName, before.FilterName), (now.StatusLine, now.ModelFileName, now.FilterName));
+        Assert.Equal(before.Drawn.Edges, now.Drawn.Edges);
+        Assert.Equal(WithoutPlaces(before.Drawn), WithoutPlaces(now.Drawn));
+
+        static IEnumerable<DrawnNode> WithoutPlaces(DrawnGraph drawn) =>
+            drawn.Nodes.Select(n => n with { X = 0, Y = 0, Width = 0, Height = 0 });
+    }
+
+    /// <summary>Loads the machine that most scenarios use: 9 states and 10 transitions.</summary>
+    protected async Task<MachineFile> OpenCartMachineAsync()
+    {
+        var machine = CartMachine;
+        await Viewer.OpenAsync();
+        await Viewer.LoadMachineAsync(machine);
+        return machine;
+    }
+
+    protected static MachineFile CartMachine => MachineFile.FromSampleData("machine_cart_3options_select_buy.json");
+
+    /// <summary>Matches S5 only, and gives it the attribute item.</summary>
+    protected static FilterFileData FishFilter => FilterFileData.FromSampleData("filter_cart_fish.json");
+
+    /// <summary>Checks that exactly these states and transitions of the machine are drawn.</summary>
+    protected static void AssertDraws(DrawnGraph drawn, IEnumerable<string> stateIds, IEnumerable<TransitionContent> transitions)
+    {
+        ArgumentNullException.ThrowIfNull(drawn);
+        Assert.Equal(stateIds.Order(), drawn.Nodes.Select(n => n.Label).Order());
+        Assert.All(drawn.Nodes, n => Assert.False(n.IsRule));
+        Assert.Equal(transitions.OrderBy(t => t.ToString()),
+            drawn.Edges.Select(e => new TransitionContent(e.Source, e.Target, e.Label)).OrderBy(t => t.ToString()));
+    }
+
+    protected static void AssertDraws(DrawnGraph drawn, MachineContent machine)
+    {
+        ArgumentNullException.ThrowIfNull(machine);
+        AssertDraws(drawn, machine.States.Select(s => s.Id), machine.Transitions);
+    }
+
+    /// <summary>Checks that exactly these states are red and bold.</summary>
+    protected static void AssertEmphasizes(DrawnGraph drawn, params string[] stateIds)
+    {
+        ArgumentNullException.ThrowIfNull(drawn);
+        Assert.Equal(stateIds.Order(), drawn.Nodes.Where(n => n.HasRedBorder).Select(n => n.Id).Order());
+        Assert.Equal(stateIds.Order(), drawn.Nodes.Where(n => n.HasBoldLabel).Select(n => n.Id).Order());
+    }
+
+    /// <summary>Checks that every state or rule is on the screen, and that they are centered.</summary>
+    protected async Task AssertFitsAsync()
+    {
+        var area = await GraphArea.GetBoundsAsync();
+        var nodes = (await GraphArea.ReadAsync()).Nodes;
+        var left = nodes.Min(n => n.X - n.Width / 2) - area.X;
+        var right = area.X + area.Width - nodes.Max(n => n.X + n.Width / 2);
+        var top = nodes.Min(n => n.Y - n.Height / 2) - area.Y;
+        var bottom = area.Y + area.Height - nodes.Max(n => n.Y + n.Height / 2);
+        Assert.All([left, right, top, bottom], space => Assert.True(space >= 0, $"The graph is {-space} pixels off the screen."));
+        // The labels of the arrows count too, and can stick out more on one side.
+        Assert.Equal(left, right, tolerance: area.Width * 0.2);
+        Assert.Equal(top, bottom, tolerance: area.Height * 0.1);
     }
 
     public override async Task DisposeAsync()

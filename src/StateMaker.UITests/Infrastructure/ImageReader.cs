@@ -3,8 +3,11 @@ using Microsoft.Playwright;
 
 namespace StateMaker.UITests.Infrastructure;
 
-/// <summary>The size of an image in pixels, and whether every part of it has the same color.</summary>
-public sealed record ImageFacts(int Width, int Height, bool IsBlank);
+/// <summary>
+/// The size of an image in pixels, whether every part of it has the same color, and whether its
+/// four corners are white.
+/// </summary>
+public sealed record ImageFacts(int Width, int Height, bool IsBlank, bool HasWhiteCorners);
 
 /// <summary>Reads image files with the browser, so that the tests need no library for them.</summary>
 public sealed class ImageReader
@@ -25,7 +28,11 @@ public sealed class ImageReader
           const data = context.getImageData(0, 0, canvas.width, canvas.height).data;
           // A JPG does not keep colors exactly, so small differences do not count.
           const isBlank = data.every((value, i) => Math.abs(value - data[i % 4]) <= 16);
-          return JSON.stringify({ width: image.naturalWidth, height: image.naturalHeight, isBlank });
+          const last = data.length - 4;
+          const rowEnd = (canvas.width - 1) * 4;
+          const hasWhiteCorners = [0, rowEnd, last - rowEnd, last]
+            .every((start) => [0, 1, 2].every((i) => data[start + i] >= 239));
+          return JSON.stringify({ width: image.naturalWidth, height: image.naturalHeight, isBlank, hasWhiteCorners });
         }
         """;
 

@@ -50,6 +50,13 @@ public sealed class TestFiles : IDisposable
         return path;
     }
 
+    /// <summary>Copies a machine file, to give it another name.</summary>
+    public MachineFile CopyMachine(MachineFile machine, string fileName)
+    {
+        ArgumentNullException.ThrowIfNull(machine);
+        return MachineFile.FromFile(Write(fileName, File.ReadAllText(machine.FullPath)));
+    }
+
     /// <summary>A path for a file that the viewer saves. Files with the same name are kept apart.</summary>
     public string NewSavePath(string fileName)
     {
@@ -100,6 +107,48 @@ public sealed class TestFiles : IDisposable
     public BuildFileData BuildWithConditionThatIsNotTrueOrFalse() =>
         BuildFileData.FailsWhenBuilt(Write("build-not-boolean.json", Build("""{ "name": "Go", "condition": "count + 1" }""")),
             "Expected a boolean result");
+
+    /// <summary>Two rules named "Go". The build uses both, one after the other.</summary>
+    public BuildFileData BuildWithRulesOfTheSameName() =>
+        BuildFileData.Valid(
+            Write("build-same-name.json", Build("""
+                { "name": "Go", "condition": "count == 0", "transformations": { "count": "1" } },
+                { "name": "Go", "condition": "count == 1", "transformations": { "count": "2" } }
+                """)),
+            new BuildOutcome(3, 2));
+
+    /// <summary>The only rule changes nothing, so it leads from the starting state to itself.</summary>
+    public BuildFileData BuildWithRuleWithoutTransformations() =>
+        BuildFileData.Valid(Write("build-no-transformations.json", Build("""{ "name": "Stay", "condition": "true" }""")),
+            new BuildOutcome(1, 1));
+
+    /// <summary>The first rule has a condition of over 500 characters, and the second a short one.</summary>
+    public BuildFileData BuildWithLongCondition()
+    {
+        var condition = string.Join(" && ", Enumerable.Range(1, 40).Select(n => $"count != {n + 1000}"));
+        return BuildFileData.Valid(
+            Write("build-long-condition.json", Build($$"""
+                { "name": "Long", "condition": "{{condition}}" },
+                { "name": "Short", "condition": "true" },
+                { "name": "Short too", "condition": "true" }
+                """)),
+            new BuildOutcome(1, 3));
+    }
+
+    public BuildFileData BuildWithoutInitialVariables() =>
+        BuildFileData.Valid(Write("build-no-variables.json", """{ "initialState": {}, "rules": [] }"""), new BuildOutcome(1, 0));
+
+    /// <summary>
+    /// The starting state leads to three others, but only two fit in the limit of 3 states. Those
+    /// two are at the depth limit, and have more rules to follow.
+    /// </summary>
+    public BuildFileData BuildThatReachesBothLimits() =>
+        BuildFileData.Valid(
+            Write("build-both-limits.json", Build(
+                string.Join(", ", Enumerable.Range(1, 3).Select(n =>
+                    $$"""{ "name": "Add {{n}}", "condition": "true", "transformations": { "count": "count + {{n}}" } }""")),
+                "\"maxStates\": 3, \"maxDepth\": 1")),
+            new BuildOutcome(3, 2, ReachesMaxStates: true, ReachesMaxDepth: true));
 
     /// <summary>The DLL does not exist, so an attempt to load it would give another message.</summary>
     public BuildFileData BuildWithCustomRule() =>

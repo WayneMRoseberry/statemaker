@@ -25,24 +25,32 @@ public sealed class GraphHelper
     /// Clicks a state at its place on the page. If it is off the screen, or something covers it,
     /// uses Fit first. Returns false, without clicking, if it cannot be clicked after that either.
     /// </summary>
-    public async Task<bool> ClickStateAsync(string stateId)
+    public Task<bool> ClickStateAsync(string stateId) =>
+        ClickNodeAsync($"Click the state {stateId}", drawn => drawn.FindState(stateId));
+
+    /// <summary>Clicks the first rule with this name, in the same way as <see cref="ClickStateAsync"/>.</summary>
+    public Task<bool> ClickRuleAsync(string ruleName) =>
+        ClickNodeAsync($"Click the rule {ruleName}",
+            drawn => drawn.Nodes.FirstOrDefault(n => n.IsRule && n.Label.Split('\n')[0] == ruleName));
+
+    private async Task<bool> ClickNodeAsync(string purpose, Func<DrawnGraph, DrawnNode?> find)
     {
         var clicked = false;
-        await _log.StepAsync($"Click the state {stateId}", async () =>
+        await _log.StepAsync(purpose, async () =>
         {
-            var state = await FindClickableAsync(stateId);
-            if (state is null)
+            var node = await FindClickableAsync(find);
+            if (node is null)
             {
-                await _log.DetailAsync("The state cannot be clicked where it is now");
+                await _log.DetailAsync("It cannot be clicked where it is now");
                 await FitCoreAsync();
-                state = await FindClickableAsync(stateId);
+                node = await FindClickableAsync(find);
             }
-            if (state is null)
+            if (node is null)
             {
-                await _log.DetailAsync("The state cannot be clicked after Fit either");
+                await _log.DetailAsync("It cannot be clicked after Fit either");
                 return;
             }
-            await _graph.ClickAtAsync(state.X, state.Y);
+            await _graph.ClickAtAsync(node.X, node.Y);
             await _graph.WaitUntilIdleAsync();
             clicked = true;
         });
@@ -124,14 +132,14 @@ public sealed class GraphHelper
         await _graph.WaitUntilIdleAsync();
     }
 
-    // Returns null when a click at the state's center would not reach it.
-    private async Task<DrawnNode?> FindClickableAsync(string stateId)
+    // Returns null when a click at the node's center would not reach it.
+    private async Task<DrawnNode?> FindClickableAsync(Func<DrawnGraph, DrawnNode?> find)
     {
         var drawn = await _graph.ReadAsync();
-        var state = drawn.FindState(stateId);
-        if (state is null || drawn.Nodes.Any(n => n != state && n.Contains(state.X, state.Y)))
+        var node = find(drawn);
+        if (node is null || drawn.Nodes.Any(n => n != node && n.Contains(node.X, node.Y)))
             return null;
-        return await _graph.CanReachAsync(state.X, state.Y) ? state : null;
+        return await _graph.CanReachAsync(node.X, node.Y) ? node : null;
     }
 
     private async Task<(double X, double Y)?> FindEmptyPointAsync()

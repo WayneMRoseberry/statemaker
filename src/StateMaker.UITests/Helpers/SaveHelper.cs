@@ -56,6 +56,41 @@ public sealed class SaveHelper
             return _menu.ClickSaveJsonAsync;
         });
 
+    /// <summary>
+    /// Starts to save as Mermaid, and cancels the save dialog. Returns the name that the dialog
+    /// suggested, or null if it did not open, as do the other methods that cancel.
+    /// </summary>
+    public Task<string?> CancelMermaidAsync() =>
+        CancelAsync("Start to save as Mermaid, and cancel", _menu.ClickMermaidAsync);
+
+    public Task<string?> CancelJpgAsync() =>
+        CancelAsync("Start to save as JPG, and cancel", async () =>
+        {
+            await _menu.ClickJpgAsync();
+            await _menu.ClickSaveJpgAsync();
+            await _graph.WaitUntilIdleAsync();
+            // The viewer's own dialog stays open, so that the user can choose again.
+            await _menu.ClickCancelJpgAsync();
+        });
+
+    /// <summary>Only for when no filter is active.</summary>
+    public Task<string?> CancelMachineAsync() =>
+        CancelAsync("Start to save the machine, and cancel", _menu.ClickJsonAsync);
+
+    private async Task<string?> CancelAsync(string purpose, Func<Task> chooseFormatAsync)
+    {
+        string? suggestedName = null;
+        await _log.StepAsync(purpose, async () =>
+        {
+            await _menu.CancelNextSaveDialogAsync();
+            await _menu.OpenAsync();
+            await chooseFormatAsync();
+            await _graph.WaitUntilIdleAsync();
+            suggestedName = await _menu.GetCanceledNameAsync();
+        });
+        return suggestedName;
+    }
+
     // The preparation returns the click that saves, because the download can start right after it.
     private async Task<SavedFile> SaveAsync(string purpose, Func<Task<Func<Task>>> prepareAsync)
     {
