@@ -51,6 +51,13 @@ This PRD extends [prd-viewmachine-ui.md](./prd-viewmachine-ui.md), called "the v
    - a missing `initialState` or `rules`
    - a rule without a `name` or `condition`
    - an invalid `config` value, such as an unknown `explorationStrategy` or a `maxStates` that is not a whole number
+   - a `maxStates` or `maxDepth` that is less than 1 (requirement 4a)
+   - a rule that uses an undefined variable (requirement 4b)
+4a. `maxStates` and `maxDepth` must each be 1 or more when the file sets them. The message must name the setting and its value, for example: "Could not load 'my-build.json': 'maxDepth' must be 1 or more, but is 0."
+4b. A variable is **undefined** when it is used in the condition or a transformation of a rule, but is not in `initialState` and is not set by a transformation of any rule in the file. The message must name the rule, the expression and the variable. Because a common cause is text without quotes, it must also suggest single quotes. For example: "Could not load 'my-build.json': Rule 'Go' uses the undefined variable 'done' in 'done'. If you meant text, write it in single quotes: 'done'."
+    - A variable that another rule sets is **not** an error, even if it has no value at the start. Rules may depend on each other in this way.
+    - An expression with invalid syntax cannot be checked for variables. It is still reported when the machine is built (requirement 28).
+4c. Requirements 4a and 4b apply only in the viewer. `statemaker.console` must not change. This makes the two inconsistent; see open question 4.
 5. A build file that contains any rule of type `custom` must be refused with a message such as: "Could not load 'my-build.json': custom rules are not supported in the viewer. Use statemaker.console to build this file." The viewer must refuse the file **before** any DLL named in it is loaded.
 6. The menu bar must show the name of the loaded build file.
 7. Loading a file with **Load Model** must remove the loaded build file, because the new machine does not come from it. If **Load Model** fails, the build file must be kept.
@@ -217,6 +224,7 @@ Read [viewer-architecture.md](../docs/architecture/viewer-architecture.md) first
 - A build file with a rule that never stops applying (for example, `count = count + 1` with the condition `true`) and no limits finishes, and shows the message from requirement 24.
 - A machine saved with **Full Machine** and loaded again with **Load Model** has the same states and transitions, whichever filter was active when it was saved.
 - A build file with a custom rule is refused, and a test confirms that its DLL was not loaded.
+- A build file with a limit below 1, or with an undefined variable, is refused on load, and what was loaded before is kept.
 - All existing StateMaker tests continue to pass.
 
 ## 9. Open Questions
@@ -225,3 +233,15 @@ Read [viewer-architecture.md](../docs/architecture/viewer-architecture.md) first
 ANSWER: requirement 22 stays. A limit in the build file wins over the default, and an absolute maximum of 1000 states wins over both (requirement 22a).
 2. **Should the Rules view show the initial state?**
 ANSWER: yes, and the configuration too (requirement 17a).
+3. **What should limits below 1 and undefined variables do?** Found while designing the rich UI tests ([prd-rich-ui-tests.md](./prd-rich-ui-tests.md)). The viewer accepted both without a message.
+ANSWER: both are errors when the build file is loaded (requirements 4a to 4c). `samples/simple-build.json` has an undefined variable (`blueai`, which was meant as text) and must be corrected.
+4. **Should the console refuse the same build files as the viewer?** With requirements 4a and 4b, a build file can be refused by the viewer and still build in the console:
+
+    | Build file | Viewer | `statemaker.console build` today |
+    |---|---|---|
+    | `maxStates` or `maxDepth` below 1 | Refused | Builds only the starting state. No message, exit code 0 |
+    | Undefined variable in a condition | Refused | The variable counts as `null`, so the rule may never apply. No message, exit code 0 |
+    | Undefined variable in a transformation | Refused | The variable is set to `null`, or to what the expression gives with `null`. No message, exit code 0 |
+
+    The console also differs from its own guide: `docs/statemaker-console-usage.md` says that an undefined variable is an error with exit code 1. When this is addressed, use the definition of "undefined" in requirement 4b for both, and consider moving the checks into the library so that they exist only once. Existing library tests build with limits of 0, so they would need to be considered too.
+ANSWER: deferred. The inconsistency is accepted for now and will be addressed later.

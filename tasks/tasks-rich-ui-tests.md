@@ -1,0 +1,192 @@
+# Tasks: Rich UI Test Suite for the Viewer
+
+Source PRD: [prd-rich-ui-tests.md](prd-rich-ui-tests.md)
+
+## Relevant Files
+
+### Viewer: `src/StateMaker.Viewer/`
+
+- `BuildFile.cs` - Refuse limits below 1 and undefined variables when a build file is read.
+- `Program.cs` - Set the log levels, and log refused requests and unexpected exceptions.
+- `ViewerSession.cs` - Provides what is logged: what was loaded, built, changed and exported.
+- `wwwroot/js/viewer.js` - Add the test hook and the console messages for JPG files.
+
+### Samples
+
+- `samples/simple-build.json` - Correct the undefined variable `blueai`.
+
+### Viewer tests: `src/StateMaker.Tests/`
+
+- `ViewerBuildTests.cs` - The new checks on build files.
+- `ViewerHttpTests.cs` - The new checks through the endpoint.
+- `ViewerBuildConsistencyTests.cs` - No change expected. Shows that every sample build file still loads.
+- `ViewerLoggingTests.cs` - New. What is logged, at which level, and what must not be logged.
+
+### UI tests: `src/StateMaker.UITests/`
+
+- `StateMaker.UITests.csproj` - Copy the sample files and the stories document to the output.
+- `Infrastructure/ViewerHost.cs` - Collect log entries, and start with a command-line file.
+- `Infrastructure/ViewerUITest.cs` - Small extension points for the new base class.
+- `Infrastructure/RichSuiteSettings.cs` - New. Reads and checks the environment variables.
+- `Infrastructure/RichFactAttribute.cs`, `RichTheoryAttribute.cs` - New. Skip the suite unless it is asked for.
+- `Infrastructure/LogCollector.cs` - New. Keeps the viewer's log entries of one test.
+- `Infrastructure/BrowserMonitor.cs` - New. Keeps console messages, page exceptions and responses of one test.
+- `Infrastructure/Finding.cs`, `FindingsReport.cs` - New. One violation, and the files for a test and a run.
+- `PageObjects/GraphArea.cs`, `DetailPanel.cs`, `BuildPanel.cs`, `FilterDialog.cs`, `SaveMenu.cs` - New. The parts of the page.
+- `Helpers/BuildFileData.cs`, `FilterFileData.cs`, `TestFiles.cs` - New. Test data, the facts about it, and temporary files.
+- `Helpers/ViewerHelper.cs`, `FilterHelper.cs`, `GraphHelper.cs`, `SaveHelper.cs` - What a user does. All but the first are new.
+- `Helpers/SavedFiles.cs` - New. Reads saved machine, Mermaid and JPG files.
+- `Helpers/Oracles/` - New. The oracle type, and the oracles of PRD 5.1, 5.2 and 5.3.
+- `Helpers/Walks/` - New. Flowchart descriptions, session record, walker and coverage.
+- `Tests/RichStories/RichUITest.cs` - New. Base class of the suite.
+- `Tests/RichStories/ViewStoriesTests.cs`, `BuildStoriesTests.cs` - New. Simple tests for `VM-01` to `VM-09` and `LB-01` to `LB-08`.
+- `Tests/RichStories/FlowchartTests.cs` - New. Compares the flowcharts in code with the stories document.
+- `Tests/RichStories/WalkTests.cs` - New. The six walk tests.
+
+### Documentation
+
+- `src/StateMaker.UITests/docs/view-build-ui-stories.md` - The new checks on build files.
+- `docs/statemaker-viewer-usage.md` - The new checks on build files.
+- `docs/architecture/viewer-architecture.md` - The checks, the test hook and the logging.
+- `docs/test/ui-test-design.md` - How to run, read and extend the suite.
+
+### Notes
+
+- Read [UI Test Design](../docs/test/ui-test-design.md) first. Page objects and helpers contain no assertions, and element IDs come only from `UiElementIds`.
+- "PRD 12" means requirement 12 of the source PRD. "Build PRD 4a" means requirement 4a of [prd-ui-load-build.md](prd-ui-load-build.md). IDs such as A-05 are the oracles in section 5 of the source PRD.
+- Run the viewer tests, which need no browser, with `dotnet test src/StateMaker.Tests --filter "FullyQualifiedName~Viewer"`.
+- Run the rich suite with:
+
+    ```powershell
+    $env:STATEMAKER_RICH_UI = "1"
+    dotnet test src/StateMaker.UITests --filter "Suite=RichStories" --logger "console;verbosity=detailed"
+    ```
+
+- Warnings are errors in every project. CI also requires 80% line coverage from `StateMaker.Tests`.
+- If a test finds a fault in the viewer, do not change the test to hide it, and do not fix the viewer as part of these tasks. Write the fault down and report it (PRD section 6).
+- The file names above are suggestions. If you choose others, update this list.
+
+## Instructions for Completing Tasks
+
+**IMPORTANT:** As you complete each task, you must check it off in this markdown file by changing `- [ ]` to `- [x]`. This helps track progress and ensures you don't skip any steps.
+
+Example:
+- `- [ ] 1.1 Read file` → `- [x] 1.1 Read file` (after completing)
+
+Update the file after completing each sub-task, not just after completing an entire parent task.
+
+## Tasks
+
+- [ ] 0.0 Create feature branch
+  - [ ] 0.1 Use the existing branch `tests/rich-ui-test-behavior`. Check that it is checked out and up to date with `main`.
+
+- [ ] 1.0 Refuse build files with limits below 1 or undefined variables (PRD 4.11)
+  - [ ] 1.1 Correct `samples/simple-build.json`: change `"ui": "blueai"` to `"ui": "'blueai'"` (PRD 56). Do this first, because the file will not load after 1.3.
+  - [ ] 1.2 In `BuildFile.Parse`, refuse a `maxStates` or `maxDepth` that is set and is less than 1. Name the setting and its value in the message (Build PRD 4a).
+  - [ ] 1.3 In `BuildFile.Parse`, refuse a rule whose condition or transformation uses an undefined variable (Build PRD 4b). A variable is defined if it is in `initialState`, or if **any** rule in the file sets it. Names are case-sensitive.
+  - [ ] 1.4 Get the variable names with NCalc's `Expression.GetParameterNames()`, not with a search in the text. The viewer gets NCalc through the `StateMaker` library. A search would mistake text in quotes and function names for variables. Skip an expression with invalid syntax; the build reports it, as today.
+  - [ ] 1.5 Name the rule, the expression and the variable in the message, and suggest single quotes (Build PRD 4b).
+  - [ ] 1.6 Keep both checks in the viewer project. Do not change `BuildDefinitionLoader` or `BuilderConfig`, which the console uses (Build PRD 4c).
+  - [ ] 1.7 Add tests to `ViewerBuildTests` for limits: -1 and 0 are refused and 1 is accepted, for each setting.
+  - [ ] 1.8 Add tests to `ViewerBuildTests` for variables: undefined in a condition; undefined in a transformation; set only by a **later** rule (accepted); a different letter case (refused); a name inside quotes (accepted); invalid syntax (loads, and fails when built).
+  - [ ] 1.9 Check in these tests that a refused file keeps the previous machine, filter and build file. Add one refused file to `ViewerHttpTests`: status 400 with the message.
+  - [ ] 1.10 Run `ViewerBuildConsistencyTests` to confirm that all sample build files still load.
+  - [ ] 1.11 Update the stories document (PRD 57): the rows for the limits and expressions in F2 and the sentence below that table, the examples of `LB-01`, and rows 1 and 2 of its section 7, which are now decided.
+  - [ ] 1.12 Update `docs/statemaker-viewer-usage.md`: the new errors, in "Build Limits" and "Troubleshooting".
+
+- [ ] 2.0 Add the test hook and the logging to the viewer (PRD 4.8, 4.9)
+  - [ ] 2.1 In `Program.CreateApp`, let the viewer's own messages through from Information, and keep those of ASP.NET at Warning. Information entries must appear in the console.
+  - [ ] 2.2 Log loads, builds, changes of view and mode, clearing a filter, and exports at Information, with the details listed in PRD 48.
+  - [ ] 2.3 Log refused files, builds and requests at Warning, with the operation, file name and reason. A command-line file that cannot be loaded is also a Warning.
+  - [ ] 2.4 Log unexpected exceptions at Error with the full exception. Make sure that each one gives **one** Error entry, because ASP.NET may log it too.
+  - [ ] 2.5 Check that no entry contains file contents or variable values (PRD 51). Reasons can quote a part of the file, such as an expression in an error message. Use the same text that the user sees, and add nothing to it.
+  - [ ] 2.6 Create `ViewerLoggingTests`: one test for each row of the table in PRD 48, and one that searches all entries for a variable value that is unique to the loaded file.
+  - [ ] 2.7 In `viewer.js`, write a console message when a JPG is saved, and a console error when it cannot be (PRD 50). An image that is refused because of its size, and a cancelled save, are not errors.
+  - [ ] 2.8 Track in `viewer.js` whether the page is idle: no request is running, nothing is left to draw, and the first graph has been drawn.
+  - [ ] 2.9 Add `window.stateMakerViewer.getDrawnGraph()` with the content listed in PRD 44. Give positions in page coordinates, so that a test can click them: add the position of the graph area to the library's rendered positions.
+  - [ ] 2.10 Read the appearance from the drawn styles (outline color and width, font weight), not from CSS classes or the server's data (PRD 45). Return only plain copies (PRD 46).
+  - [ ] 2.11 Handle a match that is also selected: the blue outline of the selection replaces the red one, and only the bold label shows the match. Report the outline and the label separately, so that A-10 can allow for this.
+  - [ ] 2.12 Manual check: call the hook in the browser's developer tools in both views, with a filter, and with a state selected. Change the returned object and check that the page does not change.
+  - [ ] 2.13 Describe the checks on build files, the hook and the logging in `docs/architecture/viewer-architecture.md` (PRD 54).
+
+- [ ] 3.0 Set up the on-demand suite, with its test data, page objects and helpers (PRD 4.1, 4.4, 4.5)
+  - [ ] 3.1 Create `RichSuiteSettings` for the environment variables in PRD 3 and 16, with their defaults. An invalid value must fail the tests with a message that names the variable, its value and what is allowed.
+  - [ ] 3.2 Create the attributes `RichFact` and `RichTheory`. They set `Skip`, with the reason and how to run the suite, unless `STATEMAKER_RICH_UI` is `1` (PRD 3).
+  - [ ] 3.3 Create the base class `RichUITest`, derived from `ViewerUITest`, with the trait `Suite=RichStories` (PRD 2). Remove `window.showSaveFilePicker` with an init script before the page loads (PRD 29), and let a test replace it instead.
+  - [ ] 3.4 Extend `ViewerHost` to collect the log entries of its own viewer in a `LogCollector` (PRD 52), and to load a command-line file with `TryLoadStartupModel` before it starts (PRD 30).
+  - [ ] 3.5 Create `BrowserMonitor`. It keeps console messages, uncaught exceptions and responses with status 400 or higher, and can return those since a given moment.
+  - [ ] 3.6 Copy the files that are needed from `sampledata` and `samples` to the output (PRD 20).
+  - [ ] 3.7 Create `TestFiles`, which writes files to a temporary folder and deletes the folder after the test (PRD 21). It must be able to make a build file with chosen limits, one with each fault, one with a custom rule, and one that builds exactly 100 states.
+  - [ ] 3.8 Create the pools of machine, build and filter files with the values in PRD 22. Record for each file whether it is valid and the facts that tests compare. Read these from the JSON or write them by hand; never get them from the product (PRD 23). Mark machines with more than 100 states as large (PRD 24).
+  - [ ] 3.9 Create the page object `GraphArea`: read the hook, wait until the page is idle, click at a position, turn the wheel, drag, and use the zoom buttons. The wait must end with a clear error after 30 seconds.
+  - [ ] 3.10 Create page objects for the state detail panel, the build file panel, the Filter dialog, and the Save As menu with its two dialogs (PRD 25). Extend `ViewerPage` with Load Build, Build, the view buttons and page refresh.
+  - [ ] 3.11 Create the helpers for the user's tasks (PRD 26). `GraphHelper` must click a state at its real position. If the position is off the screen, under a control or covered by another state, it must use **Fit** first, or report that the state cannot be clicked (PRD 28).
+  - [ ] 3.12 Create `SavedFiles` to read a saved machine file, a Mermaid file (states, transitions, start, emphasis) and a JPG (size, and whether it is blank). Do not use the product's code for this. Look for a way to read JPG files without a new package first, for example by loading the image in the browser.
+  - [ ] 3.13 Write one small test with `RichFact` that loads a machine, clicks a state and saves a file, to prove that the parts work together.
+  - [ ] 3.14 Check the ways to run (PRD 3 to 5): without the variable, the new test is skipped and `LoadMachineTests` passes; with it and the filter, only the new test runs. Confirm that `ci.yml` does not set the variable.
+
+- [ ] 4.0 Write a simple test for each of the 17 stories (PRD 4.2)
+  - [ ] 4.1 Write tests for loading: `VM-01` (from the command line and from the menu), `VM-09`, and `LB-01` (valid, each fault, custom rule).
+  - [ ] 4.2 Write tests for exploring: `VM-02` (open, change, and close in each of the three ways), `VM-07`, `LB-02`, `LB-03`, and `LB-05` (the table of buttons, and a page refresh).
+  - [ ] 4.3 Write tests for filtering: `VM-03`, `VM-04`, `VM-05` and `VM-06`. Use the results table under F3 in the stories document as the data of a theory.
+  - [ ] 4.4 Write tests for building: `LB-04`, and `LB-06` with each kind of limit message and with a complete machine of exactly 100 states.
+  - [ ] 4.5 Write tests for saving: `VM-08`, `LB-07` and `LB-08`, including the suggested names.
+  - [ ] 4.6 Write the test that replaces `showSaveFilePicker` with a stand-in, cancels, and checks that nothing is saved and no error is shown (PRD 29).
+  - [ ] 4.7 Check that the name or purpose of every test has its story ID (PRD 8), that all 17 are present (PRD 7), and that exact values are compared where the stories document gives them (PRD 9).
+  - [ ] 4.8 Run the tests ten times. Correct any test that fails because of timing. Do not add fixed delays.
+
+- [ ] 5.0 Add findings, reports, and the oracles that run after each step and at the end (PRD 4.6, 4.7, 5.1, 5.2)
+  - [ ] 5.1 Create the oracle type: ID, level, description, when it runs, whether it applies now, and a check that returns findings and never asserts (PRD 31 to 34). Keep all oracles in one list, so that adding one needs no change in any test (PRD 38).
+  - [ ] 5.2 Give the oracles one snapshot of the page, server and logs for each step, taken when the page is idle (PRD 37). Then all oracles judge the same moment, and the page is read only once.
+  - [ ] 5.3 Create the session record: what is loaded, the filter, mode and view, and whether the last step used an input that must be refused. Update it from the actions, not from the page. Keep it small.
+  - [ ] 5.4 Write the oracles for faults and logs: A-01 to A-04 and A-18. Allow the console error that Chromium writes for a refusal that is expected. Leave out requests that the tests themselves make.
+  - [ ] 5.5 Write the oracles for the graph and status line: A-05 to A-07, A-10, A-15 and A-16. In A-05, count each transition, because there can be several between the same two states. In the Rules view, compare the rules.
+  - [ ] 5.6 Write the oracles for controls and panels: A-08, A-09, A-11 and A-12.
+  - [ ] 5.7 Write the oracles that compare with the step before or with the session record: A-13, A-14 and A-23.
+  - [ ] 5.8 Write the oracles for time, text and layout: A-17 and A-19 to A-22. A-20 and A-21 apply only right after an action that arranges or fits the graph. A-19 must allow words that are in the loaded file.
+  - [ ] 5.9 Write the oracles for the end of a test, E-01 to E-06, in this order (PRD 5.2). List those that do not apply as skipped. E-05 needs a fresh drawing of the original, so load the original again before the comparison.
+  - [ ] 5.10 Report a check that throws, or a hook that does not answer, as a Fail finding (PRD 36).
+  - [ ] 5.11 Make `RichUITest` run the oracles after each step and at the end, and decide the result: fail on a Fail finding, and pass with the message in PRD 41 when there are only Investigate findings.
+  - [ ] 5.12 Write the findings with everything listed in PRD 39 to the test output and to one file for each test in `ui-findings` (PRD 40). The trace path is known only when the test ends, so write the file after that.
+  - [ ] 5.13 Write `ui-findings/summary.md` (PRD 42). xUnit has no simple event for the end of a run, so write the summary again after every test, under a lock. Clear the folder once, when the run starts. The summary is then also complete after a run that was stopped.
+  - [ ] 5.14 Test the oracles without a browser where possible: give each one a good snapshot and a bad one, and check that only the bad one gives a finding. Oracles that need a browser are tested in 8.1.
+  - [ ] 5.15 Run all simple tests with the oracles. Look into every finding, and decide whether the oracle or the viewer is wrong.
+
+- [ ] 6.0 Build the random walker and the Filter walk, C3 (PRD 4.3)
+  - [ ] 6.1 Create the flowchart description: nodes (ID, kind, whether optional) and arrows (from, to, label, and whether it is a skip or a repeat). Keep it apart from the walker (PRD 11).
+  - [ ] 6.2 Describe flowchart `C3`, and connect its actions to the helpers and its choices to conditions on the session record.
+  - [ ] 6.3 Write `FlowchartTests`: read the Mermaid flowcharts `C1` to `C5` from the stories document and compare their nodes and arrows with those in code. A change in only one of them then fails the test. It needs no browser.
+  - [ ] 6.4 Create the walker (PRD 12). At each node, find the arrows that are possible now, then choose one. At a decision that the viewer makes, follow the arrow for the expected outcome, worked out before the action.
+  - [ ] 6.5 Prefer arrows that this walk has not taken yet, with a weight and not as a fixed rule, so that the choice stays random (PRD 13).
+  - [ ] 6.6 Take every random choice from the walk's own `Random(seed)`, including the choice of files (PRD 14 and 17). Put choices in a fixed order before picking one; the order of a dictionary or a set must not matter.
+  - [ ] 6.7 End a walk at End, at the step limit, or after a Fail finding (PRD 15 and 35). At the step limit, finish the step and close any open dialog. Then run the oracles for the end of the test, but not after a Fail finding.
+  - [ ] 6.8 Create the walk test as a `RichTheory` whose data is the walk's number, 1 to N, and **not** its seed. Make the seed when the test runs. Test runners look for tests and run them in separate passes, and seeds that differ between the two would break this.
+  - [ ] 6.9 With `STATEMAKER_RICH_UI_SEED` set, run exactly one walk with that seed.
+  - [ ] 6.10 Log the seed at the start, and again with the replay command when there are findings (PRD 18). Log each action with its node, such as `C3/A6` (PRD 19). Include `STATEMAKER_RICH_UI_STEPS` in the command when it is not the default.
+  - [ ] 6.11 Test the walker without a browser on a small made-up flowchart: the same seed gives the same path; impossible arrows are never taken; optional steps are both taken and skipped over many seeds; and a flowchart that repeats forever stops at the limit.
+  - [ ] 6.12 Run the Filter walk with at least 20 seeds. Replay two of them, and compare the paths and inputs in the logs.
+
+- [ ] 7.0 Add the other walks, the session walk, the oracles for specific situations, and flowchart coverage (PRD 4.3, 4.7, 5.3)
+  - [ ] 7.1 Describe flowchart `C1` and add the Load walk. The path that gives a file on the command line must choose the file before the viewer starts. The Cancel path opens the file picker and picks nothing.
+  - [ ] 7.2 Describe flowchart `C2` and add the Explore walk.
+  - [ ] 7.3 Describe flowchart `C4` and add the Build walk, with the build files and limits from the pools.
+  - [ ] 7.4 Describe flowchart `C5` and add the Save walk. The path where the JPG is too large needs a large machine. A download cannot be cancelled, so use the stand-in from 4.6 for the paths where the save dialog is cancelled.
+  - [ ] 7.5 Add the session walk. It starts with `C1`, then goes from cluster to cluster as the session allows, and shares the step limit between them.
+  - [ ] 7.6 Limit each walk to one step with a large machine (PRD 24).
+  - [ ] 7.7 Write the oracles for builds: S-01 to S-04. S-02 uses the library with the limits that the viewer used. S-04 does not apply to the viewer's maximum of 1000 states.
+  - [ ] 7.8 Write the oracles for filters: S-05 to S-10. S-08 uses the library's `PathFilter`.
+  - [ ] 7.9 Write the oracles for saving and rules: S-11 to S-17. Images can be rounded, so allow a small difference in S-14.
+  - [ ] 7.10 Run each of these oracles in the simple tests and walks that create its situation (PRD 33). An oracle that changes what is loaded, or the mode, must put it back, or run in a second viewer, so that the walk can continue and replay is not affected.
+  - [ ] 7.11 Record the arrows that all walks take, and show for each flowchart in the summary how many were taken and which were not (PRD 43). Leave out arrows that no test can take, and say why.
+  - [ ] 7.12 Test each new oracle with a good and a bad example, as in 5.14.
+
+- [ ] 8.0 Prove that the suite finds faults and is reliable, and update the documentation (PRD 4.10, 9)
+  - [ ] 8.1 Put at least five faults into the viewer, one at a time, and check that the expected oracle reports each one. For example: one transition is not drawn (A-05); the filter is kept after a load (A-23); a variable is missing from a saved file (E-04); matches are not red (A-10); an exception is thrown in an endpoint (A-01 and A-04). **Undo each fault, and commit none of them.**
+  - [ ] 8.2 Write down the results of 8.1 in this file: the fault, the oracle that found it, and any fault that was missed.
+  - [ ] 8.3 Run the suite ten times with the default settings. Correct every failure that the tests themselves cause.
+  - [ ] 8.4 Look at the coverage over these ten runs. Find out why any arrow was never taken, and correct the walk or list the arrow as one that no test can take.
+  - [ ] 8.5 Measure the time of a run. If it is more than 15 minutes, first look for slow steps, and then propose other default sizes (PRD open question 5).
+  - [ ] 8.6 List the Investigate findings of the ten runs, and propose which levels to change (PRD open question 4). Leave the decision to the product owner.
+  - [ ] 8.7 Report each real fault that was found in the viewer, with its seed and trace.
+  - [ ] 8.8 Update `docs/test/ui-test-design.md` (PRD 53): the new folders, how to run the suite, how to replay a seed, how to read the reports, and how to add an oracle or change a flowchart. Say how oracles fit the rule that helpers contain no assertions.
+  - [ ] 8.9 Run all tests in the solution without the environment variable: everything passes, and the suite is skipped.

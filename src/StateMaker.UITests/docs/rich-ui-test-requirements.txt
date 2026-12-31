@@ -11,3 +11,31 @@ SKIP THIS, IT IS DONE ALREADY :
     - examine the flowhcharts for similarity and clustering, and where that is the case, create a single flowchart that represents the clustered stories
     - make a table of the inputs and outputs of each of the flowcharts, and include that in the new file
     - the input and output table should describe data types, expected values, and any constraints or validation rules associated with the inputs and outputs
+
+Create a new suite of UI tests meant to cover rich user stories
+These user stories are more about covering complexity in UI behavior
+They are derived from the file view-build-ui-stories.md, which is a collection of GHERKIN 
+ style user stories extracted from the PRD files prd-viewmachine-ui.md and prd-ui-load-build.md
+ as well as a set of flowcharts that represent the stories and their inputs and outputs.
+
+The UI suite will build upon the existing Playwright UI test foundation in this project
+This is a new suite, not part of any existing suite. Because it is more complex, it is expected it might take longer and yield more uncertain results that require more analysis after execution. It should be designed so it can run in isolation.
+The UI suite will need new helper classes and page objects to support covering these
+user stories. The new helper classes and page objects will be created in the 
+src/StateMaker.UITests/Helpers and src/StateMaker.UITests/PageObjects directories, respectively.
+
+Some of the test methods will be simple sequences of actions and assertions, while others 
+will be more complex and will require branching logic to cover the various paths through the flowcharts.
+The complex test methods will need to be designed to support optional steps and repeating steps, 
+as well as to handle any validation rules or constraints associated with the inputs and outputs of the flowcharts.
+
+State validation is going to be a challenge as exact correct state is difficult to know ahead of
+time. Greater reliance will be placed on "this should never happen" or "always true" oracles. For example, consider
+the following rule:
+ - any machine built from a build definition can be saved and reloaded and will appear exactly the same
+
+Or the following rule:
+ - any error found in the product logs after any sequence of actions in the UI should be considered a problem to investigate
+
+ Generate a proposed set of such oracles that can be applied either at the end of all test methods, or
+ to test methods where they seem suited.
