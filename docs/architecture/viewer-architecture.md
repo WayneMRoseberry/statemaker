@@ -29,7 +29,8 @@ The server listens on `localhost` only. It is meant for one user: there is one `
 
 | File | Role |
 |------|------|
-| `Program.cs` | Starts the server, opens the browser, maps the endpoints |
+| `Program.cs` | Starts the server, opens the browser, maps the endpoints, handles unexpected exceptions |
+| `ViewerLog.cs` | Every message that the viewer logs |
 | `ViewerOptions.cs` | Parses the command line |
 | `ViewerSession.cs` | Holds the build file, model, filter, display mode and active view; runs builds; makes the graph and the JSON and Mermaid exports |
 | `BuildFile.cs` | Reads and checks a build file, and applies the viewer's build limits |
@@ -58,7 +59,7 @@ The server listens on `localhost` only. It is meant for one user: there is one `
 
 All except the exports return the whole visible graph (`GraphDto`), and the page redraws from it. The page keeps no filter logic of its own, so the two sides cannot get out of step.
 
-A request that cannot be carried out returns status 400 with `{ "error": "..." }` and leaves the session unchanged. The page sends the *content* of a file and not its path, because browsers do not reveal paths.
+A request that cannot be carried out returns status 400 with `{ "error": "..." }` and leaves the session unchanged. An unexpected exception returns status 500 with a general message, and the details are only in the log. The page sends the *content* of a file and not its path, because browsers do not reveal paths.
 
 The page runs requests that change the graph one at a time, in order. Without this, choosing **Apply** while a filter file was still loading could be lost.
 
@@ -76,6 +77,11 @@ A build can take long, so it runs outside the session's lock. The lock is taken 
 2. `AbsoluteMaxStates` (1000) wins over everything.
 
 These are in the viewer and not in `BuilderConfig` or `BuildDefinitionLoader`, because the console uses those too and must keep building without limits.
+
+**Checks on build files.** `BuildFile.Parse` refuses two things that the console accepts, so they are not checked in the library either:
+
+- **A limit below 1.**
+- **An undefined variable in a rule.** A variable is defined if it is in `initialState` or if any rule sets it, also a later one. NCalc finds the names, because a search in the text would mistake quoted text and function names for variables. NCalc also reports `null` as a name, which the check leaves out. An expression with invalid syntax is skipped, and the build reports it.
 
 **Reporting limits.** The number of states does not show whether a limit cut the machine short: a complete machine can have exactly that many. `StateMachineBuilder.BuildWithReport` reports it instead. `maxStates` was reached if a new state was dropped, and `maxDepth` if a state at the maximum depth has a rule that applies. Only `BuildWithReport` does the second check, because `Build` never evaluates rules for those states.
 
@@ -121,6 +127,37 @@ Dagre lays the graph out in rows from the starting state down. Two choices keep 
 - **No new layout for the same graph.** When a request returns the same states and transitions, for example between Emphasize and Show All, the page only updates colors and data.
 
 Rules have no connections, so the Rules view uses a plain grid in file order.
+
+## Logging
+
+The server uses the standard .NET logging, and shows its entries in the console. `Program.CreateApp` lets the viewer's own messages (category `StateMaker.Viewer`) through from Information, and those of ASP.NET from Warning. The viewer's messages are kept out of the Windows event log.
+
+| Level | Meaning | Examples |
+|-------|---------|----------|
+| Information | Something was done | A file was loaded, a build finished, the view or display mode was set, a file was created |
+| Warning | A file, build or request was refused. The user can cause this | A bad file, a failed build, a command-line file that does not exist |
+| Error | A fault in the viewer | An unexpected exception |
+
+- **One entry for each exception.** `HandleExceptions` is the outermost step of every request that the viewer adds. It logs an unexpected exception and answers the request, so ASP.NET never sees the exception and cannot log it again.
+- **No contents.** Entries have file names and counts, but no file contents or variable values. The reason for a refusal is the text that the user sees, which can quote an expression from the file.
+- **JPG files.** The browser makes these, so the page writes to the browser console instead: a message when a JPG is saved, and an error when it cannot be. An image that is over the size limit, or a cancelled save, is not an error.
+
+## Test Hook
+
+`window.stateMakerViewer.getDrawnGraph()` tells UI tests what is on screen, because they cannot look inside the drawing. The page itself does not use it.
+
+| Part | Contents |
+|------|----------|
+| `nodes` | `id`, `kind` (`state` or `rule`), `label`, `x` and `y` of the center, `width`, `height`, `isStart`, `hasRedBorder`, `hasBoldLabel`, `isSelected` |
+| `edges` | `id`, `source`, `target`, `label` |
+| `view` | `zoom`, `panX`, `panY`, `isIdle` |
+
+- **What is drawn.** The values come from the graph library's elements and their current styles, and not from the server's answer or CSS classes. Otherwise a test could not find a drawing fault. Elements that are not visible are left out. If a color or border in `graphStyle` changes, change the hook too.
+- **Positions** are in CSS pixels on the page, so a test can click them.
+- **Matches.** The red border and the bold label are separate, so that a test can see when one is missing. A match that is selected keeps both, and gets a blue ring around it.
+- **Labels** have no zero-width spaces, which the page adds to the text of rules so that long words can wrap.
+- **`isIdle`** is true when no request or save is running and nothing is left to draw. It is false until the first graph is drawn. It reads `requestedFrame`, which is internal to Cytoscape.js; check it when updating the library.
+- **Read-only.** The hook returns copies, so nothing a caller does with them changes the page.
 
 ## JSON Export
 

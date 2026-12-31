@@ -32,6 +32,8 @@
   let currentGraph = null;
   // Settles when the last request that changes the graph has finished; see updateGraph.
   let lastUpdate = Promise.resolve();
+  // How many requests and saves are running; see whileBusy.
+  let running = 0;
 
   // Styles. Classes such as "emphasized" and "selected" are added by later features,
   // so all node styling lives here in one place.
@@ -597,6 +599,16 @@
     }
   }
 
+  // Runs an action during which the page is not idle; see isIdle.
+  async function whileBusy(action) {
+    running++;
+    try {
+      return await action();
+    } finally {
+      running--;
+    }
+  }
+
   async function loadGraph() {
     try {
       const response = await fetch('/api/graph');
@@ -638,7 +650,7 @@
   // keeps the current graph. Returns whether it worked. Requests run one at a time in the
   // order they were made, so a click while a file is still loading is not lost.
   function updateGraph(request, beforeRender) {
-    const result = lastUpdate.then(() => runUpdate(request, beforeRender));
+    const result = whileBusy(() => lastUpdate.then(() => runUpdate(request, beforeRender)));
     lastUpdate = result;
     return result;
   }
@@ -896,7 +908,7 @@
   function startJsonSave() {
     setSaveMenuOpen(false);
     if (!isFilterActive(currentGraph)) {
-      saveJson('full');
+      whileBusy(() => saveJson('full'));
       return;
     }
     document.querySelector('#json-scope input[value="full"]').checked = true;
@@ -939,13 +951,15 @@
       + (scale > 1 ? ' Choose a smaller scale.' : ' Use a filter to show fewer states, or save as Mermaid.'));
   }
 
-  function checkJpgSize(scale) {
+  function isJpgTooLarge(scale) {
     const box = cy.elements().boundingBox();
     const width = box.w * scale;
     const height = box.h * scale;
-    if (Math.max(width, height) > MAX_IMAGE_SIDE || width * height > MAX_IMAGE_PIXELS) {
-      throw tooLargeError(scale);
-    }
+    return Math.max(width, height) > MAX_IMAGE_SIDE || width * height > MAX_IMAGE_PIXELS;
+  }
+
+  function showJpgError(err) {
+    showError(`Could not save the JPG: ${err.message}`);
   }
 
   // Draws the whole graph as a JPG, without the outline of the selected state.
@@ -966,10 +980,13 @@
   async function saveJpg() {
     const button = document.getElementById('jpg-save');
     const scale = Number(document.querySelector('#jpg-scale input:checked').value);
+    // Checked first, so that the user is not asked for a location that cannot be used.
+    if (isJpgTooLarge(scale)) {
+      showJpgError(tooLargeError(scale));
+      return;
+    }
     button.disabled = true;
     try {
-      // Checked first, so that the user is not asked for a location that cannot be used.
-      checkJpgSize(scale);
       // For example machine.jpg for machine.json.
       const suggestedName = currentGraph.modelFileName.replace(/\.[^.]*$/, '') + JPG_FILE.extensions[0];
       const saved = await saveFile(JPG_FILE, suggestedName, async () => {
@@ -981,13 +998,78 @@
       if (saved) {
         closeJpgDialog();
         showGraphMessage(currentGraph);
+        // The server does not see JPG files, so its log cannot show them.
+        console.info(`Saved a JPG at ${scale}\u00d7. Suggested name: '${suggestedName}'.`);
       }
     } catch (err) {
-      showError(`Could not save the JPG: ${err.message}`);
+      showJpgError(err);
+      console.error('Could not save the JPG:', err);
     } finally {
       button.textContent = 'Save\u2026';
       button.disabled = false;
     }
+  }
+
+  // ---- Test hook ----
+
+  // Whether nothing is running and everything is drawn. The first graph counts as running from
+  // the start. Cytoscape draws in the next animation frame, and has no public way to ask whether
+  // one is due; check requestedFrame when updating the library.
+  function isIdle() {
+    return running === 0 && !cy.renderer().requestedFrame;
+  }
+
+  // Whether a node or arrow can be seen at all.
+  function isDrawn(ele) {
+    return ele.visible() && ele.numericStyle('opacity') > 0;
+  }
+
+  function isColor(ele, property, [r, g, b]) {
+    return ele.style(property).replace(/\s/g, '') === `rgb(${r},${g},${b})`;
+  }
+
+  // The text of the label on screen, without the line breaks that addLineBreaks allows.
+  function drawnLabel(ele) {
+    return ele.style('label').replace(/\u200b/g, '');
+  }
+
+  // Returns what is drawn, for UI tests; the page itself does not use it. Everything comes from
+  // the drawn elements and their styles, and not from the server's answer or from CSS classes,
+  // so that tests can find drawing faults. Returns only copies, so a caller cannot change the page.
+  // Positions and sizes are in CSS pixels on the page, so that a test can click them.
+  function getDrawnGraph() {
+    const area = cy.container().getBoundingClientRect();
+    const nodes = cy.nodes().filter(isDrawn).map((n) => {
+      const center = n.renderedPosition();
+      const isRule = n.style('shape') === 'rectangle';
+      const hasBlueBorder = isColor(n, 'border-color', [9, 105, 218]);
+      const hasBlueRing = n.numericStyle('outline-width') > 0 && isColor(n, 'outline-color', [9, 105, 218]);
+      return {
+        id: n.id(),
+        kind: isRule ? 'rule' : 'state',
+        label: drawnLabel(n),
+        // The center of the node.
+        x: area.left + center.x,
+        y: area.top + center.y,
+        width: n.renderedOuterWidth(),
+        height: n.renderedOuterHeight(),
+        // The starting state has the thickest border.
+        isStart: !isRule && n.numericStyle('border-width') >= 4,
+        // The two signs of a match are separate, so that a test can see when one is missing.
+        hasRedBorder: isColor(n, 'border-color', [255, 0, 0]),
+        hasBoldLabel: n.style('font-weight') === 'bold',
+        // A selected match keeps its red border and gets a blue ring around it.
+        isSelected: hasBlueBorder || hasBlueRing
+      };
+    });
+    const edges = cy.edges().filter(isDrawn).map((e) => ({
+      id: e.id(),
+      source: e.source().id(),
+      target: e.target().id(),
+      label: drawnLabel(e)
+    }));
+    const pan = cy.pan();
+    return { nodes, edges, view: { zoom: cy.zoom(), panX: pan.x, panY: pan.y, isIdle: isIdle() } };
   }
 
   function init() {
@@ -1022,13 +1104,14 @@
     document.getElementById('filter-modes').addEventListener('change', updateShowOnlyOptions);
 
     onClick('menu-save-as', toggleSaveMenu);
-    onClick('save-mermaid', saveMermaid);
+    onClick('save-mermaid', () => whileBusy(saveMermaid));
     onClick('save-jpg', openJpgDialog);
     onClick('save-json', startJsonSave);
     onClick('json-cancel', closeJsonDialog);
-    onClick('json-save', () => saveJson(document.querySelector('#json-scope input:checked').value));
+    onClick('json-save', () => whileBusy(
+      () => saveJson(document.querySelector('#json-scope input:checked').value)));
     onClick('jpg-cancel', closeJpgDialog);
-    onClick('jpg-save', saveJpg);
+    onClick('jpg-save', () => whileBusy(saveJpg));
     // The Save As menu closes on Escape and on a click anywhere else.
     document.addEventListener('pointerdown', (event) => {
       if (!event.target.closest('.menu-dropdown')) {
@@ -1060,7 +1143,8 @@
     onClick('zoom-out', () => zoomBy(1 / ZOOM_STEP));
     onClick('zoom-fit', fitToScreen);
 
-    loadGraph();
+    window.stateMakerViewer = Object.freeze({ getDrawnGraph });
+    whileBusy(loadGraph);
   }
 
   document.addEventListener('DOMContentLoaded', init);

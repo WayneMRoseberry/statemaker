@@ -7,8 +7,9 @@ Source PRD: [prd-rich-ui-tests.md](prd-rich-ui-tests.md)
 ### Viewer: `src/StateMaker.Viewer/`
 
 - `BuildFile.cs` - Refuse limits below 1 and undefined variables when a build file is read.
-- `Program.cs` - Set the log levels, and log refused requests and unexpected exceptions.
-- `ViewerSession.cs` - Provides what is logged: what was loaded, built, changed and exported.
+- `Program.cs` - Set the log levels, and log what was done, refused requests and unexpected exceptions.
+- `ViewerLog.cs` - New. The messages that the viewer logs.
+- `ViewerSession.cs` - Comment only.
 - `wwwroot/js/viewer.js` - Add the test hook and the console messages for JPG files.
 
 ### Samples
@@ -94,20 +95,20 @@ Update the file after completing each sub-task, not just after completing an ent
   - [x] 1.11 Update the stories document (PRD 57): the rows for the limits and expressions in F2 and the sentence below that table, the examples of `LB-01`, and rows 1 and 2 of its section 7, which are now decided.
   - [x] 1.12 Update `docs/statemaker-viewer-usage.md`: the new errors, in "Build Limits" and "Troubleshooting".
 
-- [ ] 2.0 Add the test hook and the logging to the viewer (PRD 4.8, 4.9)
-  - [ ] 2.1 In `Program.CreateApp`, let the viewer's own messages through from Information, and keep those of ASP.NET at Warning. Information entries must appear in the console.
-  - [ ] 2.2 Log loads, builds, changes of view and mode, clearing a filter, and exports at Information, with the details listed in PRD 48.
-  - [ ] 2.3 Log refused files, builds and requests at Warning, with the operation, file name and reason. A command-line file that cannot be loaded is also a Warning.
-  - [ ] 2.4 Log unexpected exceptions at Error with the full exception. Make sure that each one gives **one** Error entry, because ASP.NET may log it too.
-  - [ ] 2.5 Check that no entry contains file contents or variable values (PRD 51). Reasons can quote a part of the file, such as an expression in an error message. Use the same text that the user sees, and add nothing to it.
-  - [ ] 2.6 Create `ViewerLoggingTests`: one test for each row of the table in PRD 48, and one that searches all entries for a variable value that is unique to the loaded file.
-  - [ ] 2.7 In `viewer.js`, write a console message when a JPG is saved, and a console error when it cannot be (PRD 50). An image that is refused because of its size, and a cancelled save, are not errors.
-  - [ ] 2.8 Track in `viewer.js` whether the page is idle: no request is running, nothing is left to draw, and the first graph has been drawn.
-  - [ ] 2.9 Add `window.stateMakerViewer.getDrawnGraph()` with the content listed in PRD 44. Give positions in page coordinates, so that a test can click them: add the position of the graph area to the library's rendered positions.
-  - [ ] 2.10 Read the appearance from the drawn styles (outline color and width, font weight), not from CSS classes or the server's data (PRD 45). Return only plain copies (PRD 46).
-  - [ ] 2.11 Handle a match that is also selected: the blue outline of the selection replaces the red one, and only the bold label shows the match. Report the outline and the label separately, so that A-10 can allow for this.
-  - [ ] 2.12 Manual check: call the hook in the browser's developer tools in both views, with a filter, and with a state selected. Change the returned object and check that the page does not change.
-  - [ ] 2.13 Describe the checks on build files, the hook and the logging in `docs/architecture/viewer-architecture.md` (PRD 54).
+- [x] 2.0 Add the test hook and the logging to the viewer (PRD 4.8, 4.9)
+  - [x] 2.1 In `Program.CreateApp`, let the viewer's own messages through from Information, and keep those of ASP.NET at Warning. Information entries must appear in the console.
+  - [x] 2.2 Log loads, builds, changes of view and mode, clearing a filter, and exports at Information, with the details listed in PRD 48.
+  - [x] 2.3 Log refused files, builds and requests at Warning, with the operation, file name and reason. A command-line file that cannot be loaded is also a Warning.
+  - [x] 2.4 Log unexpected exceptions at Error with the full exception. Make sure that each one gives **one** Error entry, because ASP.NET may log it too.
+  - [x] 2.5 Check that no entry contains file contents or variable values (PRD 51). Reasons can quote a part of the file, such as an expression in an error message. Use the same text that the user sees, and add nothing to it.
+  - [x] 2.6 Create `ViewerLoggingTests`: one test for each row of the table in PRD 48, and one that searches all entries for a variable value that is unique to the loaded file.
+  - [x] 2.7 In `viewer.js`, write a console message when a JPG is saved, and a console error when it cannot be (PRD 50). An image that is refused because of its size, and a cancelled save, are not errors.
+  - [x] 2.8 Track in `viewer.js` whether the page is idle: no request is running, nothing is left to draw, and the first graph has been drawn.
+  - [x] 2.9 Add `window.stateMakerViewer.getDrawnGraph()` with the content listed in PRD 44. Give positions in page coordinates, so that a test can click them: add the position of the graph area to the library's rendered positions.
+  - [x] 2.10 Read the appearance from the drawn styles (outline color and width, font weight), not from CSS classes or the server's data (PRD 45). Return only plain copies (PRD 46).
+  - [x] 2.11 Handle a match that is also selected: it keeps its red border and bold label, and gets a blue ring around it. Report the border, the label and the selection separately, so that A-10 can check each one.
+  - [x] 2.12 Manual check: call the hook in the browser's developer tools in both views, with a filter, and with a state selected. Change the returned object and check that the page does not change.
+  - [x] 2.13 Describe the checks on build files, the hook and the logging in `docs/architecture/viewer-architecture.md` (PRD 54).
 
 - [ ] 3.0 Set up the on-demand suite, with its test data, page objects and helpers (PRD 4.1, 4.4, 4.5)
   - [ ] 3.1 Create `RichSuiteSettings` for the environment variables in PRD 3 and 16, with their defaults. An invalid value must fail the tests with a message that names the variable, its value and what is allowed.
