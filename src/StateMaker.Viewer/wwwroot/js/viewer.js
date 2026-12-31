@@ -10,10 +10,11 @@
   // Directions for the 1st, 2nd, ... self-loop on a state: right, left, lower right, lower left.
   const LOOP_DIRECTIONS = ['90deg', '-90deg', '135deg', '-135deg'];
   const ZOOM_STEP = 1.25;
-  // Largest image browsers can draw (the lowest limits of Chrome, Edge and Firefox). Past
-  // these they return an empty image without an error.
+  // Largest JPG to save. Past the side limit, browsers return an empty image without an error.
+  // The pixel limit is far below what browsers allow: images of 63 million pixels and more
+  // sometimes never finished on a computer that was busy or short of memory.
   const MAX_IMAGE_SIDE = 32767;
-  const MAX_IMAGE_PIXELS = 16384 * 16384;
+  const MAX_IMAGE_PIXELS = 50e6;
   // File types offered in the browser's save dialog. The first extension is the default.
   const MERMAID_FILE = { description: 'Mermaid diagram', mime: 'text/vnd.mermaid', extensions: ['.mmd', '.mermaid'] };
   const JPG_FILE = { description: 'JPG image', mime: 'image/jpeg', extensions: ['.jpg', '.jpeg'] };
@@ -139,6 +140,9 @@
 
   const layoutOptions = {
     name: 'dagre',
+    // Several times faster than dagre's default ('network-simplex') on large graphs, and it
+    // draws the sample models the same.
+    ranker: 'tight-tree',
     rankDir: 'TB',
     nodeSep: 60,
     rankSep: 80,
@@ -270,7 +274,27 @@
       + (isFilterActive(graph) ? ` \u00b7 ${graph.matchedCount} matched filter` : '');
   }
 
+  // Whether both graphs have the same states and transitions, so the same layout.
+  function hasSameShape(a, b) {
+    return a.states.length === b.states.length
+      && a.transitions.length === b.transitions.length
+      && a.states.every((s, i) => s.id === b.states[i].id)
+      && a.transitions.every((t, i) => t.source === b.transitions[i].source
+        && t.target === b.transitions[i].target && t.ruleName === b.transitions[i].ruleName);
+  }
+
+  // Updates the states already drawn, without a new layout. Used when only the emphasis or
+  // the attributes changed, for example between Emphasize and Show all.
+  function updateStates(graph) {
+    cy.batch(() => {
+      for (const s of graph.states) {
+        cy.getElementById(s.id).data('state', s).toggleClass('start', s.isStart).toggleClass('match', s.isMatch);
+      }
+    });
+  }
+
   function renderGraph(graph) {
+    const keepLayout = currentGraph !== null && hasSameShape(currentGraph, graph);
     currentGraph = graph;
     // Before drawing: a message changes the height the graph has to fit into.
     showGraphMessage(graph);
@@ -284,8 +308,12 @@
       : '';
     document.getElementById('status-line').textContent = formatStatus(graph);
 
-    cy.elements().remove();
-    cy.add(toElements(graph));
+    if (keepLayout) {
+      updateStates(graph);
+    } else {
+      cy.elements().remove();
+      cy.add(toElements(graph));
+    }
     refreshDetailPanel();
 
     if (graph.states.length === 0) {
@@ -296,8 +324,10 @@
     }
 
     setPlaceholder('');
-    cy.layout(layoutOptions).run();
-    applyEdgeRoutes();
+    if (!keepLayout) {
+      cy.layout(layoutOptions).run();
+      applyEdgeRoutes();
+    }
     fitToScreen();
   }
 
@@ -466,7 +496,11 @@
 
   function loadModelFile(file) {
     // The same state ID in another model is a different state, so do not keep the panel open.
-    return updateGraph(() => postFile('/api/model', file), closeDetailPanel);
+    // Forgetting the graph makes a reloaded model get a fresh layout, undoing dragged states.
+    return updateGraph(() => postFile('/api/model', file), () => {
+      closeDetailPanel();
+      currentGraph = null;
+    });
   }
 
   // Calls onFile with the file the user picks in a hidden file input.

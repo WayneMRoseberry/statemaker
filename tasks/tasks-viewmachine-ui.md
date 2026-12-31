@@ -42,6 +42,7 @@ Source PRD: [prd-viewmachine-ui.md](prd-viewmachine-ui.md)
 - `docs/statemaker-viewer-usage.md` - New user guide for the viewer.
 - `docs/architecture/viewer-architecture.md` - New architecture notes: server/browser split, API endpoints, display-mode logic.
 - `README.md` and `docs/README.md` - Link to the viewer docs.
+- `samples/large-build.json` - Build definition for a 528-state model, used to check that large models stay usable.
 
 ### Notes
 
@@ -176,13 +177,14 @@ Task order follows the PRD's guidance: the viewer is runnable from task 1.0 onwa
   - [x] 7.7 Disable **Save As** when no model is loaded or the visible graph is empty.
   - [x] 7.8 Manual check: zoom into one corner and save a JPG, then confirm the image contains the whole graph. Save Mermaid in Emphasize mode and in a Show Only mode and render it (for example at mermaid.live) to confirm the labels show state IDs only and the matches are red and bold.
   - [x] 7.9 Open the standard save dialog (`showSaveFilePicker`) for both formats, so the user chooses the file name and location (PRD requirement 43). Fall back to a normal download in browsers without it (Firefox and Safari).
+  - [x] 7.10 Refuse JPG images over 50 million pixels, because larger ones could make the page hang.
 
-- [ ] 8.0 Verify against the console and write documentation
-  - [ ] 8.1 Add `ViewerConsistencyTests`: for each sample model and a set of filter files, check that the matching state IDs equal the IDs from `statemaker.console filter --list`, and that the `ShowOnlyAllPaths` states and transitions equal the output of `statemaker.console filter`.
-  - [ ] 8.2 Add a test that switching from each mode back to `ShowAll` returns the same states, transitions and variables as the originally loaded model.
-  - [ ] 8.3 Add a test that every `machine_*.json` sample file loads into `ViewerSession` without errors, except `machine_empty_states.json` and `machine_invalid_nonexistent_nodes_in_transitions.json`, which are invalid on purpose and must be rejected.
-  - [ ] 8.4 Generate a model with at least 500 states (using a build definition from `samples/` or `sampledata/`, or a new one), then check by hand that loading, filtering, panning and zooming have no noticeable delays. Record the result in the architecture doc.
-  - [ ] 8.5 Write `docs/statemaker-viewer-usage.md`: how to start the viewer, command-line options, loading models, the filter modes, and saving.
-  - [ ] 8.6 Write `docs/architecture/viewer-architecture.md`: the server/browser split, the API endpoints, `ViewFilter` and display modes (including how Show shortest path only breaks ties, and that both Show Only options leave out unreachable matches), the filter-loading rules (first load uses Emphasize, later loads keep the mode, Clear filter), and why filters run on a fresh copy of the model.
-  - [ ] 8.7 Add links to the new docs in `README.md` and `docs/README.md`.
-  - [ ] 8.8 Run `dotnet build --configuration Release --warnaserror` and `dotnet test`, and check that the CI coverage threshold still passes.
+- [x] 8.0 Verify against the console and write documentation
+  - [x] 8.1 Add `ViewerConsistencyTests`: for each sample model and a set of filter files, check that the matching state IDs equal the IDs from `statemaker.console filter --list`, and that the `ShowOnlyAllPaths` states and transitions equal the output of `statemaker.console filter`.
+  - [x] 8.2 Add a test that switching from each mode back to `ShowAll` returns the same states, transitions and variables as the originally loaded model.
+  - [x] 8.3 Add a test that every `machine_*.json` sample file loads into `ViewerSession` without errors, except `machine_empty_states.json` and `machine_invalid_nonexistent_nodes_in_transitions.json`, which are invalid on purpose and must be rejected.
+  - [x] 8.4 Generate a model with at least 500 states (using a build definition from `samples/` or `sampledata/`, or a new one), then check by hand that loading, filtering, panning and zooming have no noticeable delays. Record the result in the architecture doc. (Measured with `samples/large-build.json`, 528 states, in headless Chrome. Drawing took 4.4–5.2 seconds, so the layout was made faster.)
+  - [x] 8.5 Write `docs/statemaker-viewer-usage.md`: how to start the viewer, command-line options, loading models, the filter modes, and saving.
+  - [x] 8.6 Write `docs/architecture/viewer-architecture.md`: the server/browser split, the API endpoints, `ViewFilter` and display modes (including how Show shortest path only breaks ties, and that both Show Only options leave out unreachable matches), the filter-loading rules (first load uses Emphasize, later loads keep the mode, Clear filter), and why filters run on a fresh copy of the model.
+  - [x] 8.7 Add links to the new docs in `README.md` and `docs/README.md`.
+  - [x] 8.8 Run `dotnet build --configuration Release --warnaserror` and `dotnet test`, and check that the CI coverage threshold still passes.

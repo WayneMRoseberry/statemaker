@@ -1,0 +1,26 @@
+{
+  "initialState": {
+    "packed": 0,
+    "shipped": 0
+  },
+  "rules": [
+    {
+      "name": "Pack",
+      "condition": "packed < 31",
+      "transformations": {
+        "packed": "packed + 1"
+      }
+    },
+    {
+      "name": "Ship",
+      "condition": "shipped < packed",
+      "transformations": {
+        "shipped": "shipped + 1"
+      }
+    }
+  ],
+  "config": {
+    "maxStates": 1000,
+    "explorationStrategy": "BreadthFirstSearch"
+  }
+}
