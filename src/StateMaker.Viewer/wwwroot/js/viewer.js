@@ -331,7 +331,8 @@
       // The file given on the command line could not be loaded.
       showError(graph.error);
     } else {
-      const notice = filterNotice(graph);
+      // The notices are about the machine, so the Rules view does not show them.
+      const notice = isRulesView(graph) ? '' : filterNotice(graph);
       const pageNotices = [
         isRulesView(graph) ? '' : graph.buildNotice,
         // The empty graph area shows this one (see renderGraph); do not repeat it above.
@@ -397,6 +398,16 @@
     return filterNotice(graph) || 'The model has no states.';
   }
 
+  function updateViewSwitch(graph) {
+    const update = (id, view, hasContent) => {
+      const button = document.getElementById(id);
+      button.disabled = !hasContent;
+      button.setAttribute('aria-pressed', String(hasContent && graph.view === view));
+    };
+    update('view-rules', 'Rules', Boolean(graph.buildFile));
+    update('view-machine', 'Machine', Boolean(graph.modelFileName));
+  }
+
   function renderGraph(graph) {
     const rulesView = isRulesView(graph);
     const keepLayout = !rulesView && currentGraph !== null && !isRulesView(currentGraph)
@@ -406,13 +417,14 @@
     showGraphMessage(graph);
     updateBuildPanel(graph);
     document.getElementById('menu-build').disabled = !graph.buildFile;
+    updateViewSwitch(graph);
     // Filters and saving work on the machine, so not in the Rules view.
     document.getElementById('menu-filter').disabled = rulesView || !graph.modelFileName;
     document.getElementById('menu-save-as').disabled = rulesView || graph.states.length === 0;
     document.getElementById('model-file-name').textContent =
       (graph.buildFile ? graph.buildFile.fileName : graph.modelFileName) || '';
     const filterName = document.getElementById('active-filter-name');
-    filterName.hidden = !graph.filterFileName;
+    filterName.hidden = rulesView || !graph.filterFileName;
     filterName.textContent = graph.filterFileName
       ? `Filter: ${graph.filterFileName}${isFilterActive(graph) ? '' : ' (off)'}`
       : '';
@@ -609,7 +621,7 @@
     return postJson(url, { fileName: file.name, content: await file.text() });
   }
 
-  // Runs a request that returns a new graph and draws it. On an error, shows the message and
+  // Runs a request that returns a new graph and draws it, or null to change nothing. On an error, shows the message and
   // keeps the current graph. Returns whether it worked. Requests run one at a time in the
   // order they were made, so a click while a file is still loading is not lost.
   function updateGraph(request, beforeRender) {
@@ -621,6 +633,9 @@
   async function runUpdate(request, beforeRender) {
     try {
       const graph = await request();
+      if (graph === null) {
+        return true;
+      }
       if (beforeRender) {
         beforeRender();
       }
@@ -654,6 +669,12 @@
       button.disabled = !currentGraph.buildFile;
       status.textContent = formatStatus(currentGraph);
     }
+  }
+
+  function switchView(view) {
+    // Choosing the view on screen must not undo zooming or dragged nodes. This is checked
+    // when the request's turn comes, because the ones before it can change the view.
+    return replaceContent(async () => (currentGraph.view === view ? null : postJson('/api/view', { view })));
   }
 
   function loadNewContent(url, file) {
@@ -936,6 +957,8 @@
     onClick('menu-load-build', () => document.getElementById('build-file-input').click());
     onFilePicked('build-file-input', loadBuildFile);
     onClick('menu-build', buildMachine);
+    onClick('view-rules', () => switchView('Rules'));
+    onClick('view-machine', () => switchView('Machine'));
 
     onClick('menu-filter', openFilterDialog);
     onClick('filter-choose', () => document.getElementById('filter-file-input').click());

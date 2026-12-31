@@ -50,6 +50,29 @@ body {
   cursor: default;
 }
 
+/* Two joined buttons; the pressed one is the view on screen. */
+.view-switch {
+  display: flex;
+  margin-left: 12px;
+}
+
+.menu .view-switch button:first-child {
+  border-radius: 4px 0 0 4px;
+}
+
+.menu .view-switch button:last-child {
+  margin-left: -1px;
+  border-radius: 0 4px 4px 0;
+}
+
+.menu .view-switch button[aria-pressed="true"] {
+  position: relative;
+  border-color: #0969da;
+  background: #ddf4ff;
+  color: #0550ae;
+  font-weight: 600;
+}
+
 .menu-dropdown {
   position: relative;
 }

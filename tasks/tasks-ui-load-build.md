@@ -104,14 +104,14 @@ Update the file after completing each sub-task, not just after completing an ent
   - [x] 3.11 Add an HTTP test for the new endpoint: success, a failed build, and no build file.
   - [x] 3.12 Manual check: build `samples/simple-build.json` and click a state. Then build `samples/large-build.json` and check that the message says the default depth limit of 50 was reached (486 states).
 
-- [ ] 4.0 Switch between the Rules and Machine views (PRD 4.4)
-  - [ ] 4.1 Add `SetView` to `ViewerSession`. It changes only the active view, and refuses a view that has nothing to show, following the table in PRD 32.
-  - [ ] 4.2 Add the endpoint `POST /api/view` with body `{ view }`, handling an unknown name in the same way as `SetMode` in `Program.cs`.
-  - [ ] 4.3 Add the **Rules** / **Machine** control to the page. Show which view is active, also to screen readers (for example with `aria-pressed`), and enable each button as in PRD 32.
-  - [ ] 4.4 When switching, close the detail panel, reset `currentGraph` so the graph is drawn again, and fit it to the screen (PRD 34).
-  - [ ] 4.5 Check that everything that depends on the view changes with it: status line, messages, **Filter** and **Save As**.
-  - [ ] 4.6 Add tests: each row of the PRD 32 table; switching to Rules and back returns the same states, transitions, filter and display mode (PRD 33); and an HTTP test for the endpoint, including an unknown view.
-  - [ ] 4.7 Manual check: build, load a filter, choose **Hide filtered items**, switch to Rules and back, then refresh the page in each view (PRD 36). Nothing should be lost.
+- [x] 4.0 Switch between the Rules and Machine views (PRD 4.4)
+  - [x] 4.1 Add `SetView` to `ViewerSession`. It changes only the active view, and refuses a view that has nothing to show, following the table in PRD 32.
+  - [x] 4.2 Add the endpoint `POST /api/view` with body `{ view }`, handling an unknown name in the same way as `SetMode` in `Program.cs`.
+  - [x] 4.3 Add the **Rules** / **Machine** control to the page. Show which view is active, also to screen readers (for example with `aria-pressed`), and enable each button as in PRD 32.
+  - [x] 4.4 When switching, close the detail panel, reset `currentGraph` so the graph is drawn again, and fit it to the screen (PRD 34).
+  - [x] 4.5 Check that everything that depends on the view changes with it: status line, messages, **Filter** and **Save As**.
+  - [x] 4.6 Add tests: each row of the PRD 32 table; switching to Rules and back returns the same states, transitions, filter and display mode (PRD 33); and an HTTP test for the endpoint, including an unknown view.
+  - [x] 4.7 Manual check: build, load a filter, choose **Hide filtered items**, switch to Rules and back, then refresh the page in each view (PRD 36). Nothing should be lost.
 
 - [ ] 5.0 Add Save As State Machine (JSON) (PRD 4.5)
   - [ ] 5.1 Add `ExportJson` to `ViewerSession` with a choice of full or visible. Full exports the unfiltered machine, without filter attributes. Visible exports what is shown, with the attributes, and fails if no states are visible (PRD 39). Use `JsonExporter` for both (PRD 41).

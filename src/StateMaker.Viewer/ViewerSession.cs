@@ -199,6 +199,24 @@ public sealed class ViewerSession
     }
 
     /// <summary>
+    /// Switches between the rules and the machine, and changes nothing else. Throws
+    /// <see cref="InvalidOperationException"/> when there is nothing to show in the view; the
+    /// current view is kept in that case.
+    /// </summary>
+    public void SetView(ViewerView view)
+    {
+        lock (_lock)
+        {
+            if (view == ViewerView.Rules && _buildFile is null)
+                throw new InvalidOperationException("Load a build file to see its rules.");
+            if (view == ViewerView.Machine && _model is null)
+                throw new InvalidOperationException("Build or load a state machine to see it.");
+
+            _activeView = view;
+        }
+    }
+
+    /// <summary>
     /// Loads a filter definition and applies it. The first filter sets the mode to
     /// <see cref="ViewMode.Emphasize"/>; replacing a loaded filter keeps the current mode.
     /// Throws <see cref="FilterLoadException"/> if the filter is invalid or cannot be

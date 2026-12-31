@@ -85,6 +85,7 @@ public static class Program
         app.MapPost("/api/model", (LoadFileRequest request) => LoadFile(session, request, session.LoadModelFromJson));
         app.MapPost("/api/build-file", (LoadFileRequest request) => LoadFile(session, request, session.LoadBuildFile));
         app.MapPost("/api/build", () => Build(session));
+        app.MapPost("/api/view", (SetViewRequest request) => SetView(session, request));
         app.MapPost("/api/filter", (LoadFileRequest request) => LoadFile(session, request, session.LoadFilter));
         app.MapPost("/api/filter/clear", () =>
         {
@@ -121,6 +122,22 @@ public static class Program
             return Results.Ok(session.GetGraph());
         }
         catch (BuildFileLoadException ex)
+        {
+            return Results.BadRequest(new ErrorResponse(ex.Message));
+        }
+    }
+
+    private static IResult SetView(ViewerSession session, SetViewRequest request)
+    {
+        if (!Enum.TryParse<ViewerView>(request.View, out var view) || !Enum.IsDefined(view))
+            return Results.BadRequest(new ErrorResponse($"Unknown view '{request.View}'."));
+
+        try
+        {
+            session.SetView(view);
+            return Results.Ok(session.GetGraph());
+        }
+        catch (InvalidOperationException ex)
         {
             return Results.BadRequest(new ErrorResponse(ex.Message));
         }

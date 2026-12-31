@@ -222,6 +222,40 @@ public sealed class ViewerHttpTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task ViewEndpoint_SwitchesView()
+    {
+        await Post("/api/build-file", new { fileName = "build.json", content = """{ "initialState": {}, "rules": [] }""" });
+        await Post("/api/build", new { });
+
+        var (status, graph) = await Post("/api/view", new { view = "Rules" });
+        Assert.Equal(System.Net.HttpStatusCode.OK, status);
+        Assert.Equal("Rules", graph.GetProperty("view").GetString());
+
+        (status, graph) = await Post("/api/view", new { view = "Machine" });
+        Assert.Equal(System.Net.HttpStatusCode.OK, status);
+        Assert.Equal("Machine", graph.GetProperty("view").GetString());
+        Assert.Equal("build-machine.json", graph.GetProperty("modelFileName").GetString());
+    }
+
+    [Fact]
+    public async Task ViewEndpoint_BadRequests_Return400WithError()
+    {
+        var cases = new (object Body, string Expected)[]
+        {
+            (new { view = "Sideways" }, "Unknown view 'Sideways'"),
+            (new { }, "Unknown view"),
+            (new { view = "Rules" }, "Load a build file"),
+        };
+
+        foreach (var (body, expected) in cases)
+        {
+            var (status, result) = await Post("/api/view", body);
+            Assert.Equal(System.Net.HttpStatusCode.BadRequest, status);
+            Assert.Contains(expected, result.GetProperty("error").GetString(), StringComparison.Ordinal);
+        }
+    }
+
+    [Fact]
     public async Task ExportMermaid_IsAFileDownloadNamedAfterTheModel()
     {
         using var response = await Client.GetAsync(new Uri("/api/export/mermaid", UriKind.Relative));

@@ -495,4 +495,73 @@ public class ViewerBuildTests
         Assert.Equal("second.json", session.GetGraph().BuildFile!.FileName);
         Assert.Null(session.GetGraph().ModelFileName);
     }
+
+    // ---- Switching views ----
+
+    private static bool CanShow(ViewerSession session, ViewerView view)
+    {
+        var before = session.GetGraph().View;
+        try
+        {
+            session.SetView(view);
+            Assert.Equal(view.ToString(), session.GetGraph().View);
+            return true;
+        }
+        catch (InvalidOperationException)
+        {
+            Assert.Equal(before, session.GetGraph().View);
+            return false;
+        }
+    }
+
+    [Fact]
+    public void SetView_OnlyAllowsViewsWithContent()
+    {
+        var session = new ViewerSession();
+        Assert.False(CanShow(session, ViewerView.Rules));
+        Assert.False(CanShow(session, ViewerView.Machine));
+
+        session.LoadBuildFile("build.json", BuildJson);
+        Assert.False(CanShow(session, ViewerView.Machine));
+        Assert.True(CanShow(session, ViewerView.Rules));
+
+        session.Build();
+        Assert.True(CanShow(session, ViewerView.Rules));
+        Assert.True(CanShow(session, ViewerView.Machine));
+
+        session.LoadModelFromJson("machine.json", ModelJson);
+        Assert.False(CanShow(session, ViewerView.Rules));
+        Assert.True(CanShow(session, ViewerView.Machine));
+    }
+
+    [Theory]
+    [InlineData(ViewMode.ShowAll)]
+    [InlineData(ViewMode.Emphasize)]
+    [InlineData(ViewMode.ShowOnlyAllPaths)]
+    [InlineData(ViewMode.ShowOnlyShortestPath)]
+    [InlineData(ViewMode.Hide)]
+    public void SetView_RulesAndBack_ChangesNothingElse(ViewMode mode)
+    {
+        var session = Built(CountBuild("true", """{ "maxStates": 6 }"""));
+        session.LoadFilter("filter.json", """{ "filters": [ { "condition": "count == 2", "attributes": { "mark": "yes" } } ] }""");
+        session.SetMode(mode);
+        var before = System.Text.Json.JsonSerializer.Serialize(session.GetGraph());
+
+        session.SetView(ViewerView.Rules);
+        session.SetView(ViewerView.Machine);
+
+        Assert.Equal(before, System.Text.Json.JsonSerializer.Serialize(session.GetGraph()));
+        Assert.Contains("filter.json", before, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Build_FromRulesView_ShowsNewMachine()
+    {
+        var session = Built(CountBuild("count < 3"));
+        session.SetView(ViewerView.Rules);
+
+        session.Build();
+
+        Assert.Equal("Machine", session.GetGraph().View);
+    }
 }
