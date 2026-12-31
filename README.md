@@ -162,7 +162,37 @@ See the [Developer Documentation](/docs/README.md) for detailed examples and gui
   /StateMaker.Console    # Command-line application
   /StateMaker.Viewer     # Browser-based viewer
   /StateMaker.Tests      # Unit and end-to-end tests
+  /StateMaker.UITests    # Browser tests of the viewer (Playwright)
 ```
+
+### Running the Tests
+
+The unit and end-to-end tests need nothing extra:
+
+```powershell
+dotnet test src/StateMaker.Tests
+```
+
+The UI tests run the viewer in a browser that Playwright downloads. Install it once, and again after updating the Playwright package:
+
+```powershell
+dotnet build src/StateMaker.UITests
+powershell -ExecutionPolicy Bypass -File src/StateMaker.UITests/bin/Debug/net9.0/playwright.ps1 install chromium
+```
+
+On Linux and macOS, use `pwsh` in place of `powershell -ExecutionPolicy Bypass -File`.
+
+Then run them, showing the steps of each test:
+
+```powershell
+dotnet test src/StateMaker.UITests --logger "console;verbosity=detailed"
+```
+
+To watch the browser, set the environment variable `HEADED` to `1` first (`$env:HEADED = "1"` in PowerShell).
+
+`dotnet test` without a project runs both sets of tests, so it needs the browser too.
+
+See [UI Test Design](/docs/test/ui-test-design.md) for how the UI tests are built, how to add one, and how to open the trace of a test run.
 
 ### CI/CD
 

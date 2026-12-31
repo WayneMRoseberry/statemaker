@@ -31,6 +31,7 @@ Documentation for test plans and test tooling.
 **Available Documents:**
 - [**StateMachineBuilder Test Plan**](./test/StateMachineBuilder_test_plan.md) - Test plan covering shapes, rule combinations, and oracle strategies
 - [**Test Tools Guide**](./test/test-tools-guide.md) - How to use TestCaseGenerator, TestBatteryExecutor, and ReverseRuleGenerator for automated state machine testing
+- [**UI Test Design**](./test/ui-test-design.md) - Design pattern for browser tests: page objects, helpers, tests, element IDs and step logging, and how to run them
 
 ### API Documentation (`/api`)
 *Coming soon* - Auto-generated API documentation from XML comments
