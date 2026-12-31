@@ -12,7 +12,7 @@
     },
     {
       "name": "loop back 3",
-      "condition": "step >= 3 && step <= 12",
+      "condition": "step >= 3 && step <= 11",
       "transformations": {
         "step": "step - 3"
       }

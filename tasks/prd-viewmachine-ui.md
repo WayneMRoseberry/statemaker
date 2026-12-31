@@ -111,11 +111,11 @@ This feature adds a **web-based viewer** for generated state machines. The user 
 41. **Mermaid:** the saved file must contain a Mermaid flowchart (`flowchart TD`) of the currently visible states and transitions, produced with the existing `MermaidExporter`. It must show the same information as the screen: each node drawn as an oval (Mermaid's stadium shape, because current Mermaid versions cannot draw an ellipse) and labeled with its **state ID only** (no variables or attributes), each edge labeled with its rule name, and the starting state marked.
 42. Whenever matching states are emphasized on screen (**Emphasize filtered items** mode and both **Show only filtered items** options), the Mermaid output must also mark those states with a red, bold style (for example, using a Mermaid `classDef` and `class` statement), so the emphasis is kept when the file is rendered.
 43. Saving must open the standard save dialog, where the user chooses the file name and location. The suggested file name must be based on the model file name, for example `machine.jpg` or `machine.mmd`. Cancelling the dialog must save nothing. In browsers that do not let a page open a save dialog (Firefox and Safari), the file is downloaded under the suggested name instead.
-43a. **Save As** must be disabled when no model is loaded or the visible graph is empty.
+43a. **Save As** must be disabled when no model is loaded or the visible graph is empty. *(Replaced by requirement 43 of [prd-ui-load-build.md](./prd-ui-load-build.md).)*
 
 ## 5. Non-Goals (Out of Scope)
 
-- **Build definition files:** The viewer will not load build definition files (such as the `build_*` and `genbuild_*` sample files) or build state machines. Only already-built state machine JSON files are supported. (Planned for a later revision.)
+- **Build definition files:** The viewer will not load build definition files (such as the `build_*` and `genbuild_*` sample files) or build state machines. Only already-built state machine JSON files are supported. (Planned for a later revision.) *(Replaced by [prd-ui-load-build.md](./prd-ui-load-build.md), which adds this.)*
 - **Variables in saved Mermaid labels:** Saved Mermaid files show state IDs only, to match the screen. Including variables in viewer exports may be added later.
 - **Other input formats:** DOT, GraphML, and Mermaid files cannot be loaded.
 - **Other save formats:** Only JPG and Mermaid are supported for saving. PNG, SVG, DOT, GraphML, and JSON are not included.

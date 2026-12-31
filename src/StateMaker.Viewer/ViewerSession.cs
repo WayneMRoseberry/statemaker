@@ -7,6 +7,7 @@ namespace StateMaker.Viewer;
 public sealed class ViewerSession
 {
     private readonly object _lock = new();
+    private readonly Func<State, IRule[], BuilderConfig, BuildResult> _build;
     private string? _originalJson;
     private string? _modelFileName;
     private StateMachine? _model;
@@ -17,6 +18,22 @@ public sealed class ViewerSession
     private ViewMode _mode = ViewMode.ShowAll;
     // The visible part of the model, or null when no filter is loaded (the whole model shows).
     private ViewFilterResult? _view;
+    private BuildFile? _buildFile;
+    private ViewerView _activeView = ViewerView.Machine;
+    // Which limits cut the built machine short, or null.
+    private string? _buildNotice;
+
+    public ViewerSession()
+        : this(new StateMachineBuilder().BuildWithReport)
+    {
+    }
+
+    /// <summary>Uses another build function, so that tests can control when a build ends.</summary>
+    public ViewerSession(Func<State, IRule[], BuilderConfig, BuildResult> build)
+    {
+        ArgumentNullException.ThrowIfNull(build);
+        _build = build;
+    }
 
     public string? ModelFileName
     {
@@ -32,6 +49,11 @@ public sealed class ViewerSession
     public string? FilterFileName
     {
         get { lock (_lock) { return _filterFileName; } }
+    }
+
+    public string? BuildFileName
+    {
+        get { lock (_lock) { return _buildFile?.FileName; } }
     }
 
     public ViewMode Mode
@@ -80,9 +102,8 @@ public sealed class ViewerSession
 
     /// <summary>
     /// Imports a state machine from JSON text, makes it the current model and unloads any
-    /// filter. Throws
-    /// <see cref="ModelLoadException"/> if the text is not a valid state machine; the
-    /// current model is kept in that case.
+    /// filter and build file. Throws <see cref="ModelLoadException"/> if the text is not a
+    /// valid state machine; everything loaded is kept in that case.
     /// </summary>
     public void LoadModelFromJson(string fileName, string content)
     {
@@ -91,14 +112,107 @@ public sealed class ViewerSession
 
         var model = ImportModel(content);
 
-        // Every model load ends here, so anything tied to the previous model is reset here.
         lock (_lock)
         {
-            _originalJson = content;
-            _modelFileName = fileName;
-            _model = model;
+            SetModel(fileName, content, model);
+            // This model does not come from the build file.
+            _buildFile = null;
+        }
+    }
+
+    /// <summary>
+    /// Builds the loaded build file, makes the result the current model and unloads any filter.
+    /// Throws <see cref="BuildFileLoadException"/> if no build file is loaded or the build
+    /// fails; everything loaded is kept in that case.
+    /// </summary>
+    public void Build()
+    {
+        BuildFile? file;
+        lock (_lock)
+        {
+            file = _buildFile;
+        }
+        if (file is null)
+            throw new BuildFileLoadException("Load a build file before building.");
+
+        // A build can take long, so it must not hold the lock: every other request needs it.
+        BuildResult result;
+        try
+        {
+            result = _build(file.InitialState, file.Rules.ToArray<IRule>(), file.CreateConfig());
+        }
+        catch (ExpressionEvaluationException ex)
+        {
+            throw new BuildFileLoadException($"Could not build '{file.FileName}': {ex.Message}", ex);
+        }
+
+        // From here on the machine is the same as one loaded from a file the console wrote.
+        var json = new JsonExporter().Export(result.StateMachine);
+        var model = ImportModel(json);
+
+        lock (_lock)
+        {
+            if (!ReferenceEquals(_buildFile, file))
+            {
+                throw new BuildFileLoadException($"The build of '{file.FileName}' was discarded,"
+                    + " because another file was loaded before it finished.");
+            }
+
+            SetModel(Path.GetFileNameWithoutExtension(file.FileName) + "-machine.json", json, model);
+            _buildNotice = file.DescribeLimits(result);
+        }
+    }
+
+    // Every new model is stored here, so anything tied to the previous model is reset here.
+    // Call only while holding _lock.
+    private void SetModel(string fileName, string json, StateMachine model)
+    {
+        _originalJson = json;
+        _modelFileName = fileName;
+        _model = model;
+        _startupError = null;
+        _buildNotice = null;
+        _activeView = ViewerView.Machine;
+        ResetFilter();
+    }
+
+    /// <summary>
+    /// Loads a build file and shows its rules, without building it. Unloads the current model
+    /// and filter. Throws <see cref="BuildFileLoadException"/> if the file is not valid or uses
+    /// custom rules; everything loaded is kept in that case.
+    /// </summary>
+    public void LoadBuildFile(string fileName, string content)
+    {
+        var buildFile = BuildFile.Parse(fileName, content);
+
+        lock (_lock)
+        {
+            _buildFile = buildFile;
+            _activeView = ViewerView.Rules;
+            _originalJson = null;
+            _modelFileName = null;
+            _model = null;
+            _buildNotice = null;
             _startupError = null;
             ResetFilter();
+        }
+    }
+
+    /// <summary>
+    /// Switches between the rules and the machine, and changes nothing else. Throws
+    /// <see cref="InvalidOperationException"/> when there is nothing to show in the view; the
+    /// current view is kept in that case.
+    /// </summary>
+    public void SetView(ViewerView view)
+    {
+        lock (_lock)
+        {
+            if (view == ViewerView.Rules && _buildFile is null)
+                throw new InvalidOperationException("Load a build file to see its rules.");
+            if (view == ViewerView.Machine && _model is null)
+                throw new InvalidOperationException("Build or load a state machine to see it.");
+
+            _activeView = view;
         }
     }
 
@@ -253,13 +367,66 @@ public sealed class ViewerSession
         }
     }
 
-    /// <summary>Converts the visible part of the current model into the data sent to the browser.</summary>
-    public GraphDto GetGraph()
+    /// <summary>
+    /// Exports the current model as a state machine file. The full machine ignores the filter
+    /// and has none of the attributes it adds; the visible part is what the screen shows, with
+    /// those attributes. Throws <see cref="InvalidOperationException"/> when no model is loaded,
+    /// or when only visible states are wanted and there are none.
+    /// </summary>
+    public (string FileName, string Content) ExportJson(bool visibleOnly)
     {
         lock (_lock)
         {
             if (_model is null)
-                return GraphDto.Empty with { Error = _startupError };
+                throw new InvalidOperationException("There is nothing to save: no state machine is loaded.");
+
+            // Filters run on copies of the model, so _model never has their attributes.
+            var machine = visibleOnly ? _view?.StateMachine ?? _model : _model;
+            if (visibleOnly && machine.States.Count == 0)
+                throw new InvalidOperationException("There is nothing to save: no states are visible.");
+
+            var fileName = Path.GetFileNameWithoutExtension(_modelFileName)
+                + (visibleOnly ? "-filtered.json" : ".json");
+            return (fileName, new JsonExporter().Export(machine));
+        }
+    }
+
+    private static BuildFileDto ToDto(BuildFile file) => new(
+        file.FileName,
+        new Dictionary<string, object?>(file.InitialState.Variables),
+        file.Rules
+            .Select((rule, i) => new BuildRuleDto(
+                $"r{i}",
+                rule.GetName(),
+                rule.Condition,
+                rule.Transformations.Select(t => new TransformationDto(t.Key, t.Value)).ToList()))
+            .ToList(),
+        new LimitDto(file.MaxStates, file.IsMaxStatesDefault, file.IsMaxStatesCapped),
+        new LimitDto(file.MaxDepth, file.IsMaxDepthDefault),
+        new StrategyDto(
+            file.ExplorationStrategy == ExplorationStrategy.DEPTHFIRSTSEARCH
+                ? "DepthFirstSearch"
+                : "BreadthFirstSearch",
+            file.IsExplorationStrategyDefault));
+
+    /// <summary>
+    /// Converts the visible part of the current model, and the loaded build file, into the data
+    /// sent to the browser.
+    /// </summary>
+    public GraphDto GetGraph()
+    {
+        lock (_lock)
+        {
+            var buildFile = _buildFile is null ? null : ToDto(_buildFile);
+            if (_model is null)
+            {
+                return GraphDto.Empty with
+                {
+                    Error = _startupError,
+                    View = _activeView.ToString(),
+                    BuildFile = buildFile,
+                };
+            }
 
             var visible = _view?.StateMachine ?? _model;
 
@@ -288,7 +455,10 @@ public sealed class ViewerSession
                 FilterFileName: _filterFileName,
                 Mode: _mode.ToString(),
                 FilterRules: _filterRules,
-                Error: _startupError);
+                Error: _startupError,
+                View: _activeView.ToString(),
+                BuildFile: buildFile,
+                BuildNotice: _buildNotice);
         }
     }
 }

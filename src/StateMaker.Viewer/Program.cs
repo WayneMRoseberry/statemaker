@@ -83,6 +83,9 @@ public static class Program
 
         app.MapGet("/api/graph", () => session.GetGraph());
         app.MapPost("/api/model", (LoadFileRequest request) => LoadFile(session, request, session.LoadModelFromJson));
+        app.MapPost("/api/build-file", (LoadFileRequest request) => LoadFile(session, request, session.LoadBuildFile));
+        app.MapPost("/api/build", () => Build(session));
+        app.MapPost("/api/view", (SetViewRequest request) => SetView(session, request));
         app.MapPost("/api/filter", (LoadFileRequest request) => LoadFile(session, request, session.LoadFilter));
         app.MapPost("/api/filter/clear", () =>
         {
@@ -90,7 +93,8 @@ public static class Program
             return session.GetGraph();
         });
         app.MapPost("/api/mode", (SetModeRequest request) => SetMode(session, request));
-        app.MapGet("/api/export/mermaid", () => ExportMermaid(session));
+        app.MapGet("/api/export/mermaid", () => Export(session.ExportMermaid, "text/plain"));
+        app.MapGet("/api/export/json", (string? scope) => ExportJson(session, scope));
 
         return app;
     }
@@ -105,9 +109,38 @@ public static class Program
             load(request.FileName, request.Content);
             return Results.Ok(session.GetGraph());
         }
-        catch (Exception ex) when (ex is ModelLoadException or FilterLoadException)
+        catch (Exception ex) when (ex is ModelLoadException or FilterLoadException or BuildFileLoadException)
         {
             return Results.BadRequest(new ErrorResponse($"Could not load '{request.FileName}': {ex.Message}"));
+        }
+    }
+
+    private static IResult Build(ViewerSession session)
+    {
+        try
+        {
+            session.Build();
+            return Results.Ok(session.GetGraph());
+        }
+        catch (BuildFileLoadException ex)
+        {
+            return Results.BadRequest(new ErrorResponse(ex.Message));
+        }
+    }
+
+    private static IResult SetView(ViewerSession session, SetViewRequest request)
+    {
+        if (!Enum.TryParse<ViewerView>(request.View, out var view) || !Enum.IsDefined(view))
+            return Results.BadRequest(new ErrorResponse($"Unknown view '{request.View}'."));
+
+        try
+        {
+            session.SetView(view);
+            return Results.Ok(session.GetGraph());
+        }
+        catch (InvalidOperationException ex)
+        {
+            return Results.BadRequest(new ErrorResponse(ex.Message));
         }
     }
 
@@ -127,12 +160,19 @@ public static class Program
         }
     }
 
-    private static IResult ExportMermaid(ViewerSession session)
+    private static IResult ExportJson(ViewerSession session, string? scope) => scope switch
+    {
+        "full" => Export(() => session.ExportJson(visibleOnly: false), "application/json"),
+        "visible" => Export(() => session.ExportJson(visibleOnly: true), "application/json"),
+        _ => Results.BadRequest(new ErrorResponse($"Unknown scope '{scope}'. Use 'full' or 'visible'.")),
+    };
+
+    private static IResult Export(Func<(string FileName, string Content)> export, string mimeType)
     {
         try
         {
-            var (fileName, content) = session.ExportMermaid();
-            return Results.File(System.Text.Encoding.UTF8.GetBytes(content), "text/plain; charset=utf-8", fileName);
+            var (fileName, content) = export();
+            return Results.File(System.Text.Encoding.UTF8.GetBytes(content), $"{mimeType}; charset=utf-8", fileName);
         }
         catch (InvalidOperationException ex)
         {

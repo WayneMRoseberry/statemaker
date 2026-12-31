@@ -5,6 +5,11 @@
   const NODE_HEIGHT = 36;
   const NODE_MIN_WIDTH = 56;
   const FIT_PADDING = 30;
+  // Rule nodes: the width at which their text wraps, and the space between nodes.
+  const RULE_TEXT_WIDTH = 320;
+  const RULE_GAP = 30;
+  // Longer words can be split over lines. This many of the widest letters fit on one line.
+  const RULE_MAX_WORD = 24;
   // Fitting a small graph would otherwise blow it up to a very large size.
   const FIT_MAX_ZOOM = 1.5;
   // Directions for the 1st, 2nd, ... self-loop on a state: right, left, lower right, lower left.
@@ -17,6 +22,7 @@
   const MAX_IMAGE_PIXELS = 50e6;
   // File types offered in the browser's save dialog. The first extension is the default.
   const MERMAID_FILE = { description: 'Mermaid diagram', mime: 'text/vnd.mermaid', extensions: ['.mmd', '.mermaid'] };
+  const JSON_FILE = { description: 'State machine', mime: 'application/json', extensions: ['.json'] };
   const JPG_FILE = { description: 'JPG image', mime: 'image/jpeg', extensions: ['.jpg', '.jpeg'] };
 
   let cy = null;
@@ -50,6 +56,21 @@
       selector: 'node.start',
       style: {
         'border-width': 4
+      }
+    },
+    {
+      // A rule of the build file. sizeRules makes the node fit its text.
+      selector: 'node.rule',
+      style: {
+        'shape': 'rectangle',
+        'label': 'data(label)',
+        'text-wrap': 'wrap',
+        'text-max-width': RULE_TEXT_WIDTH,
+        'text-justification': 'left',
+        'line-height': 1.3,
+        'width': 'data(width)',
+        'height': 'data(height)',
+        'padding': 12
       }
     },
     {
@@ -188,6 +209,62 @@
     return nodes.concat(edges);
   }
 
+  function isRulesView(graph) {
+    return graph.view === 'Rules';
+  }
+
+  // Lets lines break inside long words, where possible after an operator, by adding invisible
+  // zero-width spaces. Cytoscape's own option for this also splits words that would fit on
+  // the next line.
+  function addLineBreaks(text) {
+    return text.replace(/\S+/g, (word) => (word.length <= RULE_MAX_WORD ? word : word
+      .replace(/[^\p{L}\p{N}_]+/gu, '$&\u200b')
+      .replace(new RegExp(`[^\\u200b]{${RULE_MAX_WORD}}`, 'gu'), '$&\u200b')));
+  }
+
+  // The text of a rule node: name, condition and transformations, as written in the file.
+  function ruleLabel(rule) {
+    const changes = rule.transformations.length > 0
+      ? rule.transformations.map((t) => `${t.variable} = ${t.expression}`)
+      : ['No transformations'];
+    return addLineBreaks([rule.name, '', `When: ${rule.condition}`, ...changes].join('\n'));
+  }
+
+  function toRuleElements(rules) {
+    return rules.map((rule) => ({
+      group: 'nodes',
+      data: { id: rule.id, label: ruleLabel(rule), width: 1, height: 1 },
+      classes: 'rule'
+    }));
+  }
+
+  // Makes each rule node as large as its text, after wrapping.
+  function sizeRules() {
+    const sizes = cy.nodes().map((n) => n.boundingBox({ includeNodes: false, includeOverlays: false }));
+    cy.batch(() => cy.nodes().forEach((n, i) => {
+      n.data({ width: sizes[i].w, height: sizes[i].h });
+    }));
+  }
+
+  // Places the rules in rows, in file order. Every cell is as large as the largest node, so
+  // the number of columns is chosen to give the whole grid the shape of the graph area.
+  function layoutRules() {
+    const nodes = cy.nodes();
+    const cellWidth = Math.max(...nodes.map((n) => n.outerWidth())) + RULE_GAP;
+    const cellHeight = Math.max(...nodes.map((n) => n.outerHeight())) + RULE_GAP;
+    const areaShape = cy.width() / Math.max(1, cy.height());
+    const cols = Math.ceil(Math.sqrt(nodes.length * areaShape * cellHeight / cellWidth));
+    cy.layout({
+      name: 'grid',
+      cols: Math.min(nodes.length, Math.max(1, cols)),
+      condense: true,
+      avoidOverlap: true,
+      avoidOverlapPadding: RULE_GAP,
+      fit: false,
+      animate: false
+    }).run();
+  }
+
   // After the layout, switch single edges with a non-straight dagre route to that route.
   function applyEdgeRoutes() {
     cy.batch(() => {
@@ -206,12 +283,13 @@
   }
 
   // Shows a message above the graph, and in the dialogs because an open dialog covers the
-  // page. No text hides the message.
-  function showMessage(text, isError) {
-    for (const id of ['message-area', 'filter-message', 'jpg-message']) {
+  // page. No text hides the message. The dialogs can show less than the page does.
+  function showMessage(text, isError, dialogText = text) {
+    for (const id of ['message-area', 'filter-message', 'jpg-message', 'json-message']) {
       const el = document.getElementById(id);
-      el.textContent = text || '';
-      el.hidden = !text;
+      const shown = id === 'message-area' ? text : dialogText;
+      el.textContent = shown || '';
+      el.hidden = !shown;
       el.classList.toggle('info', !isError);
     }
     // The graph area may have changed size; keep clicks and drawing aligned.
@@ -254,24 +332,48 @@
       // The file given on the command line could not be loaded.
       showError(graph.error);
     } else {
-      showMessage(filterNotice(graph), false);
-      if (graph.states.length === 0) {
-        // The empty graph area shows the notice (see renderGraph); do not repeat it above.
-        document.getElementById('message-area').hidden = true;
-        cy.resize();
-      }
+      // The notices are about the machine, so the Rules view does not show them.
+      const notice = isRulesView(graph) ? '' : filterNotice(graph);
+      const pageNotices = [
+        isRulesView(graph) ? '' : graph.buildNotice,
+        // The empty graph area shows this one (see renderGraph); do not repeat it above.
+        graph.states.length === 0 ? '' : notice
+      ];
+      showMessage(pageNotices.filter(Boolean).join(' '), false, notice);
     }
   }
 
   // "Showing 40 of 40 states · 52 of 52 transitions · 3 matched filter" (PRD requirement 37).
   // The last part appears only while a filter is active.
   function formatStatus(graph) {
+    if (isRulesView(graph)) {
+      return formatRulesStatus(graph.buildFile);
+    }
     if (!graph.modelFileName) {
       return '';
     }
     return `Showing ${graph.visibleStateCount} of ${graph.totalStateCount} states`
       + ` \u00b7 ${graph.visibleTransitionCount} of ${graph.totalTransitionCount} transitions`
       + (isFilterActive(graph) ? ` \u00b7 ${graph.matchedCount} matched filter` : '');
+  }
+
+  // Says where a setting comes from when that is not simply the build file, or returns ''.
+  function settingSource(setting) {
+    if (setting.isCapped) {
+      return ' (viewer maximum)';
+    }
+    return setting.isDefault ? ' (default)' : '';
+  }
+
+  // "2 rules · max states 1000 · max depth 50 (default)"
+  function formatRulesStatus(buildFile) {
+    const count = buildFile.rules.length;
+    const limit = (name, setting) => `${name} ${setting.value}${settingSource(setting)}`;
+    return [
+      `${count} ${count === 1 ? 'rule' : 'rules'}`,
+      limit('max states', buildFile.maxStates),
+      limit('max depth', buildFile.maxDepth)
+    ].join(' \u00b7 ');
   }
 
   // Whether both graphs have the same states and transitions, so the same layout.
@@ -293,16 +395,48 @@
     });
   }
 
+  // Explains an empty graph area.
+  function emptyText(graph) {
+    if (isRulesView(graph)) {
+      return 'This build file has no rules.';
+    }
+    if (!graph.modelFileName) {
+      return 'No model loaded. Use Load Model to open a state machine file,'
+        + ' or Load Build to open a build file.';
+    }
+    return filterNotice(graph) || 'The model has no states.';
+  }
+
+  function updateViewSwitch(graph) {
+    const update = (id, view, hasContent) => {
+      const button = document.getElementById(id);
+      button.disabled = !hasContent;
+      button.setAttribute('aria-pressed', String(hasContent && graph.view === view));
+    };
+    update('view-rules', 'Rules', Boolean(graph.buildFile));
+    update('view-machine', 'Machine', Boolean(graph.modelFileName));
+  }
+
   function renderGraph(graph) {
-    const keepLayout = currentGraph !== null && hasSameShape(currentGraph, graph);
+    const rulesView = isRulesView(graph);
+    const keepLayout = !rulesView && currentGraph !== null && !isRulesView(currentGraph)
+      && hasSameShape(currentGraph, graph);
     currentGraph = graph;
-    // Before drawing: a message changes the height the graph has to fit into.
+    // Before drawing: a message or a panel changes the space the graph has to fit into.
     showGraphMessage(graph);
-    document.getElementById('menu-filter').disabled = !graph.modelFileName;
-    document.getElementById('menu-save-as').disabled = graph.states.length === 0;
-    document.getElementById('model-file-name').textContent = graph.modelFileName || '';
+    updateBuildPanel(graph);
+    document.getElementById('menu-build').disabled = !graph.buildFile;
+    updateViewSwitch(graph);
+    // Filters and saving work on the machine, so not in the Rules view.
+    document.getElementById('menu-filter').disabled = rulesView || !graph.modelFileName;
+    document.getElementById('menu-save-as').disabled = rulesView || !graph.modelFileName;
+    // The full machine can be saved even when the filter hides every state.
+    document.getElementById('save-mermaid').disabled = graph.states.length === 0;
+    document.getElementById('save-jpg').disabled = graph.states.length === 0;
+    document.getElementById('model-file-name').textContent =
+      (graph.buildFile ? graph.buildFile.fileName : graph.modelFileName) || '';
     const filterName = document.getElementById('active-filter-name');
-    filterName.hidden = !graph.filterFileName;
+    filterName.hidden = rulesView || !graph.filterFileName;
     filterName.textContent = graph.filterFileName
       ? `Filter: ${graph.filterFileName}${isFilterActive(graph) ? '' : ' (off)'}`
       : '';
@@ -312,19 +446,20 @@
       updateStates(graph);
     } else {
       cy.elements().remove();
-      cy.add(toElements(graph));
+      cy.add(rulesView ? toRuleElements(graph.buildFile.rules) : toElements(graph));
     }
     refreshDetailPanel();
 
-    if (graph.states.length === 0) {
-      setPlaceholder(graph.modelFileName
-        ? filterNotice(graph) || 'The model has no states.'
-        : 'No model loaded. Use Load Model to open a state machine file.');
+    if (cy.elements().empty()) {
+      setPlaceholder(emptyText(graph));
       return;
     }
 
     setPlaceholder('');
-    if (!keepLayout) {
+    if (rulesView) {
+      sizeRules();
+      layoutRules();
+    } else if (!keepLayout) {
       cy.layout(layoutOptions).run();
       applyEdgeRoutes();
     }
@@ -383,8 +518,36 @@
     }
   }
 
-  function setPanelVisible(visible) {
-    const panel = document.getElementById('detail-panel');
+  // Shows the initial state and configuration while the Rules view is on screen.
+  function updateBuildPanel(graph) {
+    const visible = isRulesView(graph);
+    if (visible) {
+      const { initialState, maxStates, maxDepth, explorationStrategy } = graph.buildFile;
+      fillValueList(document.getElementById('build-initial-state'), initialState);
+      document.getElementById('build-no-initial-state').hidden = Object.keys(initialState).length > 0;
+      fillConfigList(document.getElementById('build-config'), { maxStates, maxDepth, explorationStrategy });
+    }
+    setPanelVisible('build-panel', visible);
+  }
+
+  // Like fillValueList, but marks the settings that differ from the file.
+  function fillConfigList(listElement, settings) {
+    fillValueList(listElement,
+      Object.fromEntries(Object.entries(settings).map(([name, setting]) => [name, setting.value])));
+    const cells = listElement.querySelectorAll('dd');
+    Object.values(settings).forEach((setting, i) => {
+      const source = settingSource(setting);
+      if (source) {
+        const mark = document.createElement('span');
+        mark.className = 'value-default';
+        mark.textContent = source;
+        cells[i].append(mark);
+      }
+    });
+  }
+
+  function setPanelVisible(id, visible) {
+    const panel = document.getElementById(id);
     if (panel.hidden === !visible) {
       return;
     }
@@ -411,13 +574,13 @@
     fillValueList(document.getElementById('detail-attributes'), attributes);
     document.getElementById('detail-attributes-section').hidden = !hasAttributes;
 
-    setPanelVisible(true);
+    setPanelVisible('detail-panel', true);
   }
 
   function closeDetailPanel() {
     cy.nodes('.selected').removeClass('selected');
     detailStateId = null;
-    setPanelVisible(false);
+    setPanelVisible('detail-panel', false);
   }
 
   // After the graph is redrawn: close the panel if its state is gone, otherwise refresh it
@@ -471,7 +634,7 @@
     return postJson(url, { fileName: file.name, content: await file.text() });
   }
 
-  // Runs a request that returns a new graph and draws it. On an error, shows the message and
+  // Runs a request that returns a new graph and draws it, or null to change nothing. On an error, shows the message and
   // keeps the current graph. Returns whether it worked. Requests run one at a time in the
   // order they were made, so a click while a file is still loading is not lost.
   function updateGraph(request, beforeRender) {
@@ -483,6 +646,9 @@
   async function runUpdate(request, beforeRender) {
     try {
       const graph = await request();
+      if (graph === null) {
+        return true;
+      }
       if (beforeRender) {
         beforeRender();
       }
@@ -495,9 +661,44 @@
   }
 
   function loadModelFile(file) {
+    return loadNewContent('/api/model', file);
+  }
+
+  function loadBuildFile(file) {
+    return loadNewContent('/api/build-file', file);
+  }
+
+  // Builds the loaded build file and shows the machine.
+  async function buildMachine() {
+    const button = document.getElementById('menu-build');
+    const status = document.getElementById('status-line');
+    button.disabled = true;
+    button.textContent = 'Building\u2026';
+    status.textContent = 'Building\u2026';
+    try {
+      await replaceContent(() => postJson('/api/build', {}));
+    } finally {
+      button.textContent = 'Build';
+      button.disabled = !currentGraph.buildFile;
+      status.textContent = formatStatus(currentGraph);
+    }
+  }
+
+  function switchView(view) {
+    // Choosing the view on screen must not undo zooming or dragged nodes. This is checked
+    // when the request's turn comes, because the ones before it can change the view.
+    return replaceContent(async () => (currentGraph.view === view ? null : postJson('/api/view', { view })));
+  }
+
+  function loadNewContent(url, file) {
+    return replaceContent(() => postFile(url, file));
+  }
+
+  // Runs a request that replaces everything on screen.
+  function replaceContent(request) {
     // The same state ID in another model is a different state, so do not keep the panel open.
     // Forgetting the graph makes a reloaded model get a fresh layout, undoing dragged states.
-    return updateGraph(() => postFile('/api/model', file), () => {
+    return updateGraph(request, () => {
       closeDetailPanel();
       currentGraph = null;
     });
@@ -627,11 +828,9 @@
     setSaveMenuOpen(document.getElementById('save-as-items').hidden);
   }
 
-  // Asks where to save, then saves what getBlob returns. The suggested name comes from the
-  // model, for example machine.jpg for machine.json. Returns false if the user cancels.
+  // Asks where to save, then saves what getBlob returns. Returns false if the user cancels.
   // Browsers without a save dialog for pages (Firefox, Safari) download the file instead.
-  async function saveFile(type, getBlob) {
-    const suggestedName = currentGraph.modelFileName.replace(/\.[^.]*$/, '') + type.extensions[0];
+  async function saveFile(type, suggestedName, getBlob) {
     if (!window.showSaveFilePicker) {
       downloadBlob(await getBlob(), suggestedName);
       return true;
@@ -668,20 +867,60 @@
     setTimeout(() => URL.revokeObjectURL(link.href), 60000);
   }
 
+  // Saves a file that the server creates, under the name the server suggests. Returns false if
+  // the user cancels.
+  async function saveExport(type, url) {
+    const response = await fetch(url);
+    if (!response.ok) {
+      const result = await response.json().catch(() => null);
+      throw new Error((result && result.error) || `the server returned ${response.status}`);
+    }
+    // The server always sends the name in this form, which allows any character.
+    const [, name] = response.headers.get('Content-Disposition').match(/filename\*=UTF-8''([^;]+)/);
+    const blob = await response.blob();
+    return saveFile(type, decodeURIComponent(name), () => blob);
+  }
+
   async function saveMermaid() {
     setSaveMenuOpen(false);
     try {
-      const response = await fetch('/api/export/mermaid');
-      if (!response.ok) {
-        const result = await response.json().catch(() => null);
-        throw new Error((result && result.error) || `the server returned ${response.status}`);
-      }
-      const blob = await response.blob();
-      if (await saveFile(MERMAID_FILE, () => blob)) {
+      if (await saveExport(MERMAID_FILE, '/api/export/mermaid')) {
         showGraphMessage(currentGraph);
       }
     } catch (err) {
       showError(`Could not save the Mermaid file: ${err.message}`);
+    }
+  }
+
+  // Saves the full machine, or asks what to save when a filter is active.
+  function startJsonSave() {
+    setSaveMenuOpen(false);
+    if (!isFilterActive(currentGraph)) {
+      saveJson('full');
+      return;
+    }
+    document.querySelector('#json-scope input[value="full"]').checked = true;
+    document.querySelector('#json-scope input[value="visible"]').disabled = currentGraph.states.length === 0;
+    document.getElementById('json-message').hidden = true;
+    document.getElementById('json-dialog').showModal();
+  }
+
+  function closeJsonDialog() {
+    document.getElementById('json-dialog').close();
+  }
+
+  async function saveJson(scope) {
+    const button = document.getElementById('json-save');
+    button.disabled = true;
+    try {
+      if (await saveExport(JSON_FILE, `/api/export/json?scope=${scope}`)) {
+        closeJsonDialog();
+        showGraphMessage(currentGraph);
+      }
+    } catch (err) {
+      showError(`Could not save the state machine: ${err.message}`);
+    } finally {
+      button.disabled = false;
     }
   }
 
@@ -731,7 +970,9 @@
     try {
       // Checked first, so that the user is not asked for a location that cannot be used.
       checkJpgSize(scale);
-      const saved = await saveFile(JPG_FILE, async () => {
+      // For example machine.jpg for machine.json.
+      const suggestedName = currentGraph.modelFileName.replace(/\.[^.]*$/, '') + JPG_FILE.extensions[0];
+      const saved = await saveFile(JPG_FILE, suggestedName, async () => {
         // Drawing a large graph takes seconds and blocks the page; let the label show first.
         button.textContent = 'Saving\u2026';
         await new Promise((resolve) => setTimeout(resolve, 50));
@@ -766,6 +1007,12 @@
     onClick('menu-load-model', () => document.getElementById('model-file-input').click());
     onFilePicked('model-file-input', loadModelFile);
 
+    onClick('menu-load-build', () => document.getElementById('build-file-input').click());
+    onFilePicked('build-file-input', loadBuildFile);
+    onClick('menu-build', buildMachine);
+    onClick('view-rules', () => switchView('Rules'));
+    onClick('view-machine', () => switchView('Machine'));
+
     onClick('menu-filter', openFilterDialog);
     onClick('filter-choose', () => document.getElementById('filter-file-input').click());
     onFilePicked('filter-file-input', loadFilterFile);
@@ -777,6 +1024,9 @@
     onClick('menu-save-as', toggleSaveMenu);
     onClick('save-mermaid', saveMermaid);
     onClick('save-jpg', openJpgDialog);
+    onClick('save-json', startJsonSave);
+    onClick('json-cancel', closeJsonDialog);
+    onClick('json-save', () => saveJson(document.querySelector('#json-scope input:checked').value));
     onClick('jpg-cancel', closeJpgDialog);
     onClick('jpg-save', saveJpg);
     // The Save As menu closes on Escape and on a click anywhere else.
@@ -795,6 +1045,10 @@
     // Dragging to pan is not a tap, so it keeps the selection.
     cy.on('tap', (event) => {
       const isNode = event.target !== cy && event.target.isNode();
+      if (isNode && event.target.hasClass('rule')) {
+        // A rule node already shows everything about the rule.
+        return;
+      }
       if (isNode && event.target.id() !== detailStateId) {
         showStateDetails(event.target);
       } else {

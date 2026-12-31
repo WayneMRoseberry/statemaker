@@ -50,6 +50,29 @@ body {
   cursor: default;
 }
 
+/* Two joined buttons; the pressed one is the view on screen. */
+.view-switch {
+  display: flex;
+  margin-left: 12px;
+}
+
+.menu .view-switch button:first-child {
+  border-radius: 4px 0 0 4px;
+}
+
+.menu .view-switch button:last-child {
+  margin-left: -1px;
+  border-radius: 0 4px 4px 0;
+}
+
+.menu .view-switch button[aria-pressed="true"] {
+  position: relative;
+  border-color: #0969da;
+  background: #ddf4ff;
+  color: #0550ae;
+  font-weight: 600;
+}
+
 .menu-dropdown {
   position: relative;
 }
@@ -72,6 +95,7 @@ body {
   width: 100%;
   border-color: transparent;
   text-align: left;
+  white-space: nowrap;
 }
 
 .file-names {
@@ -228,7 +252,8 @@ body {
   overflow-wrap: anywhere;
 }
 
-#filter-modes {
+#filter-modes,
+#json-scope {
   display: flex;
   flex-direction: column;
   gap: 6px;
@@ -242,11 +267,13 @@ body {
   margin-left: 24px;
 }
 
-#filter-modes label:has(input:disabled) {
+#filter-modes label:has(input:disabled),
+#json-scope label:has(input:disabled) {
   color: #8c959f;
 }
 
-#jpg-dialog {
+#jpg-dialog,
+#json-dialog {
   width: min(340px, calc(100vw - 32px));
 }
 
@@ -344,8 +371,8 @@ body {
   background: #eaeef2;
 }
 
-/* State detail panel, on the right of the graph */
-#detail-panel {
+/* Side panels, on the right of the graph: state details, or the build file's settings */
+.side-panel {
   flex: 0 0 300px;
   display: flex;
   flex-direction: column;
@@ -355,7 +382,7 @@ body {
   background: #ffffff;
 }
 
-#detail-panel[hidden] {
+.side-panel[hidden] {
   display: none;
 }
 
@@ -410,7 +437,7 @@ body {
 
 .value-list {
   display: grid;
-  grid-template-columns: max-content 1fr;
+  grid-template-columns: fit-content(55%) 1fr;
   gap: 4px 12px;
   margin: 0;
 }
@@ -434,6 +461,10 @@ body {
 .value-list dd.value-number,
 .value-list dd.value-boolean {
   color: #0550ae;
+}
+
+.value-default {
+  color: #57606a;
 }
 
 .value-list dd.value-null {

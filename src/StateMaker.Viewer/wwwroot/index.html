@@ -12,13 +12,21 @@
     <nav class="menu">
       <button type="button" id="menu-load-model">Load Model</button>
       <input type="file" id="model-file-input" accept=".json" hidden>
+      <button type="button" id="menu-load-build">Load Build</button>
+      <input type="file" id="build-file-input" accept=".json" hidden>
+      <button type="button" id="menu-build" disabled>Build</button>
       <button type="button" id="menu-filter" disabled>Filter</button>
       <div class="menu-dropdown">
         <button type="button" id="menu-save-as" aria-haspopup="true" aria-expanded="false" disabled>Save As &#9662;</button>
         <div id="save-as-items" class="dropdown-items" hidden>
           <button type="button" id="save-mermaid">Mermaid</button>
           <button type="button" id="save-jpg">JPG&hellip;</button>
+          <button type="button" id="save-json">State Machine (JSON)</button>
         </div>
+      </div>
+      <div class="view-switch" role="group" aria-label="View">
+        <button type="button" id="view-rules" aria-pressed="false" disabled>Rules</button>
+        <button type="button" id="view-machine" aria-pressed="false" disabled>Machine</button>
       </div>
     </nav>
     <div class="file-names">
@@ -40,7 +48,23 @@
       </div>
     </section>
 
-    <aside id="detail-panel" aria-labelledby="detail-title" hidden>
+    <!-- Open the whole time the Rules view is shown. -->
+    <aside id="build-panel" class="side-panel" aria-labelledby="build-panel-title" hidden>
+      <div class="detail-header">
+        <h2 id="build-panel-title">Build file</h2>
+      </div>
+      <section class="detail-section">
+        <h3>Initial state</h3>
+        <dl id="build-initial-state" class="value-list"></dl>
+        <p id="build-no-initial-state" class="detail-empty" hidden>The initial state has no variables.</p>
+      </section>
+      <section class="detail-section">
+        <h3>Configuration</h3>
+        <dl id="build-config" class="value-list"></dl>
+      </section>
+    </aside>
+
+    <aside id="detail-panel" class="side-panel" aria-labelledby="detail-title" hidden>
       <div class="detail-header">
         <h2 id="detail-title"></h2>
         <button type="button" id="detail-close" title="Close" aria-label="Close state details">&times;</button>
@@ -73,6 +97,21 @@
       <span class="spacer"></span>
       <button type="button" id="jpg-cancel">Cancel</button>
       <button type="button" id="jpg-save" autofocus>Save&hellip;</button>
+    </div>
+  </dialog>
+
+  <!-- Opened only while a filter is active; otherwise the full machine is saved right away. -->
+  <dialog id="json-dialog" class="dialog" aria-labelledby="json-title">
+    <h2 id="json-title">Save State Machine</h2>
+    <p id="json-message" class="dialog-message" role="alert" hidden></p>
+    <fieldset id="json-scope" aria-labelledby="json-title">
+      <label><input type="radio" name="json-scope" value="full" checked> Full Machine</label>
+      <label><input type="radio" name="json-scope" value="visible"> Visible states only</label>
+    </fieldset>
+    <div class="dialog-buttons">
+      <span class="spacer"></span>
+      <button type="button" id="json-cancel">Cancel</button>
+      <button type="button" id="json-save" autofocus>Save&hellip;</button>
     </div>
   </dialog>
 

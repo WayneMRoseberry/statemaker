@@ -4,21 +4,22 @@
 
 The viewer (`src/StateMaker.Viewer`) is a local web application with two parts:
 
-- A **server** (ASP.NET Core minimal API) that loads files, runs filters and keeps the current state.
+- A **server** (ASP.NET Core minimal API) that loads files, builds state machines, runs filters and keeps the current state.
 - A **browser page** (plain JavaScript and [Cytoscape.js](https://js.cytoscape.org/)) that draws the graph and handles clicks, menus and dialogs.
 
-Filters are evaluated only on the server, with the same library code as the console. The viewer therefore cannot disagree with `statemaker.console filter` about which states match. `ViewerConsistencyTests` checks this for every sample model with every sample filter.
+Filters are evaluated only on the server, with the same library code as the console. The viewer therefore cannot disagree with `statemaker.console filter` about which states match. `ViewerConsistencyTests` checks this for every sample model with every sample filter. Builds also use the library, and `ViewerBuildConsistencyTests` compares them with `statemaker.console build` for every sample build file.
 
 ```mermaid
 flowchart LR
     page["Browser page<br/>wwwroot/js/viewer.js"]
     api["Endpoints<br/>Program.cs"]
-    session["ViewerSession<br/>model, filter, mode"]
+    session["ViewerSession<br/>build file, model, filter, mode, view"]
     filter["ViewFilter<br/>StateMaker library"]
 
     page -->|"JSON request"| api
     api --> session
     session --> filter
+    session --> builder["StateMachineBuilder<br/>StateMaker library"]
     api -->|"whole visible graph"| page
 ```
 
@@ -30,7 +31,8 @@ The server listens on `localhost` only. It is meant for one user: there is one `
 |------|------|
 | `Program.cs` | Starts the server, opens the browser, maps the endpoints |
 | `ViewerOptions.cs` | Parses the command line |
-| `ViewerSession.cs` | Holds the model, filter and display mode; builds the graph and the Mermaid export |
+| `ViewerSession.cs` | Holds the build file, model, filter, display mode and active view; runs builds; makes the graph and the JSON and Mermaid exports |
+| `BuildFile.cs` | Reads and checks a build file, and applies the viewer's build limits |
 | `GraphDto.cs`, `ApiMessages.cs` | Data sent to and from the page |
 | `wwwroot/js/viewer.js` | Everything on the page |
 | `wwwroot/lib/` | Local copies of the graph libraries, so the viewer works offline |
@@ -45,18 +47,39 @@ The server listens on `localhost` only. It is meant for one user: there is one `
 |----------|------|---------|
 | `GET /api/graph` | | The current graph |
 | `POST /api/model` | `{ fileName, content }` | Load a model and unload any filter |
+| `POST /api/build-file` | `{ fileName, content }` | Load a build file and unload the model and filter |
+| `POST /api/build` | | Build the loaded build file and unload any filter |
+| `POST /api/view` | `{ view }` | Switch views; `view` is `Rules` or `Machine` |
 | `POST /api/filter` | `{ fileName, content }` | Load a filter |
 | `POST /api/filter/clear` | | Unload the filter |
 | `POST /api/mode` | `{ mode }` | Change the display mode; `mode` is the name of a `ViewMode` value |
 | `GET /api/export/mermaid` | | The visible graph as a `.mmd` file |
+| `GET /api/export/json?scope=full\|visible` | | The full machine, or its visible part, as a state machine file |
 
-The first five return the whole visible graph (`GraphDto`), and the page redraws from it. The page keeps no filter logic of its own, so the two sides cannot get out of step.
+All except the exports return the whole visible graph (`GraphDto`), and the page redraws from it. The page keeps no filter logic of its own, so the two sides cannot get out of step.
 
 A request that cannot be carried out returns status 400 with `{ "error": "..." }` and leaves the session unchanged. The page sends the *content* of a file and not its path, because browsers do not reveal paths.
 
 The page runs requests that change the graph one at a time, in order. Without this, choosing **Apply** while a filter file was still loading could be lost.
 
 JPG files are made in the browser, because only the browser has the drawing.
+
+## Building
+
+`ViewerSession.Build` exports the new machine with `JsonExporter` and stores that text in the same way as a loaded file. Filters, display modes and exports therefore need no code of their own for built machines. The build file is kept, so the user can go back to the rules.
+
+A build can take long, so it runs outside the session's lock. The lock is taken again to store the result. If another file was loaded in the meantime, the result is discarded.
+
+**Limits.** `BuildFile` decides the limits:
+
+1. A value in the build file wins over the viewer's default (`maxStates` 100, `maxDepth` 50). Each setting is separate.
+2. `AbsoluteMaxStates` (1000) wins over everything.
+
+These are in the viewer and not in `BuilderConfig` or `BuildDefinitionLoader`, because the console uses those too and must keep building without limits.
+
+**Reporting limits.** The number of states does not show whether a limit cut the machine short: a complete machine can have exactly that many. `StateMachineBuilder.BuildWithReport` reports it instead. `maxStates` was reached if a new state was dropped, and `maxDepth` if a state at the maximum depth has a rule that applies. Only `BuildWithReport` does the second check, because `Build` never evaluates rules for those states.
+
+**Custom rules.** `RuleFileLoader` loads the DLL of a custom rule while it reads the file. `BuildFile.Parse` therefore looks for custom rules in the JSON first, and refuses the file before any DLL is opened.
 
 ## Display Modes
 
@@ -86,7 +109,7 @@ So `ViewerSession` keeps the original JSON text, and `ViewFilter` imports it aga
 
 - The first filter sets the mode to `Emphasize`, so the user sees an effect without losing any states.
 - Loading a filter while another is loaded keeps the current mode.
-- **Clear filter**, or loading a model, removes the filter and returns to `ShowAll`. The next filter counts as the first again.
+- **Clear filter**, building, or loading a model or build file, removes the filter and returns to `ShowAll`. The next filter counts as the first again.
 - A new filter is always evaluated once when it is loaded, even in `ShowAll`. A bad condition is then reported at once and not on a later mode change.
 - If loading fails, the previous filter and mode stay.
 
@@ -96,6 +119,12 @@ Dagre lays the graph out in rows from the starting state down. Two choices keep 
 
 - **`ranker: 'tight-tree'`.** Dagre's default ranking method took most of the drawing time on large graphs. `tight-tree` was about six times faster on the 528-state model, and gave the same positions for all the sample models. The other fast method, `longest-path`, made some of them wider.
 - **No new layout for the same graph.** When a request returns the same states and transitions, for example between Emphasize and Show All, the page only updates colors and data.
+
+Rules have no connections, so the Rules view uses a plain grid in file order.
+
+## JSON Export
+
+Filters run on copies, so the loaded model never has attributes from a filter. The full export uses that model and the visible export uses the filtered copy. The server chooses the file name, and the page reads it from the `Content-Disposition` header.
 
 ## Mermaid Export
 
@@ -126,3 +155,4 @@ These times are from picking the file, or choosing **Apply**, to the finished dr
 - [State Filtering](./state-filtering.md)
 - [Export Formats](./export-formats.md)
 - [Viewer PRD](../../tasks/prd-viewmachine-ui.md)
+- [Build Files PRD](../../tasks/prd-ui-load-build.md)

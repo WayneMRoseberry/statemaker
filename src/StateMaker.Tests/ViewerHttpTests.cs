@@ -142,6 +142,120 @@ public sealed class ViewerHttpTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task BuildFileEndpoint_ValidFile_ReturnsRules()
+    {
+        var (status, graph) = await Post("/api/build-file", new
+        {
+            fileName = "build.json",
+            content = """
+                { "initialState": { "x": 0 }, "config": { "maxStates": 7 },
+                  "rules": [ { "name": "Go", "condition": "x < 3", "transformations": { "x": "x + 1" } } ] }
+                """,
+        });
+
+        Assert.Equal(System.Net.HttpStatusCode.OK, status);
+        Assert.Equal("Rules", graph.GetProperty("view").GetString());
+        var buildFile = graph.GetProperty("buildFile");
+        Assert.Equal("build.json", buildFile.GetProperty("fileName").GetString());
+        Assert.Equal(7, buildFile.GetProperty("maxStates").GetProperty("value").GetInt32());
+        Assert.True(buildFile.GetProperty("maxDepth").GetProperty("isDefault").GetBoolean());
+        Assert.Equal(0, buildFile.GetProperty("initialState").GetProperty("x").GetInt32());
+        Assert.Equal("BreadthFirstSearch", buildFile.GetProperty("explorationStrategy").GetProperty("value").GetString());
+        var rule = buildFile.GetProperty("rules")[0];
+        Assert.Equal("x < 3", rule.GetProperty("condition").GetString());
+        Assert.Equal("x + 1", rule.GetProperty("transformations")[0].GetProperty("expression").GetString());
+    }
+
+    [Fact]
+    public async Task BuildFileEndpoint_BadFile_Returns400AndKeepsModel()
+    {
+        var (status, result) = await Post("/api/build-file", new { fileName = "build.json", content = "{}" });
+
+        Assert.Equal(System.Net.HttpStatusCode.BadRequest, status);
+        Assert.Contains("Could not load 'build.json'", result.GetProperty("error").GetString(), StringComparison.Ordinal);
+        Assert.Equal("machine_cart_3options_select_buy.json", await CurrentModelFileName());
+    }
+
+    [Fact]
+    public async Task BuildEndpoint_BuildsLoadedFile()
+    {
+        await Post("/api/build-file", new
+        {
+            fileName = "build.json",
+            content = """{ "initialState": { "x": 0 }, "rules": [ { "name": "Go", "condition": "true", "transformations": { "x": "x + 1" } } ], "config": { "maxStates": 3 } }""",
+        });
+
+        var (status, graph) = await Post("/api/build", new { });
+
+        Assert.Equal(System.Net.HttpStatusCode.OK, status);
+        Assert.Equal("Machine", graph.GetProperty("view").GetString());
+        Assert.Equal("build-machine.json", graph.GetProperty("modelFileName").GetString());
+        Assert.Equal(3, graph.GetProperty("states").GetArrayLength());
+        Assert.Contains("limit of 3 states", graph.GetProperty("buildNotice").GetString(), StringComparison.Ordinal);
+        Assert.Equal("build.json", graph.GetProperty("buildFile").GetProperty("fileName").GetString());
+    }
+
+    [Fact]
+    public async Task BuildEndpoint_NoBuildFile_Returns400AndKeepsModel()
+    {
+        var (status, result) = await Post("/api/build", new { });
+
+        Assert.Equal(System.Net.HttpStatusCode.BadRequest, status);
+        Assert.Contains("Load a build file", result.GetProperty("error").GetString(), StringComparison.Ordinal);
+        Assert.Equal("machine_cart_3options_select_buy.json", await CurrentModelFileName());
+    }
+
+    [Fact]
+    public async Task BuildEndpoint_FailedBuild_Returns400WithReason()
+    {
+        await Post("/api/build-file", new
+        {
+            fileName = "build.json",
+            content = """{ "initialState": {}, "rules": [ { "name": "Go", "condition": "1 +" } ] }""",
+        });
+
+        var (status, result) = await Post("/api/build", new { });
+
+        Assert.Equal(System.Net.HttpStatusCode.BadRequest, status);
+        Assert.Contains("Could not build 'build.json': Error in expression '1 +'",
+            result.GetProperty("error").GetString(), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task ViewEndpoint_SwitchesView()
+    {
+        await Post("/api/build-file", new { fileName = "build.json", content = """{ "initialState": {}, "rules": [] }""" });
+        await Post("/api/build", new { });
+
+        var (status, graph) = await Post("/api/view", new { view = "Rules" });
+        Assert.Equal(System.Net.HttpStatusCode.OK, status);
+        Assert.Equal("Rules", graph.GetProperty("view").GetString());
+
+        (status, graph) = await Post("/api/view", new { view = "Machine" });
+        Assert.Equal(System.Net.HttpStatusCode.OK, status);
+        Assert.Equal("Machine", graph.GetProperty("view").GetString());
+        Assert.Equal("build-machine.json", graph.GetProperty("modelFileName").GetString());
+    }
+
+    [Fact]
+    public async Task ViewEndpoint_BadRequests_Return400WithError()
+    {
+        var cases = new (object Body, string Expected)[]
+        {
+            (new { view = "Sideways" }, "Unknown view 'Sideways'"),
+            (new { }, "Unknown view"),
+            (new { view = "Rules" }, "Load a build file"),
+        };
+
+        foreach (var (body, expected) in cases)
+        {
+            var (status, result) = await Post("/api/view", body);
+            Assert.Equal(System.Net.HttpStatusCode.BadRequest, status);
+            Assert.Contains(expected, result.GetProperty("error").GetString(), StringComparison.Ordinal);
+        }
+    }
+
+    [Fact]
     public async Task ExportMermaid_IsAFileDownloadNamedAfterTheModel()
     {
         using var response = await Client.GetAsync(new Uri("/api/export/mermaid", UriKind.Relative));
@@ -164,6 +278,47 @@ public sealed class ViewerHttpTests : IAsyncLifetime
         Assert.Equal(System.Net.HttpStatusCode.BadRequest, response.StatusCode);
         var body = await response.Content.ReadFromJsonAsync<JsonElement>();
         Assert.Contains("nothing to save", body.GetProperty("error").GetString(), StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("full", "machine_cart_3options_select_buy.json", 9)]
+    [InlineData("visible", "machine_cart_3options_select_buy-filtered.json", 8)]
+    public async Task ExportJson_IsAFileDownloadNamedAfterTheModel(string scope, string fileName, int states)
+    {
+        await Post("/api/filter", new { fileName = "f.json", content = """{ "filters": [ { "condition": "_stateId == 'S1'" } ] }""" });
+        await Post("/api/mode", new { mode = "Hide" });
+
+        using var response = await Client.GetAsync(new Uri($"/api/export/json?scope={scope}", UriKind.Relative));
+
+        Assert.Equal(System.Net.HttpStatusCode.OK, response.StatusCode);
+        Assert.Equal("application/json", response.Content.Headers.ContentType?.MediaType);
+        var disposition = response.Content.Headers.ContentDisposition;
+        Assert.Equal("attachment", disposition?.DispositionType);
+        // The page reads the suggested name from this form of it.
+        Assert.Equal(fileName, disposition?.FileNameStar);
+        var machine = await response.Content.ReadFromJsonAsync<JsonElement>();
+        Assert.Equal(states, machine.GetProperty("states").EnumerateObject().Count());
+    }
+
+    [Fact]
+    public async Task ExportJson_BadRequests_Return400WithError()
+    {
+        // With only a build file loaded there is no machine to save.
+        await Post("/api/build-file", new { fileName = "build.json", content = """{ "initialState": {}, "rules": [] }""" });
+
+        foreach (var (query, expected) in new[]
+        {
+            ("?scope=full", "nothing to save"),
+            ("?scope=visible", "nothing to save"),
+            ("?scope=some", "Unknown scope 'some'"),
+            ("", "Unknown scope"),
+        })
+        {
+            using var response = await Client.GetAsync(new Uri("/api/export/json" + query, UriKind.Relative));
+            Assert.Equal(System.Net.HttpStatusCode.BadRequest, response.StatusCode);
+            var body = await response.Content.ReadFromJsonAsync<JsonElement>();
+            Assert.Contains(expected, body.GetProperty("error").GetString(), StringComparison.Ordinal);
+        }
     }
 
     [Fact]
