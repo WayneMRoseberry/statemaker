@@ -1518,4 +1518,143 @@ public class StateMachineBuilderTests
     }
 
     #endregion
+
+    #region BuildWithReport
+
+    private static State CountState(int count)
+    {
+        var state = new State();
+        state.Variables["count"] = count;
+        return state;
+    }
+
+    private static int Count(State state) => (int)state.Variables["count"]!;
+
+    /// <summary>Counts from 0 up to <paramref name="last"/>, giving last + 1 states in a line.</summary>
+    private static NamedTestRule CountTo(int last) =>
+        new("Count", s => Count(s) < last, s => CountState(Count(s) + 1));
+
+    [Theory]
+    // The complete machine has 5 states (0 to 4) and is 4 steps deep.
+    [InlineData(null, null, 5, false, false)]
+    [InlineData(5, null, 5, false, false)]
+    [InlineData(4, null, 4, true, false)]
+    [InlineData(null, 4, 5, false, false)]
+    [InlineData(null, 3, 4, false, true)]
+    [InlineData(null, 0, 1, false, true)]
+    [InlineData(5, 4, 5, false, false)]
+    [InlineData(2, 3, 2, true, false)]
+    [InlineData(4, 2, 3, false, true)]
+    public void BuildWithReport_Line_ReportsOnlyLimitsThatCutItShort(
+        int? maxStates, int? maxDepth, int expectedStates, bool statesReached, bool depthReached)
+    {
+        foreach (var strategy in Enum.GetValues<ExplorationStrategy>())
+        {
+            var config = new BuilderConfig { MaxStates = maxStates, MaxDepth = maxDepth, ExplorationStrategy = strategy };
+
+            var result = new StateMachineBuilder().BuildWithReport(CountState(0), new IRule[] { CountTo(4) }, config);
+
+            Assert.Equal(expectedStates, result.StateMachine.States.Count);
+            Assert.Equal(statesReached, result.MaxStatesReached);
+            Assert.Equal(depthReached, result.MaxDepthReached);
+        }
+    }
+
+    [Theory]
+    [InlineData(ExplorationStrategy.BREADTHFIRSTSEARCH)]
+    [InlineData(ExplorationStrategy.DEPTHFIRSTSEARCH)]
+    public void BuildWithReport_BothLimitsReached_ReportsBoth(ExplorationStrategy strategy)
+    {
+        // Each state has 3 next states: depth 1 is cut short by both limits.
+        var rules = Enumerable.Range(1, 3)
+            .Select(n => (IRule)new NamedTestRule($"Add{n}", _ => true, s => CountState(Count(s) * 10 + n)))
+            .ToArray();
+        var config = new BuilderConfig { MaxStates = 3, MaxDepth = 1, ExplorationStrategy = strategy };
+
+        var result = new StateMachineBuilder().BuildWithReport(CountState(0), rules, config);
+
+        Assert.Equal(3, result.StateMachine.States.Count);
+        Assert.True(result.MaxStatesReached);
+        Assert.True(result.MaxDepthReached);
+    }
+
+    [Fact]
+    public void BuildWithReport_CycleAtMaxStates_IsComplete()
+    {
+        // The last state leads back to the first, so no state is missing.
+        var rules = new IRule[] { new NamedTestRule("Next", _ => true, s => CountState((Count(s) + 1) % 3)) };
+
+        var result = new StateMachineBuilder().BuildWithReport(CountState(0), rules, new BuilderConfig { MaxStates = 3 });
+
+        Assert.Equal(3, result.StateMachine.Transitions.Count);
+        Assert.False(result.MaxStatesReached);
+        Assert.False(result.MaxDepthReached);
+    }
+
+    [Fact]
+    public void BuildWithReport_CycleCutAtMaxDepth_ReportsMissingTransition()
+    {
+        // All states are found, but the transition from the last one back to the first is not.
+        var rules = new IRule[] { new NamedTestRule("Next", _ => true, s => CountState((Count(s) + 1) % 3)) };
+
+        var result = new StateMachineBuilder().BuildWithReport(CountState(0), rules, new BuilderConfig { MaxDepth = 2 });
+
+        Assert.Equal(3, result.StateMachine.States.Count);
+        Assert.Equal(2, result.StateMachine.Transitions.Count);
+        Assert.True(result.MaxDepthReached);
+    }
+
+    [Fact]
+    public void BuildWithReport_RuleThrowsAtMaxDepth_ReportsLimitAndDoesNotFail()
+    {
+        var rules = new IRule[]
+        {
+            new NamedTestRule("Count",
+                s => Count(s) < 2 ? true : throw new InvalidOperationException("Not evaluated by Build."),
+                s => CountState(Count(s) + 1)),
+        };
+
+        var result = new StateMachineBuilder().BuildWithReport(CountState(0), rules, new BuilderConfig { MaxDepth = 2 });
+
+        Assert.Equal(3, result.StateMachine.States.Count);
+        Assert.True(result.MaxDepthReached);
+    }
+
+    [Fact]
+    public void Build_DoesNotEvaluateRulesAtMaxDepth()
+    {
+        var evaluated = new List<int>();
+        var rules = new IRule[]
+        {
+            new NamedTestRule("Count", s => { evaluated.Add(Count(s)); return true; }, s => CountState(Count(s) + 1)),
+        };
+
+        new StateMachineBuilder().Build(CountState(0), rules, new BuilderConfig { MaxDepth = 2 });
+
+        Assert.Equal(new[] { 0, 1 }, evaluated);
+    }
+
+    public static IEnumerable<object[]> SampleBuildFiles() =>
+        Directory.EnumerateFiles(Path.Combine(AppContext.BaseDirectory, "sampledata"), "*build_*.json")
+            .Select(f => new object[] { Path.GetFileName(f) });
+
+    [Theory]
+    [MemberData(nameof(SampleBuildFiles))]
+    public void BuildWithReport_SampleFiles_GiveTheSameMachineAsBuild(string fileName)
+    {
+        var definition = new BuildDefinitionLoader()
+            .LoadFromFile(Path.Combine(AppContext.BaseDirectory, "sampledata", fileName));
+        // One sample sets no limits.
+        definition.Config.MaxStates ??= 100;
+        definition.Config.MaxDepth ??= 50;
+        var builder = new StateMachineBuilder();
+
+        var expected = builder.Build(definition.InitialState, definition.Rules, definition.Config);
+        var actual = builder.BuildWithReport(definition.InitialState, definition.Rules, definition.Config);
+
+        var exporter = new JsonExporter();
+        Assert.Equal(exporter.Export(expected), exporter.Export(actual.StateMachine));
+    }
+
+    #endregion
 }

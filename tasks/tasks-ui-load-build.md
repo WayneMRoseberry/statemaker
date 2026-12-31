@@ -82,13 +82,13 @@ Update the file after completing each sub-task, not just after completing an ent
   - [x] 1.17 Manual check: load `samples/simple-build.json`, `samples/large-build.json` and a file with very long conditions. Check that all text is readable, nothing overlaps, and zoom, pan and **Fit** work (PRD 15).
   - [x] 1.18 Send the initial state and exploration strategy to the page, and show the initial state and configuration in a side panel in the Rules view, marking settings the file does not set (PRD 17a). Add tests and check it in the browser.
 
-- [ ] 2.0 Make the builder report when a limit cut the machine short (PRD 24 and 25)
-  - [ ] 2.1 Create `BuildResult` with the state machine, `MaxStatesReached` and `MaxDepthReached`.
-  - [ ] 2.2 Add a method to `StateMachineBuilder`, for example `BuildWithReport`, that returns a `BuildResult`. Share the code with `Build` instead of copying it. Leave the `IStateMachineBuilder` interface unchanged.
-  - [ ] 2.3 Set `MaxStatesReached` when a rule produced a new state that was not added because of the limit.
-  - [ ] 2.4 Set `MaxDepthReached` when a state at the maximum depth has at least one available rule. Check this **only** in the new method: `Build` does not evaluate rules for these states today, and doing so could make a console build fail or run more slowly. If a condition throws during this check, set `MaxDepthReached` and do not fail the build.
-  - [ ] 2.5 Add tests for `BuildWithReport`: no limits; each limit reached; both reached; a complete machine with exactly `maxStates` states (not reached); a complete machine whose deepest states have no available rules (not reached); and depth-first as well as breadth-first search.
-  - [ ] 2.6 Add tests that `Build` and `BuildWithReport` return the same machine, and that `Build` still does not evaluate rules for states at the maximum depth.
+- [x] 2.0 Make the builder report when a limit cut the machine short (PRD 24 and 25)
+  - [x] 2.1 Create `BuildResult` with the state machine, `MaxStatesReached` and `MaxDepthReached`.
+  - [x] 2.2 Add a method to `StateMachineBuilder`, for example `BuildWithReport`, that returns a `BuildResult`. Share the code with `Build` instead of copying it. Leave the `IStateMachineBuilder` interface unchanged.
+  - [x] 2.3 Set `MaxStatesReached` when a rule produced a new state that was not added because of the limit.
+  - [x] 2.4 Set `MaxDepthReached` when a state at the maximum depth has at least one available rule. Check this **only** in the new method: `Build` does not evaluate rules for these states today, and doing so could make a console build fail or run more slowly. If a condition throws during this check, set `MaxDepthReached` and do not fail the build.
+  - [x] 2.5 Add tests for `BuildWithReport`: no limits; each limit reached; both reached; a complete machine with exactly `maxStates` states (not reached); a complete machine whose deepest states have no available rules (not reached); and depth-first as well as breadth-first search.
+  - [x] 2.6 Add tests that `Build` and `BuildWithReport` return the same machine, and that `Build` still does not evaluate rules for states at the maximum depth.
 
 - [ ] 3.0 Build the machine from the menu and show it (PRD 4.3)
   - [ ] 3.1 Add `Build()` to `ViewerSession`. It calls `BuildWithReport` with the limits from `BuildFile`, exports the machine with `JsonExporter`, and stores it through the same code that stores a loaded model. The build file must be kept, so separate "store the machine" from "remove the build file" (task 1.6).

@@ -13,7 +13,18 @@ public class StateMachineBuilder : IStateMachineBuilder
         _logger = logger;
     }
 
-    public StateMachine Build(State initialState, IRule[] rules, BuilderConfig config)
+    public StateMachine Build(State initialState, IRule[] rules, BuilderConfig config) =>
+        Build(initialState, rules, config, checkDepthLimit: false).StateMachine;
+
+    /// <summary>
+    /// Builds the same machine as <see cref="Build(State, IRule[], BuilderConfig)"/>, and also
+    /// reports which limits cut it short. To do that, it checks the rules on states at the
+    /// maximum depth, which <c>Build</c> skips. An error in that check does not fail the build.
+    /// </summary>
+    public BuildResult BuildWithReport(State initialState, IRule[] rules, BuilderConfig config) =>
+        Build(initialState, rules, config, checkDepthLimit: true);
+
+    private BuildResult Build(State initialState, IRule[] rules, BuilderConfig config, bool checkDepthLimit)
     {
         ArgumentNullException.ThrowIfNull(initialState);
         ArgumentNullException.ThrowIfNull(rules);
@@ -28,6 +39,8 @@ public class StateMachineBuilder : IStateMachineBuilder
         var stateMachine = new StateMachine();
         var stateToId = new Dictionary<State, string>();
         int stateCounter = 0;
+        bool maxStatesReached = false;
+        bool maxDepthReached = false;
 
         string initialId = $"S{stateCounter++}";
         stateMachine.AddOrUpdateState(initialId, initialState);
@@ -53,6 +66,8 @@ public class StateMachineBuilder : IStateMachineBuilder
             if (config.MaxDepth.HasValue && currentDepth >= config.MaxDepth.Value)
             {
                 Log(config, LogLevel.DEBUG, $"Max depth {config.MaxDepth.Value} reached at {currentId}");
+                if (checkDepthLimit && !maxDepthReached)
+                    maxDepthReached = MayHaveAvailableRule(rules, currentState);
                 continue;
             }
 
@@ -84,6 +99,7 @@ public class StateMachineBuilder : IStateMachineBuilder
                     {
                         if (config.MaxStates.HasValue && stateMachine.States.Count >= config.MaxStates.Value)
                         {
+                            maxStatesReached = true;
                             Log(config, LogLevel.INFO, $"Max states limit {config.MaxStates.Value} reached");
                             break;
                         }
@@ -102,7 +118,21 @@ public class StateMachineBuilder : IStateMachineBuilder
 
         Log(config, LogLevel.INFO, $"Exploration complete: {stateMachine.States.Count} states, {stateMachine.Transitions.Count} transitions");
 
-        return stateMachine;
+        return new BuildResult(stateMachine, maxStatesReached, maxDepthReached);
+    }
+
+    // Returns true if a rule throws: whether it applies is then unknown, so the machine cannot
+    // be called complete.
+    private static bool MayHaveAvailableRule(IRule[] rules, State state)
+    {
+        try
+        {
+            return rules.Any(rule => rule.IsAvailable(state));
+        }
+        catch (Exception)
+        {
+            return true;
+        }
     }
 
     private void Log(BuilderConfig config, LogLevel level, string message)
