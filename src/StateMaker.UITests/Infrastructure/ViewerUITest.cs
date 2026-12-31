@@ -21,6 +21,7 @@ public abstract class ViewerUITest : PageTest
     private ViewerHost? _host;
     private StepLog? _log;
     private ViewerPage? _viewerPage;
+    private GraphArea? _graphArea;
     private ViewerHelper? _viewer;
 
     protected ViewerUITest(ITestOutputHelper output) => _output = output;
@@ -30,16 +31,50 @@ public abstract class ViewerUITest : PageTest
     /// <summary>The main page: what is on it, and single actions on its controls.</summary>
     protected ViewerPage ViewerPage => _viewerPage ?? throw NotStarted();
 
+    /// <summary>The drawing of the machine or the rules.</summary>
+    protected GraphArea GraphArea => _graphArea ?? throw NotStarted();
+
     /// <summary>The things a user does with the viewer.</summary>
     protected ViewerHelper Viewer => _viewer ?? throw NotStarted();
 
     public override async Task InitializeAsync()
     {
         await base.InitializeAsync();
-        _host = await ViewerHost.StartAsync();
         _log = new StepLog(Context.Tracing, _output);
-        _viewerPage = new ViewerPage(Page, _host.Url, _log);
-        _viewer = new ViewerHelper(_viewerPage, _log);
+        await PreparePageAsync();
+        await StartViewerAsync();
+    }
+
+    /// <summary>Called once, before the viewer starts and before the page opens anything.</summary>
+    protected virtual Task PreparePageAsync() => Task.CompletedTask;
+
+    /// <summary>Called whenever a viewer has started, to create page objects and helpers for it.</summary>
+    protected virtual void OnViewerStarted()
+    {
+    }
+
+    /// <summary>What the viewer logs in this test, or null to not collect it.</summary>
+    protected virtual LogCollector? ViewerLogs => null;
+
+    /// <summary>
+    /// Starts the viewer, with <paramref name="startupFile"/> as its command-line file. A viewer
+    /// that is already running is stopped first, so a test can call this to choose the file.
+    /// </summary>
+    protected async Task StartViewerAsync(string? startupFile = null)
+    {
+        if (_host is not null)
+        {
+            // Leaves the page first, so that it has no open connections to the old viewer.
+            await Page.GotoAsync("about:blank");
+            await _host.DisposeAsync();
+            _host = null;
+        }
+
+        _host = await ViewerHost.StartAsync(startupFile, ViewerLogs);
+        _viewerPage = new ViewerPage(Page, _host.Url, Log);
+        _graphArea = new GraphArea(Page, Log);
+        _viewer = new ViewerHelper(_viewerPage, _graphArea, Log);
+        OnViewerStarted();
     }
 
     public override async Task DisposeAsync()
@@ -78,5 +113,5 @@ public abstract class ViewerUITest : PageTest
         return Path.Combine(TraceFolder, count == 1 ? $"{name}.zip" : $"{name}-{count}.zip");
     }
 
-    private static InvalidOperationException NotStarted() => new("The test has not been started.");
+    protected static InvalidOperationException NotStarted() => new("The test has not been started.");
 }

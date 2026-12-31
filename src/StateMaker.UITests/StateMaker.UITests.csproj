@@ -23,7 +23,8 @@
   </ItemGroup>
 
   <ItemGroup>
-    <None Include="..\StateMaker.Tests\sampledata\machine_cart_3options_select_buy.json" Link="sampledata\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\StateMaker.Tests\sampledata\*.json" Link="sampledata\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\..\samples\*.json" Link="samples\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
   <ItemGroup>

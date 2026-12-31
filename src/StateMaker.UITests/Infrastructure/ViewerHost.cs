@@ -1,4 +1,5 @@
 using Microsoft.AspNetCore.Builder;
+using Microsoft.Extensions.Logging;
 using StateMaker.Viewer;
 
 namespace StateMaker.UITests.Infrastructure;
@@ -16,11 +17,23 @@ public sealed class ViewerHost : IAsyncDisposable
     /// <summary>The address of the main page.</summary>
     public string Url => _app.Urls.Single();
 
-    /// <summary>Starts the viewer with nothing loaded.</summary>
-    public static async Task<ViewerHost> StartAsync()
+    /// <summary>
+    /// Starts the viewer, with nothing loaded or with <paramref name="startupFile"/> loaded in the
+    /// same way as a file on the command line. A file that cannot be loaded does not stop the
+    /// viewer from starting. What the viewer logs goes to <paramref name="logs"/>, if given.
+    /// </summary>
+    public static async Task<ViewerHost> StartAsync(string? startupFile = null, LogCollector? logs = null)
     {
+        var session = new ViewerSession();
+        if (startupFile is not null)
+            session.TryLoadStartupModel(startupFile, out _);
+
         // Port 0 asks the system for any free port.
-        var app = Program.CreateApp(new ViewerSession(), "http://127.0.0.1:0");
+        var app = Program.CreateApp(session, "http://127.0.0.1:0", builder =>
+        {
+            if (logs is not null)
+                builder.Logging.AddProvider(logs);
+        });
         await app.StartAsync();
         return new ViewerHost(app);
     }

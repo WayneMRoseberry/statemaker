@@ -23,10 +23,15 @@ public sealed class ViewerPage
     }
 
     public ILocator LoadModelButton => ById(UiElementIds.MenuLoadModel);
+    public ILocator LoadBuildButton => ById(UiElementIds.MenuLoadBuild);
+    public ILocator BuildButton => ById(UiElementIds.MenuBuild);
     public ILocator FilterButton => ById(UiElementIds.MenuFilter);
     public ILocator SaveAsButton => ById(UiElementIds.MenuSaveAs);
+    public ILocator RulesViewButton => ById(UiElementIds.ViewRules);
     public ILocator MachineViewButton => ById(UiElementIds.ViewMachine);
+    /// <summary>The build file if there is one, and otherwise the machine file.</summary>
     public ILocator ModelFileName => ById(UiElementIds.ModelFileName);
+    public ILocator ActiveFilterName => ById(UiElementIds.ActiveFilterName);
     public ILocator MessageArea => ById(UiElementIds.MessageArea);
     public ILocator GraphPlaceholder => ById(UiElementIds.GraphPlaceholder);
     public ILocator StatusLine => ById(UiElementIds.StatusLine);
@@ -36,6 +41,19 @@ public sealed class ViewerPage
     {
         await _log.DetailAsync($"Go to {_url}");
         await _page.GotoAsync(_url);
+        await WaitForFirstDrawingAsync();
+    }
+
+    /// <summary>Refreshes the page, as the browser's own button does, and waits as <see cref="GotoAsync"/> does.</summary>
+    public async Task RefreshAsync()
+    {
+        await _log.DetailAsync("Refresh the page");
+        await _page.ReloadAsync();
+        await WaitForFirstDrawingAsync();
+    }
+
+    private async Task WaitForFirstDrawingAsync()
+    {
         // The page asks the server for the graph after it has loaded. An action before the
         // answer is drawn could be overwritten by it. Once drawn, the page shows either the
         // placeholder (nothing to draw) or the status line.
@@ -47,10 +65,28 @@ public sealed class ViewerPage
     /// Clicks Load Model and picks a file. Does not wait for the file to be loaded, because it
     /// cannot know whether the caller expects the file to be accepted.
     /// </summary>
-    public async Task ChooseModelFileAsync(string path)
+    public Task ChooseModelFileAsync(string path) => ChooseFileAsync(LoadModelButton, "Load Model", path);
+
+    /// <summary>Clicks Load Build and picks a file. Does not wait, as with <see cref="ChooseModelFileAsync"/>.</summary>
+    public Task ChooseBuildFileAsync(string path) => ChooseFileAsync(LoadBuildButton, "Load Build", path);
+
+    /// <summary>Clicks Build. Does not wait for the build.</summary>
+    public Task ClickBuildAsync() => ClickAsync(BuildButton, "Build");
+
+    public Task ClickRulesViewAsync() => ClickAsync(RulesViewButton, "Rules");
+
+    public Task ClickMachineViewAsync() => ClickAsync(MachineViewButton, "Machine");
+
+    private async Task ClickAsync(ILocator button, string name)
     {
-        await _log.DetailAsync("Click Load Model");
-        var chooser = await _page.RunAndWaitForFileChooserAsync(() => LoadModelButton.ClickAsync());
+        await _log.DetailAsync($"Click {name}");
+        await button.ClickAsync();
+    }
+
+    private async Task ChooseFileAsync(ILocator button, string name, string path)
+    {
+        await _log.DetailAsync($"Click {name}");
+        var chooser = await _page.RunAndWaitForFileChooserAsync(() => button.ClickAsync());
         await _log.DetailAsync($"Choose {path}");
         await chooser.SetFilesAsync(path);
     }

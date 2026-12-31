@@ -174,9 +174,52 @@ Run the tests:
 dotnet test src/StateMaker.UITests --logger "console;verbosity=detailed"
 ```
 
-The `--logger` option shows the steps of passing tests too. To watch the browser, set the environment variable `HEADED` to `1` first.
+The `--logger` option shows the steps of passing tests too. To watch the browser, set the environment variable `HEADED` to `1` first. To slow it down as well, see [Watching the browser](#watching-the-browser).
 
 `dotnet test` without a project runs these tests along with all the others, so it needs the browser as well. To leave them out, use `dotnet test src/StateMaker.Tests`.
+
+### Running the rich UI tests
+
+The rich UI tests, in `Tests/RichStories/`, are a longer suite that runs only when asked for. Without the environment variable `STATEMAKER_RICH_UI`, they are skipped, in CI too.
+
+| Shell | Command to turn the suite on |
+|---|---|
+| PowerShell | `$env:STATEMAKER_RICH_UI = "1"` |
+| Command Prompt | `set STATEMAKER_RICH_UI=1` (no spaces around `=`) |
+| Bash | `export STATEMAKER_RICH_UI=1` |
+
+Then, in the same terminal:
+
+```powershell
+dotnet test src/StateMaker.UITests --filter "Suite=RichStories" --logger "console;verbosity=detailed"
+```
+
+The variable lasts until you close the terminal. To remove it sooner in PowerShell, use `Remove-Item Env:STATEMAKER_RICH_UI`.
+
+The tests in `Tests/Support/` check the settings and test data of the suite. They need no browser and always run.
+
+### Watching the browser
+
+Set `HEADED` to `1` in the same way as above to show the browser. This works for all UI tests. To slow it down, add a pause to each browser action, in milliseconds, at the end of the command:
+
+```powershell
+$env:HEADED = "1"
+dotnet test src/StateMaker.UITests --filter "Suite=RichStories" -- Playwright.LaunchOptions.SlowMo=500
+```
+
+A browser window opens and closes for each test. Very long pauses can make steps time out.
+
+To watch only some tests, filter by part of a class or test name, such as `--filter "FullyQualifiedName~SuiteSetupTests"`.
+
+### Using a test explorer
+
+Visual Studio and VS Code see the environment variables only if they were set before the editor started. Either close all the editor's windows and start it from a terminal where the variables are set, or set them for your Windows account and restart the editor:
+
+```powershell
+[Environment]::SetEnvironmentVariable("STATEMAKER_RICH_UI", "1", "User")
+```
+
+With the account setting, the rich UI tests run every time you run the whole UI test project. To undo it, use the same command with `$null` in place of `"1"`, and restart the editor.
 
 ### Looking at a trace
 

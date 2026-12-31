@@ -1022,7 +1022,7 @@ Feature: See the initial state and configuration
   Scenario: The panel is shown with the rules
     When I load "simple-build.json"
     Then a panel beside the rules shows the initial state with ui "alerts" and vha true
-    And it shows maxStates 20, maxDepth 50 (default) and explorationStrategy BreadthFirstSearch
+    And it shows maxStates 20, maxDepth 50 (default) and explorationStrategy "BreadthFirstSearch", in quotes
     And the status line shows "1 rule · max states 20 · max depth 50 (default)"
 
   Scenario Outline: Where a limit comes from
@@ -1798,7 +1798,7 @@ What each choice saves (C4):
 
 ## 7. Gaps and Differences Found
 
-These came up while comparing the PRDs with the viewer as it is now. Findings 1 and 2 have been decided, and the stories include the result. The others do not change the stories, but each needs a decision before a test can say what is right.
+These came up while comparing the PRDs with the viewer as it is now. Findings 1, 2 and 6 have been decided, and the stories include the result. The others do not change the stories, but each needs a decision before a test can say what is right.
 
 | # | Finding | Affects |
 |---|---|---|
@@ -1807,3 +1807,4 @@ These came up while comparing the PRDs with the viewer as it is now. Findings 1 
 | 3 | Viewer Req 29 gives the text "No filter loaded." The page shows it without the period. | VM-06 |
 | 4 | The JPG limit of 32,767 pixels on a side is in the viewer but not in the PRD, which gives only the limit of 50 million pixels (viewer Req 40a). | VM-08 |
 | 5 | Viewer Req 43a (Save As is disabled when the graph is empty) was replaced by build Req 43. These stories follow the newer rule. | VM-08, LB-08 |
+| 6 | **Decided:** the build file panel shows `explorationStrategy` in quotes, `"BreadthFirstSearch"`, like other strings (T2). The viewer already did this. The LB-03 scenario showed it without quotes and has been corrected. | LB-03 |

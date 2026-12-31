@@ -27,19 +27,25 @@ Source PRD: [prd-rich-ui-tests.md](prd-rich-ui-tests.md)
 
 - `StateMaker.UITests.csproj` - Copy the sample files and the stories document to the output.
 - `Infrastructure/ViewerHost.cs` - Collect log entries, and start with a command-line file.
-- `Infrastructure/ViewerUITest.cs` - Small extension points for the new base class.
+- `Infrastructure/ViewerUITest.cs` - Small extension points for the new base class, and starting the viewer with a file.
 - `Infrastructure/RichSuiteSettings.cs` - New. Reads and checks the environment variables.
 - `Infrastructure/RichFactAttribute.cs`, `RichTheoryAttribute.cs` - New. Skip the suite unless it is asked for.
+- `Infrastructure/RecordedEntries.cs` - New. A list of entries that can return those since a given moment.
+- `Infrastructure/ImageReader.cs` - New. Reads JPG files with the browser.
 - `Infrastructure/LogCollector.cs` - New. Keeps the viewer's log entries of one test.
 - `Infrastructure/BrowserMonitor.cs` - New. Keeps console messages, page exceptions and responses of one test.
 - `Infrastructure/Finding.cs`, `FindingsReport.cs` - New. One violation, and the files for a test and a run.
 - `PageObjects/GraphArea.cs`, `DetailPanel.cs`, `BuildPanel.cs`, `FilterDialog.cs`, `SaveMenu.cs` - New. The parts of the page.
+- `PageObjects/DrawnGraph.cs`, `ValueList.cs` - New. What the test hook returns, and the lists in the side panels.
+- `Helpers/MachineContent.cs`, `MachineFile.cs` - What a machine file contains, and the pool of machine files. The first is new.
 - `Helpers/BuildFileData.cs`, `FilterFileData.cs`, `TestFiles.cs` - New. Test data, the facts about it, and temporary files.
 - `Helpers/ViewerHelper.cs`, `FilterHelper.cs`, `GraphHelper.cs`, `SaveHelper.cs` - What a user does. All but the first are new.
 - `Helpers/SavedFiles.cs` - New. Reads saved machine, Mermaid and JPG files.
 - `Helpers/Oracles/` - New. The oracle type, and the oracles of PRD 5.1, 5.2 and 5.3.
 - `Helpers/Walks/` - New. Flowchart descriptions, session record, walker and coverage.
 - `Tests/RichStories/RichUITest.cs` - New. Base class of the suite.
+- `Tests/RichStories/SuiteSetupTests.cs` - New. Shows that the parts of the suite work together.
+- `Tests/Support/` - New. Tests of the settings and the test data. They need no browser and always run.
 - `Tests/RichStories/ViewStoriesTests.cs`, `BuildStoriesTests.cs` - New. Simple tests for `VM-01` to `VM-09` and `LB-01` to `LB-08`.
 - `Tests/RichStories/FlowchartTests.cs` - New. Compares the flowcharts in code with the stories document.
 - `Tests/RichStories/WalkTests.cs` - New. The six walk tests.
@@ -49,7 +55,8 @@ Source PRD: [prd-rich-ui-tests.md](prd-rich-ui-tests.md)
 - `src/StateMaker.UITests/docs/view-build-ui-stories.md` - The new checks on build files.
 - `docs/statemaker-viewer-usage.md` - The new checks on build files.
 - `docs/architecture/viewer-architecture.md` - The checks, the test hook and the logging.
-- `docs/test/ui-test-design.md` - How to run, read and extend the suite.
+- `docs/test/ui-test-design.md` - How to run, watch, read and extend the suite.
+- `README.md` - How to run and watch the suite.
 
 ### Notes
 
@@ -110,21 +117,21 @@ Update the file after completing each sub-task, not just after completing an ent
   - [x] 2.12 Manual check: call the hook in the browser's developer tools in both views, with a filter, and with a state selected. Change the returned object and check that the page does not change.
   - [x] 2.13 Describe the checks on build files, the hook and the logging in `docs/architecture/viewer-architecture.md` (PRD 54).
 
-- [ ] 3.0 Set up the on-demand suite, with its test data, page objects and helpers (PRD 4.1, 4.4, 4.5)
-  - [ ] 3.1 Create `RichSuiteSettings` for the environment variables in PRD 3 and 16, with their defaults. An invalid value must fail the tests with a message that names the variable, its value and what is allowed.
-  - [ ] 3.2 Create the attributes `RichFact` and `RichTheory`. They set `Skip`, with the reason and how to run the suite, unless `STATEMAKER_RICH_UI` is `1` (PRD 3).
-  - [ ] 3.3 Create the base class `RichUITest`, derived from `ViewerUITest`, with the trait `Suite=RichStories` (PRD 2). Remove `window.showSaveFilePicker` with an init script before the page loads (PRD 29), and let a test replace it instead.
-  - [ ] 3.4 Extend `ViewerHost` to collect the log entries of its own viewer in a `LogCollector` (PRD 52), and to load a command-line file with `TryLoadStartupModel` before it starts (PRD 30).
-  - [ ] 3.5 Create `BrowserMonitor`. It keeps console messages, uncaught exceptions and responses with status 400 or higher, and can return those since a given moment.
-  - [ ] 3.6 Copy the files that are needed from `sampledata` and `samples` to the output (PRD 20).
-  - [ ] 3.7 Create `TestFiles`, which writes files to a temporary folder and deletes the folder after the test (PRD 21). It must be able to make a build file with chosen limits, one with each fault, one with a custom rule, and one that builds exactly 100 states.
-  - [ ] 3.8 Create the pools of machine, build and filter files with the values in PRD 22. Record for each file whether it is valid and the facts that tests compare. Read these from the JSON or write them by hand; never get them from the product (PRD 23). Mark machines with more than 100 states as large (PRD 24).
-  - [ ] 3.9 Create the page object `GraphArea`: read the hook, wait until the page is idle, click at a position, turn the wheel, drag, and use the zoom buttons. The wait must end with a clear error after 30 seconds.
-  - [ ] 3.10 Create page objects for the state detail panel, the build file panel, the Filter dialog, and the Save As menu with its two dialogs (PRD 25). Extend `ViewerPage` with Load Build, Build, the view buttons and page refresh.
-  - [ ] 3.11 Create the helpers for the user's tasks (PRD 26). `GraphHelper` must click a state at its real position. If the position is off the screen, under a control or covered by another state, it must use **Fit** first, or report that the state cannot be clicked (PRD 28).
-  - [ ] 3.12 Create `SavedFiles` to read a saved machine file, a Mermaid file (states, transitions, start, emphasis) and a JPG (size, and whether it is blank). Do not use the product's code for this. Look for a way to read JPG files without a new package first, for example by loading the image in the browser.
-  - [ ] 3.13 Write one small test with `RichFact` that loads a machine, clicks a state and saves a file, to prove that the parts work together.
-  - [ ] 3.14 Check the ways to run (PRD 3 to 5): without the variable, the new test is skipped and `LoadMachineTests` passes; with it and the filter, only the new test runs. Confirm that `ci.yml` does not set the variable.
+- [x] 3.0 Set up the on-demand suite, with its test data, page objects and helpers (PRD 4.1, 4.4, 4.5)
+  - [x] 3.1 Create `RichSuiteSettings` for the environment variables in PRD 3 and 16, with their defaults. An invalid value must fail the tests with a message that names the variable, its value and what is allowed.
+  - [x] 3.2 Create the attributes `RichFact` and `RichTheory`. They set `Skip`, with the reason and how to run the suite, unless `STATEMAKER_RICH_UI` is `1` (PRD 3).
+  - [x] 3.3 Create the base class `RichUITest`, derived from `ViewerUITest`, with the trait `Suite=RichStories` (PRD 2). Remove `window.showSaveFilePicker` with an init script before the page loads (PRD 29), and let a test replace it instead.
+  - [x] 3.4 Extend `ViewerHost` to collect the log entries of its own viewer in a `LogCollector` (PRD 52), and to load a command-line file with `TryLoadStartupModel` before it starts (PRD 30).
+  - [x] 3.5 Create `BrowserMonitor`. It keeps console messages, uncaught exceptions and responses with status 400 or higher, and can return those since a given moment.
+  - [x] 3.6 Copy the files that are needed from `sampledata` and `samples` to the output (PRD 20).
+  - [x] 3.7 Create `TestFiles`, which writes files to a temporary folder and deletes the folder after the test (PRD 21). It must be able to make a build file with chosen limits, one with each fault, one with a custom rule, and one that builds exactly 100 states.
+  - [x] 3.8 Create the pools of machine, build and filter files with the values in PRD 22. Record for each file whether it is valid and the facts that tests compare. Read these from the JSON or write them by hand; never get them from the product (PRD 23). Mark machines with more than 100 states as large (PRD 24).
+  - [x] 3.9 Create the page object `GraphArea`: read the hook, wait until the page is idle, click at a position, turn the wheel, drag, and use the zoom buttons. The wait must end with a clear error after 30 seconds.
+  - [x] 3.10 Create page objects for the state detail panel, the build file panel, the Filter dialog, and the Save As menu with its two dialogs (PRD 25). Extend `ViewerPage` with Load Build, Build, the view buttons and page refresh.
+  - [x] 3.11 Create the helpers for the user's tasks (PRD 26). `GraphHelper` must click a state at its real position. If the position is off the screen, under a control or covered by another state, it must use **Fit** first, or report that the state cannot be clicked (PRD 28).
+  - [x] 3.12 Create `SavedFiles` to read a saved machine file, a Mermaid file (states, transitions, start, emphasis) and a JPG (size, and whether it is blank). Do not use the product's code for this. Look for a way to read JPG files without a new package first, for example by loading the image in the browser.
+  - [x] 3.13 Write one small test with `RichFact` that loads a machine, clicks a state and saves a file, to prove that the parts work together.
+  - [x] 3.14 Check the ways to run (PRD 3 to 5): without the variable, the new test is skipped and `LoadMachineTests` passes; with it and the filter, only the new test runs. Confirm that `ci.yml` does not set the variable.
 
 - [ ] 4.0 Write a simple test for each of the 17 stories (PRD 4.2)
   - [ ] 4.1 Write tests for loading: `VM-01` (from the command line and from the menu), `VM-09`, and `LB-01` (valid, each fault, custom rule).
