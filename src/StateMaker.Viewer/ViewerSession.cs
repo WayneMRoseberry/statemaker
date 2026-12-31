@@ -228,6 +228,31 @@ public sealed class ViewerSession
         return model;
     }
 
+    /// <summary>
+    /// Exports the visible part of the current model as Mermaid, showing what the screen shows:
+    /// state IDs without variables, and matching states emphasized. Throws
+    /// <see cref="InvalidOperationException"/> when nothing is visible.
+    /// </summary>
+    public (string FileName, string Content) ExportMermaid()
+    {
+        lock (_lock)
+        {
+            var visible = _view?.StateMachine ?? _model;
+            if (visible is null || visible.States.Count == 0)
+                throw new InvalidOperationException("There is nothing to save: no states are visible.");
+
+            var exporter = new MermaidExporter(new MermaidExportOptions
+            {
+                StateIdLabelsOnly = true,
+                OvalStates = true,
+                QuoteRuleNames = true,
+                // Empty in the modes that do not emphasize matches.
+                EmphasizedStateIds = _view?.MatchingStateIds,
+            });
+            return (Path.GetFileNameWithoutExtension(_modelFileName) + ".mmd", exporter.Export(visible));
+        }
+    }
+
     /// <summary>Converts the visible part of the current model into the data sent to the browser.</summary>
     public GraphDto GetGraph()
     {

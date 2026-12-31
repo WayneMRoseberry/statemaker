@@ -142,6 +142,31 @@ public sealed class ViewerHttpTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task ExportMermaid_IsAFileDownloadNamedAfterTheModel()
+    {
+        using var response = await Client.GetAsync(new Uri("/api/export/mermaid", UriKind.Relative));
+
+        Assert.Equal(System.Net.HttpStatusCode.OK, response.StatusCode);
+        var disposition = response.Content.Headers.ContentDisposition;
+        Assert.Equal("attachment", disposition?.DispositionType);
+        Assert.Equal("machine_cart_3options_select_buy.mmd", disposition?.FileName);
+        Assert.StartsWith("flowchart TD", await response.Content.ReadAsStringAsync(), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task ExportMermaid_NothingVisible_Returns400WithError()
+    {
+        await Post("/api/filter", new { fileName = "f.json", content = """{ "filters": [ { "condition": "step >= 0" } ] }""" });
+        await Post("/api/mode", new { mode = "Hide" });
+
+        using var response = await Client.GetAsync(new Uri("/api/export/mermaid", UriKind.Relative));
+
+        Assert.Equal(System.Net.HttpStatusCode.BadRequest, response.StatusCode);
+        var body = await response.Content.ReadFromJsonAsync<JsonElement>();
+        Assert.Contains("nothing to save", body.GetProperty("error").GetString(), StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task FilterEndpoints_BadRequests_Return400WithError()
     {
         var cases = new (string Path, object Body, string Expected)[]

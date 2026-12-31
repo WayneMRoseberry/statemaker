@@ -24,6 +24,7 @@ Source PRD: [prd-viewmachine-ui.md](prd-viewmachine-ui.md)
 - `src/StateMaker/ViewFilter.cs` - New class that takes a model, a filter definition and a display mode, and returns the visible state machine plus the set of matching state IDs. Contains all the display-mode logic so it can be unit tested without a browser.
 - `src/StateMaker/ViewMode.cs` - Enum of display modes: `ShowAll`, `Emphasize`, `ShowOnlyAllPaths`, `ShowOnlyShortestPath`, `Hide`.
 - `src/StateMaker/ShortestPathFilter.cs` - New class for "Show only → Show shortest path only": keeps the starting state, the reachable matching states, and the states on one shortest path from the start to each of them.
+- `src/StateMaker/MermaidExportOptions.cs` - The optional settings for `MermaidExporter`.
 - `src/StateMaker/MermaidExporter.cs` - Add optional settings so the viewer's Mermaid output matches the screen: state-ID-only labels, and a set of state IDs to style as emphasized (red, bold) using `classDef` and `class` lines.
 
 ### Tests (in the existing `src/StateMaker.Tests/` project)
@@ -158,19 +159,23 @@ Task order follows the PRD's guidance: the viewer is runnable from task 1.0 onwa
   - [x] 6.8 In `ShowOnlyShortestPath` mode, draw matching states red and bold, and path states in the normal style, as in task 5.7.
   - [x] 6.9 Manual check: on a sample model with several routes to the same state (for example a `loopback` or `merge` sample), compare Show all paths to state with Show shortest path only.
 
-- [ ] 7.0 Add Save As Mermaid and JPG
-  - [ ] 7.1 Add optional settings to `MermaidExporter` (for example a `MermaidExportOptions` class passed to the constructor) so the viewer's output matches the screen (PRD requirement 41):
+- [x] 7.0 Add Save As Mermaid and JPG
+  - [x] 7.1 Add optional settings to `MermaidExporter` (for example a `MermaidExportOptions` class passed to the constructor) so the viewer's output matches the screen (PRD requirement 41):
     - a **state-ID-only labels** setting that leaves variables and attributes out of node labels;
     - an `ISet<string>? EmphasizedStateIds` setting that adds `classDef emphasized stroke:#ff0000,stroke-width:3px,font-weight:bold` and a `class S1,S4 emphasized` line.
 
+    - a **quoted rule names** setting, used by the viewer, so that rule names with characters such as `(` or `|` still render;
+    - an **oval states** setting, used by the viewer, that draws states with Mermaid's stadium shape instead of rectangles.
+
     Output without these settings must stay exactly the same as today, so the console commands are unchanged.
-  - [ ] 7.2 Add tests for the new settings: ID-only labels; no emphasized states, one, several, and an emphasized ID not in the machine (ignored); both settings together; and the default output unchanged.
-  - [ ] 7.3 Add the endpoint `GET /api/export/mermaid` that exports the currently visible state machine with ID-only labels. It passes the matching IDs whenever matches are emphasized on screen (`Emphasize`, `ShowOnlyAllPaths` and `ShowOnlyShortestPath`; PRD requirement 42). It returns the result as a file download named `<model name>.mmd`.
-  - [ ] 7.4 Add a **Save As** menu with **Mermaid** and **JPG** items. Mermaid downloads from the endpoint.
-  - [ ] 7.5 Build a small JPG save dialog with a **Scale** setting (1×, 2× or 3×; default 2×) so labels stay readable (PRD requirement 40a), and a **Save** button.
-  - [ ] 7.6 Save the JPG in the browser with `cy.jpg({ full: true, scale, bg: '#ffffff', output: 'blob' })` and download it as `<model name>.jpg`. Hide the blue selected-node outline before exporting and restore it afterwards.
-  - [ ] 7.7 Disable **Save As** when no model is loaded or the visible graph is empty.
-  - [ ] 7.8 Manual check: zoom into one corner and save a JPG, then confirm the image contains the whole graph. Save Mermaid in Emphasize mode and in a Show Only mode and render it (for example at mermaid.live) to confirm the labels show state IDs only and the matches are red and bold.
+  - [x] 7.2 Add tests for the new settings: ID-only labels; no emphasized states, one, several, and an emphasized ID not in the machine (ignored); both settings together; and the default output unchanged.
+  - [x] 7.3 Add the endpoint `GET /api/export/mermaid` that exports the currently visible state machine with ID-only labels. It passes the matching IDs whenever matches are emphasized on screen (`Emphasize`, `ShowOnlyAllPaths` and `ShowOnlyShortestPath`; PRD requirement 42). It returns the result as a file download named `<model name>.mmd`.
+  - [x] 7.4 Add a **Save As** menu with **Mermaid** and **JPG** items. Mermaid downloads from the endpoint.
+  - [x] 7.5 Build a small JPG save dialog with a **Scale** setting (1×, 2× or 3×; default 2×) so labels stay readable (PRD requirement 40a), and a **Save** button.
+  - [x] 7.6 Save the JPG in the browser with `cy.jpg({ full: true, scale, bg: '#ffffff', output: 'blob' })` and download it as `<model name>.jpg`. Hide the blue selected-node outline before exporting and restore it afterwards.
+  - [x] 7.7 Disable **Save As** when no model is loaded or the visible graph is empty.
+  - [x] 7.8 Manual check: zoom into one corner and save a JPG, then confirm the image contains the whole graph. Save Mermaid in Emphasize mode and in a Show Only mode and render it (for example at mermaid.live) to confirm the labels show state IDs only and the matches are red and bold.
+  - [x] 7.9 Open the standard save dialog (`showSaveFilePicker`) for both formats, so the user chooses the file name and location (PRD requirement 43). Fall back to a normal download in browsers without it (Firefox and Safari).
 
 - [ ] 8.0 Verify against the console and write documentation
   - [ ] 8.1 Add `ViewerConsistencyTests`: for each sample model and a set of filter files, check that the matching state IDs equal the IDs from `statemaker.console filter --list`, and that the `ShowOnlyAllPaths` states and transitions equal the output of `statemaker.console filter`.

@@ -90,6 +90,7 @@ public static class Program
             return session.GetGraph();
         });
         app.MapPost("/api/mode", (SetModeRequest request) => SetMode(session, request));
+        app.MapGet("/api/export/mermaid", () => ExportMermaid(session));
 
         return app;
     }
@@ -119,6 +120,19 @@ public static class Program
         {
             session.SetMode(mode);
             return Results.Ok(session.GetGraph());
+        }
+        catch (InvalidOperationException ex)
+        {
+            return Results.BadRequest(new ErrorResponse(ex.Message));
+        }
+    }
+
+    private static IResult ExportMermaid(ViewerSession session)
+    {
+        try
+        {
+            var (fileName, content) = session.ExportMermaid();
+            return Results.File(System.Text.Encoding.UTF8.GetBytes(content), "text/plain; charset=utf-8", fileName);
         }
         catch (InvalidOperationException ex)
         {

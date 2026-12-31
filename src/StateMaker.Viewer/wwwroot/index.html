@@ -13,7 +13,13 @@
       <button type="button" id="menu-load-model">Load Model</button>
       <input type="file" id="model-file-input" accept=".json" hidden>
       <button type="button" id="menu-filter" disabled>Filter</button>
-      <button type="button" id="menu-save-as" disabled title="Coming soon">Save As &#9662;</button>
+      <div class="menu-dropdown">
+        <button type="button" id="menu-save-as" aria-haspopup="true" aria-expanded="false" disabled>Save As &#9662;</button>
+        <div id="save-as-items" class="dropdown-items" hidden>
+          <button type="button" id="save-mermaid">Mermaid</button>
+          <button type="button" id="save-jpg">JPG&hellip;</button>
+        </div>
+      </div>
     </nav>
     <div class="file-names">
       <span id="model-file-name"></span>
@@ -53,14 +59,31 @@
 
   <footer id="status-line" aria-live="polite"></footer>
 
-  <dialog id="filter-dialog" aria-labelledby="filter-title">
+  <dialog id="jpg-dialog" class="dialog" aria-labelledby="jpg-title">
+    <h2 id="jpg-title">Save as JPG</h2>
+    <p>Saves the whole visible graph, whatever the zoom.</p>
+    <p id="jpg-message" class="dialog-message" role="alert" hidden></p>
+    <fieldset id="jpg-scale">
+      <legend>Scale</legend>
+      <label><input type="radio" name="scale" value="1"> 1&times;</label>
+      <label><input type="radio" name="scale" value="2" checked> 2&times;</label>
+      <label><input type="radio" name="scale" value="3"> 3&times;</label>
+    </fieldset>
+    <div class="dialog-buttons">
+      <span class="spacer"></span>
+      <button type="button" id="jpg-cancel">Cancel</button>
+      <button type="button" id="jpg-save" autofocus>Save&hellip;</button>
+    </div>
+  </dialog>
+
+  <dialog id="filter-dialog" class="dialog" aria-labelledby="filter-title">
     <h2 id="filter-title">Filter</h2>
     <div class="filter-file">
       <span>Filter file: <strong id="filter-file-name">No filter loaded</strong></span>
       <button type="button" id="filter-choose">Choose file&hellip;</button>
       <input type="file" id="filter-file-input" accept=".json" hidden>
     </div>
-    <p id="filter-message" role="alert" hidden></p>
+    <p id="filter-message" class="dialog-message" role="alert" hidden></p>
     <section id="filter-rules-section" aria-labelledby="filter-rules-title" hidden>
       <h3 id="filter-rules-title">Rules <small>(a state matches if any rule is true)</small></h3>
       <ol id="filter-rules"></ol>

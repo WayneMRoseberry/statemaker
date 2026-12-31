@@ -10,14 +10,21 @@
   // Directions for the 1st, 2nd, ... self-loop on a state: right, left, lower right, lower left.
   const LOOP_DIRECTIONS = ['90deg', '-90deg', '135deg', '-135deg'];
   const ZOOM_STEP = 1.25;
+  // Largest image browsers can draw (the lowest limits of Chrome, Edge and Firefox). Past
+  // these they return an empty image without an error.
+  const MAX_IMAGE_SIDE = 32767;
+  const MAX_IMAGE_PIXELS = 16384 * 16384;
+  // File types offered in the browser's save dialog. The first extension is the default.
+  const MERMAID_FILE = { description: 'Mermaid diagram', mime: 'text/vnd.mermaid', extensions: ['.mmd', '.mermaid'] };
+  const JPG_FILE = { description: 'JPG image', mime: 'image/jpeg', extensions: ['.jpg', '.jpeg'] };
 
   let cy = null;
   // ID of the state shown in the detail panel, or null when the panel is closed.
   let detailStateId = null;
   // The graph on screen, as last returned by the server.
   let currentGraph = null;
-  // True while a request that changes the graph is running; further ones are ignored.
-  let busy = false;
+  // Settles when the last request that changes the graph has finished; see updateGraph.
+  let lastUpdate = Promise.resolve();
 
   // Styles. Classes such as "emphasized" and "selected" are added by later features,
   // so all node styling lives here in one place.
@@ -194,10 +201,10 @@
     el.hidden = !text;
   }
 
-  // Shows a message above the graph, and in the filter dialog because the dialog covers the
-  // page while it is open. No text hides the message.
+  // Shows a message above the graph, and in the dialogs because an open dialog covers the
+  // page. No text hides the message.
   function showMessage(text, isError) {
-    for (const id of ['message-area', 'filter-message']) {
+    for (const id of ['message-area', 'filter-message', 'jpg-message']) {
       const el = document.getElementById(id);
       el.textContent = text || '';
       el.hidden = !text;
@@ -268,6 +275,7 @@
     // Before drawing: a message changes the height the graph has to fit into.
     showGraphMessage(graph);
     document.getElementById('menu-filter').disabled = !graph.modelFileName;
+    document.getElementById('menu-save-as').disabled = graph.states.length === 0;
     document.getElementById('model-file-name').textContent = graph.modelFileName || '';
     const filterName = document.getElementById('active-filter-name');
     filterName.hidden = !graph.filterFileName;
@@ -434,12 +442,15 @@
   }
 
   // Runs a request that returns a new graph and draws it. On an error, shows the message and
-  // keeps the current graph. Returns whether it worked.
-  async function updateGraph(request, beforeRender) {
-    if (busy) {
-      return false;
-    }
-    busy = true;
+  // keeps the current graph. Returns whether it worked. Requests run one at a time in the
+  // order they were made, so a click while a file is still loading is not lost.
+  function updateGraph(request, beforeRender) {
+    const result = lastUpdate.then(() => runUpdate(request, beforeRender));
+    lastUpdate = result;
+    return result;
+  }
+
+  async function runUpdate(request, beforeRender) {
     try {
       const graph = await request();
       if (beforeRender) {
@@ -450,8 +461,6 @@
     } catch (err) {
       showError(err.message);
       return false;
-    } finally {
-      busy = false;
     }
   }
 
@@ -566,8 +575,143 @@
   async function applyFilterMode() {
     const choice = checkedValue('mode');
     const mode = choice === 'ShowOnly' ? checkedValue('show-only') : choice;
+    // A filter that is still loading can change the current mode.
+    await lastUpdate;
     if (mode === currentGraph.mode || await updateGraph(() => postJson('/api/mode', { mode }))) {
       closeFilterDialog();
+    }
+  }
+
+  // ---- Save As ----
+
+  function setSaveMenuOpen(open) {
+    document.getElementById('save-as-items').hidden = !open;
+    document.getElementById('menu-save-as').setAttribute('aria-expanded', String(open));
+  }
+
+  function toggleSaveMenu() {
+    setSaveMenuOpen(document.getElementById('save-as-items').hidden);
+  }
+
+  // Asks where to save, then saves what getBlob returns. The suggested name comes from the
+  // model, for example machine.jpg for machine.json. Returns false if the user cancels.
+  // Browsers without a save dialog for pages (Firefox, Safari) download the file instead.
+  async function saveFile(type, getBlob) {
+    const suggestedName = currentGraph.modelFileName.replace(/\.[^.]*$/, '') + type.extensions[0];
+    if (!window.showSaveFilePicker) {
+      downloadBlob(await getBlob(), suggestedName);
+      return true;
+    }
+
+    let file;
+    try {
+      file = await window.showSaveFilePicker({
+        id: 'statemaker-save',
+        suggestedName,
+        types: [{ description: type.description, accept: { [type.mime]: type.extensions } }]
+      });
+    } catch (err) {
+      if (err.name === 'AbortError') {
+        return false;
+      }
+      throw err;
+    }
+
+    const blob = await getBlob();
+    const writable = await file.createWritable();
+    await writable.write(blob);
+    // An existing file is only replaced here, once everything has been written.
+    await writable.close();
+    return true;
+  }
+
+  function downloadBlob(blob, fileName) {
+    const link = document.createElement('a');
+    link.href = URL.createObjectURL(blob);
+    link.download = fileName;
+    link.click();
+    // The browser needs the URL until the download has started.
+    setTimeout(() => URL.revokeObjectURL(link.href), 60000);
+  }
+
+  async function saveMermaid() {
+    setSaveMenuOpen(false);
+    try {
+      const response = await fetch('/api/export/mermaid');
+      if (!response.ok) {
+        const result = await response.json().catch(() => null);
+        throw new Error((result && result.error) || `the server returned ${response.status}`);
+      }
+      const blob = await response.blob();
+      if (await saveFile(MERMAID_FILE, () => blob)) {
+        showGraphMessage(currentGraph);
+      }
+    } catch (err) {
+      showError(`Could not save the Mermaid file: ${err.message}`);
+    }
+  }
+
+  function openJpgDialog() {
+    setSaveMenuOpen(false);
+    document.getElementById('jpg-message').hidden = true;
+    document.getElementById('jpg-dialog').showModal();
+  }
+
+  function closeJpgDialog() {
+    document.getElementById('jpg-dialog').close();
+  }
+
+  function tooLargeError(scale) {
+    return new Error(`The graph is too large to save at ${scale}\u00d7.`
+      + (scale > 1 ? ' Choose a smaller scale.' : ' Use a filter to show fewer states, or save as Mermaid.'));
+  }
+
+  function checkJpgSize(scale) {
+    const box = cy.elements().boundingBox();
+    const width = box.w * scale;
+    const height = box.h * scale;
+    if (Math.max(width, height) > MAX_IMAGE_SIDE || width * height > MAX_IMAGE_PIXELS) {
+      throw tooLargeError(scale);
+    }
+  }
+
+  // Draws the whole graph as a JPG, without the outline of the selected state.
+  function drawJpg(scale) {
+    const selected = cy.nodes('.selected');
+    selected.removeClass('selected');
+    try {
+      const blob = cy.jpg({ full: true, scale, bg: '#ffffff', output: 'blob' });
+      if (!blob || blob.size === 0) {
+        throw tooLargeError(scale);
+      }
+      return blob;
+    } finally {
+      selected.addClass('selected');
+    }
+  }
+
+  async function saveJpg() {
+    const button = document.getElementById('jpg-save');
+    const scale = Number(document.querySelector('#jpg-scale input:checked').value);
+    button.disabled = true;
+    try {
+      // Checked first, so that the user is not asked for a location that cannot be used.
+      checkJpgSize(scale);
+      const saved = await saveFile(JPG_FILE, async () => {
+        // Drawing a large graph takes seconds and blocks the page; let the label show first.
+        button.textContent = 'Saving\u2026';
+        await new Promise((resolve) => setTimeout(resolve, 50));
+        return drawJpg(scale);
+      });
+      if (saved) {
+        closeJpgDialog();
+        showGraphMessage(currentGraph);
+      }
+    } catch (err) {
+      showError(`Could not save the JPG: ${err.message}`);
+    } finally {
+      button.textContent = 'Save\u2026';
+      button.disabled = false;
     }
   }
 
@@ -595,6 +739,23 @@
     onClick('filter-cancel', closeFilterDialog);
     onClick('filter-apply', applyFilterMode);
     document.getElementById('filter-modes').addEventListener('change', updateShowOnlyOptions);
+
+    onClick('menu-save-as', toggleSaveMenu);
+    onClick('save-mermaid', saveMermaid);
+    onClick('save-jpg', openJpgDialog);
+    onClick('jpg-cancel', closeJpgDialog);
+    onClick('jpg-save', saveJpg);
+    // The Save As menu closes on Escape and on a click anywhere else.
+    document.addEventListener('pointerdown', (event) => {
+      if (!event.target.closest('.menu-dropdown')) {
+        setSaveMenuOpen(false);
+      }
+    }, true);
+    document.addEventListener('keydown', (event) => {
+      if (event.key === 'Escape') {
+        setSaveMenuOpen(false);
+      }
+    });
 
     // Clicking a state selects it. Clicking it again, or anywhere outside a state, deselects.
     // Dragging to pan is not a tap, so it keeps the selection.

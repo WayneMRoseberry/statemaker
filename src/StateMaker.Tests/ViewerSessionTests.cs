@@ -537,6 +537,41 @@ public class ViewerSessionTests
         Assert.Equal(2, session.GetGraph().VisibleStateCount);
     }
 
+    [Theory]
+    [InlineData(ViewMode.Emphasize, true, "S0 S1")]
+    [InlineData(ViewMode.ShowOnlyAllPaths, true, "S0 S1")]
+    [InlineData(ViewMode.ShowOnlyShortestPath, true, "S0 S1")]
+    [InlineData(ViewMode.Hide, false, "S0")]
+    [InlineData(ViewMode.ShowAll, false, "S0 S1")]
+    public void ExportMermaid_MatchesTheScreenInEveryMode(ViewMode mode, bool emphasized, string states)
+    {
+        var session = SessionWithFilter();
+        session.SetMode(mode);
+
+        var (fileName, content) = session.ExportMermaid();
+
+        Assert.Equal("small.mmd", fileName);
+        var lines = content.Split(Environment.NewLine);
+        Assert.Equal("flowchart TD", lines[0]);
+        Assert.Equal(emphasized, lines.Contains("    class S1 emphasized"));
+        Assert.Equal(states.Split(' ').Select(id => $"    {id}([\"{id}\"])"), lines.Where(l => l.EndsWith("\"])", StringComparison.Ordinal)));
+        Assert.Equal(session.GetGraph().Transitions.Select(t => $"    {t.Source} -->|\"{t.RuleName}\"| {t.Target}"),
+            lines.Where(l => l.Contains("-->|", StringComparison.Ordinal)));
+        Assert.Contains("    _start_((\" \")) --> S0", lines);
+    }
+
+    [Fact]
+    public void ExportMermaid_NothingVisible_Throws()
+    {
+        var session = new ViewerSession();
+        Assert.Throws<InvalidOperationException>(() => session.ExportMermaid());
+
+        session.LoadModelFromJson("small.json", SmallModelJson);
+        session.LoadFilter("all.json", """{ "filters": [ { "condition": "count >= 0" } ] }""");
+        session.SetMode(ViewMode.Hide);
+        Assert.Throws<InvalidOperationException>(() => session.ExportMermaid());
+    }
+
     [Fact]
     public void SetMode_NoFilter_OnlyShowAllIsAllowed()
     {
