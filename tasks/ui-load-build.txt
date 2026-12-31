@@ -1,0 +1,6 @@
+- add ability to load a build file from disk
+- depict the build rules graphically with one node per rules
+- add a menu command to build a machine from the build rules
+- display new machine in the UI
+- be able to switch back and forth between machine and build rules
+- add saving machine file to the Save As menu
