@@ -177,6 +177,21 @@ public sealed class ViewerHttpTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task BuildFileEndpoint_UndefinedVariable_Returns400WithMessageAndKeepsModel()
+    {
+        var (status, result) = await Post("/api/build-file", new
+        {
+            fileName = "my-build.json",
+            content = """{ "initialState": {}, "rules": [ { "name": "Go", "condition": "true", "transformations": { "x": "done" } } ] }""",
+        });
+
+        Assert.Equal(System.Net.HttpStatusCode.BadRequest, status);
+        Assert.Equal("Could not load 'my-build.json': Rule 'Go' uses the undefined variable 'done' in 'done'."
+            + " If you meant text, write it in single quotes: 'done'.", result.GetProperty("error").GetString());
+        Assert.Equal("machine_cart_3options_select_buy.json", await CurrentModelFileName());
+    }
+
+    [Fact]
     public async Task BuildEndpoint_BuildsLoadedFile()
     {
         await Post("/api/build-file", new

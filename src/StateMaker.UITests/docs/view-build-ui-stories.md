@@ -89,13 +89,13 @@ JSON text, as read by `statemaker.console build`.
 | `rules` | Array of rules | Zero or more | Required. `[]` is valid |
 | Rule `type` | String | `declarative`, or left out | `custom` in any letter case is refused, and its DLL is never loaded. Any other value is refused |
 | Rule `name` | String | Any text | Required. Need not be unique |
-| Rule `condition` | String | An expression with a true or false result | Required. Its syntax is checked by the build, not by the load |
-| Rule `transformations` | Object: variable to expression string | Zero or more | Optional. Each value must be a string |
-| `config.maxStates` | Integer | 1 to 1000; default 100 | Optional. Must be a whole number. Above 1000, 1000 is used |
-| `config.maxDepth` | Integer | 1 or more; default 50 | Optional. Must be a whole number. The viewer has no maximum |
+| Rule `condition` | String | An expression with a true or false result | Required. An undefined variable is refused on load. Its syntax is checked by the build, not by the load |
+| Rule `transformations` | Object: variable to expression string | Zero or more | Optional. Each value must be a string. An undefined variable is refused on load. The syntax is checked by the build, not by the load |
+| `config.maxStates` | Integer | 1 to 1000; default 100 | Optional. Must be a whole number. Below 1 is refused. Above 1000, 1000 is used |
+| `config.maxDepth` | Integer | 1 or more; default 50 | Optional. Must be a whole number. Below 1 is refused. The viewer has no maximum |
 | `config.explorationStrategy` | String | `BreadthFirstSearch` (default) or `DepthFirstSearch` | Optional. Any other value is refused |
 
-For limits of zero or less, see section 7.
+A variable is undefined when it is not in `initialState` and no rule in the file sets it. Names are case-sensitive. `null` is a value, not a variable. The console accepts limits below 1 and undefined variables; only the viewer refuses them.
 
 Valid samples: `samples/simple-build.json` (1 rule; builds 2 states and 1 transition), `samples/large-build.json` (stops at the default depth limit with 486 states), and `build_*.json` in `sampledata`.
 
@@ -880,6 +880,12 @@ Feature: Load a build file
       | a rule without a condition              |
       | an unknown explorationStrategy          |
       | a maxStates that is not a whole number  |
+      | a maxStates of 0                        |
+      | a maxStates of -1                       |
+      | a maxDepth of 0                         |
+      | a maxDepth of -1                        |
+      | an undefined variable in a condition    |
+      | an undefined variable in a transformation |
 
   Scenario: The build file has a custom rule
     When I pick a build file with a rule of type "custom"
@@ -1792,12 +1798,12 @@ What each choice saves (C4):
 
 ## 7. Gaps and Differences Found
 
-These came up while comparing the PRDs with the viewer as it is now. None of them changes the stories, but each needs a decision before a test can say what is right.
+These came up while comparing the PRDs with the viewer as it is now. Findings 1 and 2 have been decided, and the stories include the result. The others do not change the stories, but each needs a decision before a test can say what is right.
 
 | # | Finding | Affects |
 |---|---|---|
-| 1 | The build PRD does not say what `maxStates` or `maxDepth` of zero or less should do. The viewer accepts them and builds only the starting state, with messages such as "The build stopped at the build file's limit of -1 states." | LB-01, LB-03, LB-06 |
-| 2 | A build rule whose condition uses an undefined variable does not fail. The rule is treated as not available, and nothing is reported. In a filter, an undefined variable is an error (viewer Req 35). The build PRD does not mention this case. | LB-04 |
+| 1 | **Decided:** the viewer refuses a build file with a `maxStates` or `maxDepth` below 1 (build Req 4a). Before, it accepted them and built only the starting state. | LB-01, LB-03, LB-06 |
+| 2 | **Decided:** the viewer refuses a build file with a rule that uses an undefined variable (build Req 4b). Before, the variable counted as `null`, and nothing was reported. | LB-01, LB-04 |
 | 3 | Viewer Req 29 gives the text "No filter loaded." The page shows it without the period. | VM-06 |
 | 4 | The JPG limit of 32,767 pixels on a side is in the viewer but not in the PRD, which gives only the limit of 50 million pixels (viewer Req 40a). | VM-08 |
 | 5 | Viewer Req 43a (Save As is disabled when the graph is empty) was replaced by build Req 43. These stories follow the newer rule. | VM-08, LB-08 |

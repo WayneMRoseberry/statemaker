@@ -77,22 +77,22 @@ Update the file after completing each sub-task, not just after completing an ent
 
 ## Tasks
 
-- [ ] 0.0 Create feature branch
-  - [ ] 0.1 Use the existing branch `tests/rich-ui-test-behavior`. Check that it is checked out and up to date with `main`.
+- [x] 0.0 Create feature branch
+  - [x] 0.1 Use the existing branch `tests/rich-ui-test-behavior`. Check that it is checked out and up to date with `main`.
 
-- [ ] 1.0 Refuse build files with limits below 1 or undefined variables (PRD 4.11)
-  - [ ] 1.1 Correct `samples/simple-build.json`: change `"ui": "blueai"` to `"ui": "'blueai'"` (PRD 56). Do this first, because the file will not load after 1.3.
-  - [ ] 1.2 In `BuildFile.Parse`, refuse a `maxStates` or `maxDepth` that is set and is less than 1. Name the setting and its value in the message (Build PRD 4a).
-  - [ ] 1.3 In `BuildFile.Parse`, refuse a rule whose condition or transformation uses an undefined variable (Build PRD 4b). A variable is defined if it is in `initialState`, or if **any** rule in the file sets it. Names are case-sensitive.
-  - [ ] 1.4 Get the variable names with NCalc's `Expression.GetParameterNames()`, not with a search in the text. The viewer gets NCalc through the `StateMaker` library. A search would mistake text in quotes and function names for variables. Skip an expression with invalid syntax; the build reports it, as today.
-  - [ ] 1.5 Name the rule, the expression and the variable in the message, and suggest single quotes (Build PRD 4b).
-  - [ ] 1.6 Keep both checks in the viewer project. Do not change `BuildDefinitionLoader` or `BuilderConfig`, which the console uses (Build PRD 4c).
-  - [ ] 1.7 Add tests to `ViewerBuildTests` for limits: -1 and 0 are refused and 1 is accepted, for each setting.
-  - [ ] 1.8 Add tests to `ViewerBuildTests` for variables: undefined in a condition; undefined in a transformation; set only by a **later** rule (accepted); a different letter case (refused); a name inside quotes (accepted); invalid syntax (loads, and fails when built).
-  - [ ] 1.9 Check in these tests that a refused file keeps the previous machine, filter and build file. Add one refused file to `ViewerHttpTests`: status 400 with the message.
-  - [ ] 1.10 Run `ViewerBuildConsistencyTests` to confirm that all sample build files still load.
-  - [ ] 1.11 Update the stories document (PRD 57): the rows for the limits and expressions in F2 and the sentence below that table, the examples of `LB-01`, and rows 1 and 2 of its section 7, which are now decided.
-  - [ ] 1.12 Update `docs/statemaker-viewer-usage.md`: the new errors, in "Build Limits" and "Troubleshooting".
+- [x] 1.0 Refuse build files with limits below 1 or undefined variables (PRD 4.11)
+  - [x] 1.1 Correct `samples/simple-build.json`: change `"ui": "blueai"` to `"ui": "'blueai'"` (PRD 56). Do this first, because the file will not load after 1.3.
+  - [x] 1.2 In `BuildFile.Parse`, refuse a `maxStates` or `maxDepth` that is set and is less than 1. Name the setting and its value in the message (Build PRD 4a).
+  - [x] 1.3 In `BuildFile.Parse`, refuse a rule whose condition or transformation uses an undefined variable (Build PRD 4b). A variable is defined if it is in `initialState`, or if **any** rule in the file sets it. Names are case-sensitive.
+  - [x] 1.4 Get the variable names with NCalc's `Expression.GetParameterNames()`, not with a search in the text. The viewer gets NCalc through the `StateMaker` library. A search would mistake text in quotes and function names for variables. Skip an expression with invalid syntax; the build reports it, as today.
+  - [x] 1.5 Name the rule, the expression and the variable in the message, and suggest single quotes (Build PRD 4b).
+  - [x] 1.6 Keep both checks in the viewer project. Do not change `BuildDefinitionLoader` or `BuilderConfig`, which the console uses (Build PRD 4c).
+  - [x] 1.7 Add tests to `ViewerBuildTests` for limits: -1 and 0 are refused and 1 is accepted, for each setting.
+  - [x] 1.8 Add tests to `ViewerBuildTests` for variables: undefined in a condition; undefined in a transformation; set only by a **later** rule (accepted); a different letter case (refused); a name inside quotes (accepted); invalid syntax (loads, and fails when built).
+  - [x] 1.9 Check in these tests that a refused file keeps the previous machine, filter and build file. Add one refused file to `ViewerHttpTests`: status 400 with the message.
+  - [x] 1.10 Run `ViewerBuildConsistencyTests` to confirm that all sample build files still load.
+  - [x] 1.11 Update the stories document (PRD 57): the rows for the limits and expressions in F2 and the sentence below that table, the examples of `LB-01`, and rows 1 and 2 of its section 7, which are now decided.
+  - [x] 1.12 Update `docs/statemaker-viewer-usage.md`: the new errors, in "Build Limits" and "Troubleshooting".
 
 - [ ] 2.0 Add the test hook and the logging to the viewer (PRD 4.8, 4.9)
   - [ ] 2.1 In `Program.CreateApp`, let the viewer's own messages through from Information, and keep those of ASP.NET at Warning. Information entries must appear in the console.

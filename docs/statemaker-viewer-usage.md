@@ -73,6 +73,7 @@ The viewer always limits a build, so that rules without an end cannot run foreve
 | `maxDepth` | 50 | no maximum |
 
 - A limit in the build file replaces the default, whether it is higher or lower. Each setting is separate: a file that sets only `maxStates` still gets a `maxDepth` of 50.
+- Each limit must be 1 or more. The viewer does not load a build file with a lower limit.
 - The viewer never builds more than 1000 states. If the build file asks for more, 1000 is used, marked "(viewer maximum)".
 - If a limit stopped the build early, a message above the graph says which one.
 
@@ -153,6 +154,8 @@ Saving a large graph as a JPG can take several seconds, and the page does not re
 | The browser does not open | Open the address printed in the console. |
 | "The file is not a valid state machine" | Check that you picked a state machine file and not a filter. Open a build definition with **Load Build**. |
 | "Custom rules are not supported in the viewer" | Build the file with `statemaker.console build`, then open the result with **Load Model**. |
+| "'maxDepth' must be 1 or more" (or 'maxStates') | Correct the limit in the build file, or remove it to use the default. See [Build Limits](#build-limits). |
+| "uses the undefined variable" | A rule uses a name that is not in `initialState` and that no rule sets. Check the spelling, including upper and lower case. If you meant text, write it in single quotes: `"'done'"` and not `"done"`. |
 | "The build stopped at the default limit" | Set `maxStates` or `maxDepth` in the build file. See [Build Limits](#build-limits). |
 | "The build stopped at the viewer's maximum" | The viewer builds at most 1000 states. Use `statemaker.console build` for more. |
 | The graph is empty after filtering | Read the message in the graph area. The filter may match no states, or only states that cannot be reached. |
