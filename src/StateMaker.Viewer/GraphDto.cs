@@ -36,8 +36,9 @@ public sealed record BuildFileDto(
     LimitDto MaxDepth,
     StrategyDto ExplorationStrategy);
 
-/// <summary>A build limit. <see cref="IsDefault"/> is true when the file does not set it.</summary>
-public sealed record LimitDto(int Value, bool IsDefault);
+/// <summary>A build limit. <see cref="IsDefault"/> is true when the file does not set it, and
+/// <see cref="IsCapped"/> when the file asks for more than the viewer allows.</summary>
+public sealed record LimitDto(int Value, bool IsDefault, bool IsCapped = false);
 
 /// <summary>The exploration strategy, as spelled in build files. <see cref="IsDefault"/> is true
 /// when the file does not set it.</summary>

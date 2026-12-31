@@ -69,10 +69,10 @@ This PRD extends [prd-viewmachine-ui.md](./prd-viewmachine-ui.md), called "the v
 14. Two rules with the same name must still be shown as two separate nodes.
 15. Zoom, pan and **Fit** must work as they do in the Machine view. The view must fit all nodes on screen when the build file is loaded.
 16. Clicking a rule node must not open the state detail panel. The node already shows everything about the rule.
-17. In the Rules view, the status line must show the number of rules and the limits the build will use, marking each limit that comes from a viewer default. For example: "2 rules · max states 1000 · max depth 50 (default)".
+17. In the Rules view, the status line must show the number of rules and the limits the build will use, marking each limit that comes from a viewer default or from the absolute maximum (requirement 22a). For example: "2 rules · max states 1000 · max depth 50 (default)".
 17a. The Rules view must show the build file's **initial state** and **configuration** in a side panel to the right of the rules. The panel must be open whenever the Rules view is shown, and must not be shown in the Machine view.
     - **Initial state:** every variable with its value, shown so that its type is clear (viewer PRD, requirement 21). If there are none, show "The initial state has no variables."
-    - **Configuration:** `maxStates`, `maxDepth` and `explorationStrategy`, with the values the build will use. Each one that the file does not set must be marked "(default)".
+    - **Configuration:** `maxStates`, `maxDepth` and `explorationStrategy`, with the values the build will use. Each one that the file does not set must be marked "(default)". A `maxStates` lowered to the absolute maximum must be marked "(viewer maximum)".
 18. If the build file has no rules, the graph area must show "This build file has no rules." The user can still build it; the machine then has only the starting state.
 
 ### 4.3 Building the Machine
@@ -86,11 +86,13 @@ This PRD extends [prd-viewmachine-ui.md](./prd-viewmachine-ui.md), called "the v
     | `maxStates` | 100 |
     | `maxDepth` | 50 |
 
-22. Each default must apply separately. For example, a file that sets only `maxStates` still gets a `maxDepth` of 50. A limit that is set in the file must be used as written, even if it is higher than the default.
-23. The defaults must apply only in the viewer. `statemaker.console build` must keep having no limits by default.
+22. Each default must apply separately. For example, a file that sets only `maxStates` still gets a `maxDepth` of 50. A limit that is set in the file must be used as written, even if it is higher than the default, except as requirement 22a says.
+22a. The viewer must never build more than 1000 states. This absolute maximum is separate from the default and always wins: if the build file sets a higher `maxStates`, the viewer must use 1000.
+23. The defaults and the absolute maximum must apply only in the viewer. `statemaker.console build` must keep having no limits by default.
 24. If a limit cut the machine short, the viewer must show a message that names the limit, its value, and whether it was a viewer default. If both limits cut the machine short, the message must name both.
     - **Limit set in the build file:** the message must only name the limit, because the user chose it and may want the build to stop there. For example: "The build stopped at the build file's depth limit of 5."
     - **Viewer default:** the message must also say that the machine may be incomplete, and which setting changes the limit. For example: "The build stopped at the default limit of 100 states. The machine may be incomplete. To change this, set maxStates in the build file."
+    - **Absolute maximum:** the message must say that the machine may be incomplete, and that the console can build more states. For example: "The build stopped at the viewer's maximum of 1000 states. The machine may be incomplete. Use statemaker.console to build more states."
 25. The message in requirement 24 must **not** appear when the machine is complete, even if its size happens to equal a limit (for example, a machine that has exactly 100 states and no more to find). See "Detecting that a limit was reached" in section 7.
 26. While the build runs, the page must show that it is working (for example, "Building…"), and the user must not be able to start a second build.
 27. If the build succeeds, the viewer must switch to the Machine view and show the new machine, fitted to the screen.
@@ -220,5 +222,6 @@ Read [viewer-architecture.md](../docs/architecture/viewer-architecture.md) first
 ## 9. Open Questions
 
 1. **Should a default limit apply when the file already sets the other one?** Requirement 22 says yes. One effect is that the repository's own `samples/large-build.json` is cut short: it sets `maxStates` to 1000 but not `maxDepth`, so the viewer builds 486 states where the console builds all 528. The user is told about this (requirement 24). The alternative is to use the defaults only when the file sets **neither** limit; since either limit alone is enough to stop a build, that is still safe. If requirement 22 stays, consider adding a `maxDepth` to that sample.
+ANSWER: requirement 22 stays. A limit in the build file wins over the default, and an absolute maximum of 1000 states wins over both (requirement 22a).
 2. **Should the Rules view show the initial state?**
 ANSWER: yes, and the configuration too (requirement 17a).

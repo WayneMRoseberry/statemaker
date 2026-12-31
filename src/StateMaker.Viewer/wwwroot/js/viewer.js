@@ -357,10 +357,18 @@
       + (isFilterActive(graph) ? ` \u00b7 ${graph.matchedCount} matched filter` : '');
   }
 
+  // Says where a setting comes from when that is not simply the build file, or returns ''.
+  function settingSource(setting) {
+    if (setting.isCapped) {
+      return ' (viewer maximum)';
+    }
+    return setting.isDefault ? ' (default)' : '';
+  }
+
   // "2 rules · max states 1000 · max depth 50 (default)"
   function formatRulesStatus(buildFile) {
     const count = buildFile.rules.length;
-    const limit = (name, { value, isDefault }) => `${name} ${value}${isDefault ? ' (default)' : ''}`;
+    const limit = (name, setting) => `${name} ${setting.value}${settingSource(setting)}`;
     return [
       `${count} ${count === 1 ? 'rule' : 'rules'}`,
       limit('max states', buildFile.maxStates),
@@ -522,16 +530,17 @@
     setPanelVisible('build-panel', visible);
   }
 
-  // Like fillValueList, but marks the settings that the file does not set.
+  // Like fillValueList, but marks the settings that differ from the file.
   function fillConfigList(listElement, settings) {
     fillValueList(listElement,
       Object.fromEntries(Object.entries(settings).map(([name, setting]) => [name, setting.value])));
     const cells = listElement.querySelectorAll('dd');
     Object.values(settings).forEach((setting, i) => {
-      if (setting.isDefault) {
+      const source = settingSource(setting);
+      if (source) {
         const mark = document.createElement('span');
         mark.className = 'value-default';
-        mark.textContent = ' (default)';
+        mark.textContent = source;
         cells[i].append(mark);
       }
     });

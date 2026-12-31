@@ -401,7 +401,7 @@ public sealed class ViewerSession
                 rule.Condition,
                 rule.Transformations.Select(t => new TransformationDto(t.Key, t.Value)).ToList()))
             .ToList(),
-        new LimitDto(file.MaxStates, file.IsMaxStatesDefault),
+        new LimitDto(file.MaxStates, file.IsMaxStatesDefault, file.IsMaxStatesCapped),
         new LimitDto(file.MaxDepth, file.IsMaxDepthDefault),
         new StrategyDto(
             file.ExplorationStrategy == ExplorationStrategy.DEPTHFIRSTSEARCH

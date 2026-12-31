@@ -16,13 +16,13 @@ Technical architecture documents explaining how the system is designed and how c
 - [**Expression Evaluation**](./architecture/expression-evaluation.md) - Expression evaluator integration, supported operators, variable resolution, and security sandboxing
 - [**State Immutability**](./architecture/state-immutability.md) - Why immutability matters, the Clone pattern, common mistakes, testing patterns, and correct equality implementation
 - [**Export Formats**](./architecture/export-formats.md) - JSON, DOT, and GraphML export/import specifications, state and transition representation, visualization options, and format comparison
-- [**Viewer Architecture**](./architecture/viewer-architecture.md) - The browser-based viewer: server/browser split, API endpoints, display modes, filter-loading rules, and performance
+- [**Viewer Architecture**](./architecture/viewer-architecture.md) - The browser-based viewer: server/browser split, API endpoints, building and build limits, display modes, filter-loading rules, and performance
 
 ### Console Usage
 - [**Console Usage Guide**](./statemaker-console-usage.md) - Command-line usage, build definition file format, output formats, and input validation rules
 
 ### Viewer Usage
-- [**Viewer Usage Guide**](./statemaker-viewer-usage.md) - Starting the viewer, loading models, filtering, and saving as Mermaid or JPG
+- [**Viewer Usage Guide**](./statemaker-viewer-usage.md) - Starting the viewer, loading models and build files, building, filtering, and saving as JSON, Mermaid or JPG
 
 ### Test Documentation (`/test`)
 

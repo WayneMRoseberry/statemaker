@@ -124,12 +124,14 @@ Update the file after completing each sub-task, not just after completing an ent
   - [x] 5.8 Add HTTP tests for the endpoint: both scopes, an unknown scope and nothing loaded.
   - [x] 5.9 Manual check: save a built machine both ways, load each file with **Load Model**, and run the console's `export` command on one of them. Also check that cancelling the save dialog saves nothing.
 
-- [ ] 6.0 Verify against the console and update the documentation (PRD sections 7 and 8)
-  - [ ] 6.1 Confirm the answer to open question 1 in the PRD: does a default limit apply when the file already sets the other one? These tasks follow PRD 22, which says yes. If the answer changes, update PRD 21–22, tasks 1.4 and 3.12, and their tests.
-  - [ ] 6.2 Add `ViewerBuildConsistencyTests`: load and build every `build_*.json` and `genbuild_*.json` sample, and check that there is one node per rule. Compare the states, variables and transitions with `BuildCommand` output for the same file with the viewer's defaults written in where a limit is missing. Copy the files in `samples/` to the test output so they are covered too.
-  - [ ] 6.3 Put these tests in a collection that does not run in parallel, as `ViewerConsistencyTests` does, because `TestBatteryTests` fails when other tests slow it down.
-  - [ ] 6.4 Update `docs/statemaker-viewer-usage.md`: Quick Start, loading a build file, the Rules view, building and default limits, switching views, saving JSON, custom rules, and the text and troubleshooting entry that tell users to run `build` in the console first.
-  - [ ] 6.5 Update `docs/architecture/viewer-architecture.md`: the new files and endpoints, how a built machine is stored, where the defaults are applied and why, limit reporting, and the check for custom rules.
-  - [ ] 6.6 Update the viewer descriptions in `README.md` and `docs/README.md`. In `prd-viewmachine-ui.md`, add a note that this PRD replaces its "Build definition files" non-goal and requirement 43a.
-  - [ ] 6.7 Run `dotnet build --configuration Release --warnaserror` and `dotnet test`, and check that line coverage is still at least 80%.
-  - [ ] 6.8 Do a final check in the browser of the whole flow: load a build file, build, filter, switch views, save, and load the saved file.
+- [x] 6.0 Verify against the console and update the documentation (PRD sections 7 and 8)
+  - [x] 6.1 Confirm the answer to open question 1 in the PRD: does a default limit apply when the file already sets the other one? These tasks follow PRD 22, which says yes. If the answer changes, update PRD 21–22, tasks 1.4 and 3.12, and their tests. (Answer: yes, PRD 22 stays.)
+  - [x] 6.1a Add an absolute maximum of 1000 states that a build file cannot raise (PRD 22a), with tests.
+  - [x] 6.1b Fix `GenbuildVerificationTests`: five `genbuild_*` samples did not describe the same machine as their `machine_*` files.
+  - [x] 6.2 Add `ViewerBuildConsistencyTests`: load and build every `build_*.json` and `genbuild_*.json` sample, and check that there is one node per rule. Compare the states, variables and transitions with `BuildCommand` output for the same file with the viewer's defaults written in where a limit is missing. Copy the files in `samples/` to the test output so they are covered too.
+  - [x] 6.3 Put these tests in a collection that does not run in parallel, as `ViewerConsistencyTests` does, because `TestBatteryTests` fails when other tests slow it down.
+  - [x] 6.4 Update `docs/statemaker-viewer-usage.md`: Quick Start, loading a build file, the Rules view, building and default limits, switching views, saving JSON, custom rules, and the text and troubleshooting entry that tell users to run `build` in the console first.
+  - [x] 6.5 Update `docs/architecture/viewer-architecture.md`: the new files and endpoints, how a built machine is stored, where the defaults are applied and why, limit reporting, and the check for custom rules.
+  - [x] 6.6 Update the viewer descriptions in `README.md` and `docs/README.md`. In `prd-viewmachine-ui.md`, add a note that this PRD replaces its "Build definition files" non-goal and requirement 43a.
+  - [x] 6.7 Run `dotnet build --configuration Release --warnaserror` and `dotnet test`, and check that line coverage is still at least 80%.
+  - [x] 6.8 Do a final check in the browser of the whole flow: load a build file, build, filter, switch views, save, and load the saved file.

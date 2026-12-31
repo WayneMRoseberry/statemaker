@@ -6,7 +6,7 @@
   "rules": [
     {
       "name": "take branch1",
-      "condition": "branch == 'trunk'",
+      "condition": "branch == 'trunk' && step <= 9",
       "transformations": {
         "step": "step + 1",
         "branch": "'branch1'"
@@ -14,7 +14,7 @@
     },
     {
       "name": "take branch2",
-      "condition": "branch == 'trunk'",
+      "condition": "branch == 'trunk' && step <= 9",
       "transformations": {
         "step": "step + 1",
         "branch": "'branch2'"
@@ -36,7 +36,7 @@
     },
     {
       "name": "merge branch1",
-      "condition": "step >= 2 && branch == 'branch1'",
+      "condition": "step >= 2 && step <= 9 && branch == 'branch1'",
       "transformations": {
         "step": "step + 1",
         "branch": "'trunk'"
@@ -44,7 +44,7 @@
     },
     {
       "name": "merge branch2",
-      "condition": "step >= 2 && branch == 'branch2'",
+      "condition": "step >= 2 && step <= 9 && branch == 'branch2'",
       "transformations": {
         "step": "step + 1",
         "branch": "'trunk'"

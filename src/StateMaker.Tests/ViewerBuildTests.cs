@@ -71,6 +71,20 @@ public class ViewerBuildTests
         Assert.Equal(new LimitDto(maxDepth, depthDefault), buildFile.MaxDepth);
     }
 
+    [Theory]
+    [InlineData(999, 999, false)]
+    [InlineData(1000, 1000, false)]
+    [InlineData(1001, 1000, true)]
+    [InlineData(int.MaxValue, 1000, true)]
+    public void LoadBuildFile_MaxStates_CannotExceedTheViewerMaximum(int inFile, int used, bool capped)
+    {
+        var session = new ViewerSession();
+
+        session.LoadBuildFile("build.json", WithConfig($$"""{ "maxStates": {{inFile}} }"""));
+
+        Assert.Equal(new LimitDto(used, IsDefault: false, capped), session.GetGraph().BuildFile!.MaxStates);
+    }
+
     [Fact]
     public void LoadBuildFile_NoConfig_GetsBothDefaults()
     {
@@ -327,6 +341,11 @@ public class ViewerBuildTests
         + " The machine may be incomplete. To change this, set maxStates in the build file.")]
     [InlineData("""{ "maxStates": 1000 }""", 51, "The build stopped at the default depth limit of 50."
         + " The machine may be incomplete. To change this, set maxDepth in the build file.")]
+    // The file cannot raise the viewer's maximum, whatever limits it sets.
+    [InlineData("""{ "maxStates": 5000, "maxDepth": 5000 }""", 1000, "The build stopped at the viewer's maximum of"
+        + " 1000 states. The machine may be incomplete. Use statemaker.console to build more states.")]
+    [InlineData("""{ "maxStates": 1000, "maxDepth": 5000 }""", 1000,
+        "The build stopped at the build file's limit of 1000 states.")]
     // No limits: without the defaults this would never finish.
     [InlineData("{}", 51, "The build stopped at the default depth limit of 50."
         + " The machine may be incomplete. To change this, set maxDepth in the build file.")]

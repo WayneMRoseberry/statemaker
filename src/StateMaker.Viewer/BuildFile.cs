@@ -18,6 +18,9 @@ public sealed class BuildFile
     public const int DefaultMaxStates = 100;
     public const int DefaultMaxDepth = 50;
 
+    /// <summary>The most states the viewer builds. A build file cannot raise this.</summary>
+    public const int AbsoluteMaxStates = 1000;
+
     private BuildFile(string fileName, State initialState, IReadOnlyList<DeclarativeRule> rules, BuilderConfig config,
         bool isStrategyDefault)
     {
@@ -26,8 +29,9 @@ public sealed class BuildFile
         Rules = rules;
         ExplorationStrategy = config.ExplorationStrategy;
         IsExplorationStrategyDefault = isStrategyDefault;
-        MaxStates = config.MaxStates ?? DefaultMaxStates;
+        MaxStates = Math.Min(config.MaxStates ?? DefaultMaxStates, AbsoluteMaxStates);
         IsMaxStatesDefault = config.MaxStates is null;
+        IsMaxStatesCapped = config.MaxStates > AbsoluteMaxStates;
         MaxDepth = config.MaxDepth ?? DefaultMaxDepth;
         IsMaxDepthDefault = config.MaxDepth is null;
     }
@@ -45,10 +49,14 @@ public sealed class BuildFile
     /// <inheritdoc cref="IsMaxStatesDefault"/>
     public bool IsMaxDepthDefault { get; }
 
+    /// <summary>True when the file asks for more than <see cref="AbsoluteMaxStates"/>, which is
+    /// then used instead.</summary>
+    public bool IsMaxStatesCapped { get; }
+
     /// <summary>True when the file does not set the strategy, so the library's default is used.</summary>
     public bool IsExplorationStrategyDefault { get; }
 
-    /// <summary>The configuration for a build, with the viewer's defaults filled in.</summary>
+    /// <summary>The configuration for a build, with the viewer's defaults and maximum applied.</summary>
     public BuilderConfig CreateConfig() => new()
     {
         MaxStates = MaxStates,
@@ -58,7 +66,7 @@ public sealed class BuildFile
 
     /// <summary>
     /// Says which limits cut a build of this file short, or returns null if none did. A limit
-    /// set in the file is intended, so only the viewer's defaults come with a warning.
+    /// set in the file is intended, so only the viewer's own limits come with a warning.
     /// </summary>
     public string? DescribeLimits(BuildResult result)
     {
@@ -68,7 +76,9 @@ public sealed class BuildFile
         var missingSettings = new List<string>();
         if (result.MaxStatesReached)
         {
-            limits.Add($"{Source(IsMaxStatesDefault)} limit of {MaxStates} {(MaxStates == 1 ? "state" : "states")}");
+            limits.Add(IsMaxStatesCapped
+                ? $"the viewer's maximum of {MaxStates} states"
+                : $"{Source(IsMaxStatesDefault)} limit of {MaxStates} {(MaxStates == 1 ? "state" : "states")}");
             if (IsMaxStatesDefault)
                 missingSettings.Add("maxStates");
         }
@@ -83,10 +93,14 @@ public sealed class BuildFile
             return null;
 
         var notice = $"The build stopped at {string.Join(" and ", limits)}.";
-        return missingSettings.Count == 0
-            ? notice
-            : $"{notice} The machine may be incomplete."
-                + $" To change this, set {string.Join(" and ", missingSettings)} in the build file.";
+        var isCapped = result.MaxStatesReached && IsMaxStatesCapped;
+        if (missingSettings.Count > 0 || isCapped)
+            notice += " The machine may be incomplete.";
+        if (missingSettings.Count > 0)
+            notice += $" To change this, set {string.Join(" and ", missingSettings)} in the build file.";
+        if (isCapped)
+            notice += " Use statemaker.console to build more states.";
+        return notice;
 
         static string Source(bool isDefault) => isDefault ? "the default" : "the build file's";
     }

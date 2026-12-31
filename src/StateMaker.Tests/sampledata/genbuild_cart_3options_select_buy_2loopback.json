@@ -6,7 +6,7 @@
   "rules": [
     {
       "name": "present options",
-      "condition": "step == 0 && cart == 'empty'",
+      "condition": "step == 0",
       "transformations": {
         "step": "step + 1",
         "displayed": "'options'"
@@ -14,7 +14,7 @@
     },
     {
       "name": "pick option fish",
-      "condition": "displayed == 'options' && step > 0",
+      "condition": "displayed == 'options'",
       "transformations": {
         "step": "step + 1",
         "displayed": "'fish'"
@@ -22,7 +22,7 @@
     },
     {
       "name": "pick option salad",
-      "condition": "displayed == 'options' && step > 0",
+      "condition": "displayed == 'options'",
       "transformations": {
         "step": "step + 1",
         "displayed": "'salad'"
@@ -30,7 +30,7 @@
     },
     {
       "name": "pick option beef",
-      "condition": "displayed == 'options' && step > 0",
+      "condition": "displayed == 'options'",
       "transformations": {
         "step": "step + 1",
         "displayed": "'beef'"
@@ -56,20 +56,21 @@
     },
     {
       "name": "advance",
-      "condition": "step < 10",
+      "condition": "step >= 0",
       "transformations": {
         "step": "step + 1"
       }
     },
     {
       "name": "loop back 2",
-      "condition": "step >= 2 && step <= 10",
+      "condition": "step >= 2",
       "transformations": {
         "step": "step - 2"
       }
     }
   ],
   "config": {
+    "maxDepth": 10,
     "explorationStrategy": "BreadthFirstSearch"
   }
 }
