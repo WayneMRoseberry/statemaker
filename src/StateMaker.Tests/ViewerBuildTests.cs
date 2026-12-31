@@ -564,4 +564,134 @@ public class ViewerBuildTests
 
         Assert.Equal("Machine", session.GetGraph().View);
     }
+
+    // ---- Saving as JSON ----
+
+    // S1 has an attribute of its own; the filter below adds another to it.
+    private const string BranchJson = """
+        {
+          "startingStateId": "S0",
+          "states": {
+            "S0": { "x": 0 },
+            "S1": { "x": 1, "attributes": { "own": "kept" } },
+            "S2": { "x": 2, "ratio": 1.5, "on": true, "none": null, "text": "é \"q\"" }
+          },
+          "transitions": [
+            { "sourceStateId": "S0", "targetStateId": "S1", "ruleName": "A" },
+            { "sourceStateId": "S0", "targetStateId": "S2", "ruleName": "B" },
+            { "sourceStateId": "S2", "targetStateId": "S2", "ruleName": "Loop" }
+          ]
+        }
+        """;
+
+    private static ViewerSession FilteredSession(ViewMode mode, string condition = "x == 1")
+    {
+        var session = new ViewerSession();
+        session.LoadModelFromJson("machine.json", BranchJson);
+        session.LoadFilter("filter.json",
+            $$"""{ "filters": [ { "condition": "{{condition}}", "attributes": { "mark": "yes" } } ] }""");
+        session.SetMode(mode);
+        return session;
+    }
+
+    // States with their variables, attributes and start flag, and transitions. Not the match flag, which
+    // depends on the filter and is not saved.
+    private static string Content(GraphDto graph) => System.Text.Json.JsonSerializer.Serialize(new
+    {
+        States = graph.States.Select(s => new { s.Id, s.Variables, s.Attributes, s.IsStart }),
+        graph.Transitions,
+    });
+
+    private static GraphDto Reload(string json)
+    {
+        var session = new ViewerSession();
+        session.LoadModelFromJson("saved.json", json);
+        return session.GetGraph();
+    }
+
+    [Theory]
+    [InlineData(ViewMode.ShowAll)]
+    [InlineData(ViewMode.Emphasize)]
+    [InlineData(ViewMode.ShowOnlyAllPaths)]
+    [InlineData(ViewMode.ShowOnlyShortestPath)]
+    [InlineData(ViewMode.Hide)]
+    public void ExportJson_Full_IgnoresFilterInEveryMode(ViewMode mode)
+    {
+        var (fileName, json) = FilteredSession(mode).ExportJson(visibleOnly: false);
+
+        Assert.Equal("machine.json", fileName);
+        Assert.Equal(Content(Reload(BranchJson)), Content(Reload(json)));
+        Assert.DoesNotContain("mark", json, StringComparison.Ordinal);
+        Assert.Contains("kept", json, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData(ViewMode.ShowAll, "S0 S1 S2", false)]
+    [InlineData(ViewMode.Emphasize, "S0 S1 S2", true)]
+    [InlineData(ViewMode.ShowOnlyAllPaths, "S0 S1", true)]
+    [InlineData(ViewMode.ShowOnlyShortestPath, "S0 S1", true)]
+    [InlineData(ViewMode.Hide, "S0 S2", false)]
+    public void ExportJson_Visible_MatchesTheScreenInEveryMode(ViewMode mode, string states, bool hasFilterAttribute)
+    {
+        var session = FilteredSession(mode);
+
+        var (fileName, json) = session.ExportJson(visibleOnly: true);
+
+        Assert.Equal("machine-filtered.json", fileName);
+        var saved = Reload(json);
+        Assert.Equal(states.Split(' '), saved.States.Select(s => s.Id));
+        Assert.Equal(Content(session.GetGraph()), Content(saved));
+        Assert.Equal(hasFilterAttribute, json.Contains("mark", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void ExportJson_FilterHidesEverything_OnlyFullCanBeSaved()
+    {
+        var session = FilteredSession(ViewMode.Hide, "x >= 0");
+        Assert.Empty(session.GetGraph().States);
+
+        Assert.Throws<InvalidOperationException>(() => session.ExportJson(visibleOnly: true));
+        Assert.Equal(3, Reload(session.ExportJson(visibleOnly: false).Content).States.Count);
+    }
+
+    [Fact]
+    public void ExportJson_HiddenStartingState_LoadsAgainWithoutOne()
+    {
+        var session = FilteredSession(ViewMode.Hide, "x == 0");
+
+        var saved = Reload(session.ExportJson(visibleOnly: true).Content);
+
+        Assert.Equal(new[] { "S1", "S2" }, saved.States.Select(s => s.Id));
+        Assert.DoesNotContain(saved.States, s => s.IsStart);
+        Assert.Equal("Loop", Assert.Single(saved.Transitions).RuleName);
+    }
+
+    [Fact]
+    public void ExportJson_BuiltMachine_IsNamedAfterTheBuildFileAndLoadsAgain()
+    {
+        var session = Built(CountBuild("count < 3"));
+
+        var (fileName, json) = session.ExportJson(visibleOnly: false);
+
+        Assert.Equal("my.build-machine.json", fileName);
+        // The machine already is the text that the console's build command writes.
+        Assert.Equal(session.OriginalJson, json);
+        Assert.Equal(Content(session.GetGraph()), Content(Reload(json)));
+
+        session.LoadFilter("filter.json", """{ "filters": [ { "condition": "count == 1" } ] }""");
+        Assert.Equal("my.build-machine-filtered.json", session.ExportJson(visibleOnly: true).FileName);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void ExportJson_NoMachine_Throws(bool visibleOnly)
+    {
+        var session = new ViewerSession();
+        Assert.Throws<InvalidOperationException>(() => session.ExportJson(visibleOnly));
+
+        // Rules are shown, but nothing has been built.
+        session.LoadBuildFile("build.json", BuildJson);
+        Assert.Throws<InvalidOperationException>(() => session.ExportJson(visibleOnly));
+    }
 }

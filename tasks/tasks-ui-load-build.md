@@ -113,16 +113,16 @@ Update the file after completing each sub-task, not just after completing an ent
   - [x] 4.6 Add tests: each row of the PRD 32 table; switching to Rules and back returns the same states, transitions, filter and display mode (PRD 33); and an HTTP test for the endpoint, including an unknown view.
   - [x] 4.7 Manual check: build, load a filter, choose **Hide filtered items**, switch to Rules and back, then refresh the page in each view (PRD 36). Nothing should be lost.
 
-- [ ] 5.0 Add Save As State Machine (JSON) (PRD 4.5)
-  - [ ] 5.1 Add `ExportJson` to `ViewerSession` with a choice of full or visible. Full exports the unfiltered machine, without filter attributes. Visible exports what is shown, with the attributes, and fails if no states are visible (PRD 39). Use `JsonExporter` for both (PRD 41).
-  - [ ] 5.2 Return the file names from the table in PRD 42, including `-filtered` for visible states only.
-  - [ ] 5.3 Add the endpoint `GET /api/export/json?scope=full|visible`. Return status 400 for an unknown scope or when there is nothing to save.
-  - [ ] 5.4 Add the **State Machine (JSON)** item to the **Save As** menu, and a dialog with **Full Machine** (selected each time it opens) and **Visible states only**. Skip the dialog and save the full machine when no filter is active (PRD 39 and 40); `isFilterActive` already checks this.
-  - [ ] 5.5 Let `saveFile` take a suggested file name, because it now always uses the model name. Add a JSON file type next to `MERMAID_FILE`, and add the dialog's message element to `showMessage`, so errors are visible while the dialog is open.
-  - [ ] 5.6 Enable **Save As** in the Machine view whenever a machine is loaded. When no states are visible, disable **Mermaid**, **JPG** and **Visible states only** (PRD 43).
-  - [ ] 5.7 Add tests: full and visible exports in each display mode; no filter attributes in the full export; the full export when the filter hides everything; a hidden starting state; the file names for built and loaded machines; and that an exported file loads again with the same states and transitions.
-  - [ ] 5.8 Add HTTP tests for the endpoint: both scopes, an unknown scope and nothing loaded.
-  - [ ] 5.9 Manual check: save a built machine both ways, load each file with **Load Model**, and run the console's `export` command on one of them. Also check that cancelling the save dialog saves nothing.
+- [x] 5.0 Add Save As State Machine (JSON) (PRD 4.5)
+  - [x] 5.1 Add `ExportJson` to `ViewerSession` with a choice of full or visible. Full exports the unfiltered machine, without filter attributes. Visible exports what is shown, with the attributes, and fails if no states are visible (PRD 39). Use `JsonExporter` for both (PRD 41).
+  - [x] 5.2 Return the file names from the table in PRD 42, including `-filtered` for visible states only.
+  - [x] 5.3 Add the endpoint `GET /api/export/json?scope=full|visible`. Return status 400 for an unknown scope or when there is nothing to save.
+  - [x] 5.4 Add the **State Machine (JSON)** item to the **Save As** menu, and a dialog with **Full Machine** (selected each time it opens) and **Visible states only**. Skip the dialog and save the full machine when no filter is active (PRD 39 and 40); `isFilterActive` already checks this.
+  - [x] 5.5 Let `saveFile` take a suggested file name, because it now always uses the model name. Add a JSON file type next to `MERMAID_FILE`, and add the dialog's message element to `showMessage`, so errors are visible while the dialog is open.
+  - [x] 5.6 Enable **Save As** in the Machine view whenever a machine is loaded. When no states are visible, disable **Mermaid**, **JPG** and **Visible states only** (PRD 43).
+  - [x] 5.7 Add tests: full and visible exports in each display mode; no filter attributes in the full export; the full export when the filter hides everything; a hidden starting state; the file names for built and loaded machines; and that an exported file loads again with the same states and transitions.
+  - [x] 5.8 Add HTTP tests for the endpoint: both scopes, an unknown scope and nothing loaded.
+  - [x] 5.9 Manual check: save a built machine both ways, load each file with **Load Model**, and run the console's `export` command on one of them. Also check that cancelling the save dialog saves nothing.
 
 - [ ] 6.0 Verify against the console and update the documentation (PRD sections 7 and 8)
   - [ ] 6.1 Confirm the answer to open question 1 in the PRD: does a default limit apply when the file already sets the other one? These tasks follow PRD 22, which says yes. If the answer changes, update PRD 21–22, tasks 1.4 and 3.12, and their tests.

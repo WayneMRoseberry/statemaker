@@ -95,6 +95,7 @@ body {
   width: 100%;
   border-color: transparent;
   text-align: left;
+  white-space: nowrap;
 }
 
 .file-names {
@@ -251,7 +252,8 @@ body {
   overflow-wrap: anywhere;
 }
 
-#filter-modes {
+#filter-modes,
+#json-scope {
   display: flex;
   flex-direction: column;
   gap: 6px;
@@ -265,11 +267,13 @@ body {
   margin-left: 24px;
 }
 
-#filter-modes label:has(input:disabled) {
+#filter-modes label:has(input:disabled),
+#json-scope label:has(input:disabled) {
   color: #8c959f;
 }
 
-#jpg-dialog {
+#jpg-dialog,
+#json-dialog {
   width: min(340px, calc(100vw - 32px));
 }
 

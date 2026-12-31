@@ -367,6 +367,30 @@ public sealed class ViewerSession
         }
     }
 
+    /// <summary>
+    /// Exports the current model as a state machine file. The full machine ignores the filter
+    /// and has none of the attributes it adds; the visible part is what the screen shows, with
+    /// those attributes. Throws <see cref="InvalidOperationException"/> when no model is loaded,
+    /// or when only visible states are wanted and there are none.
+    /// </summary>
+    public (string FileName, string Content) ExportJson(bool visibleOnly)
+    {
+        lock (_lock)
+        {
+            if (_model is null)
+                throw new InvalidOperationException("There is nothing to save: no state machine is loaded.");
+
+            // Filters run on copies of the model, so _model never has their attributes.
+            var machine = visibleOnly ? _view?.StateMachine ?? _model : _model;
+            if (visibleOnly && machine.States.Count == 0)
+                throw new InvalidOperationException("There is nothing to save: no states are visible.");
+
+            var fileName = Path.GetFileNameWithoutExtension(_modelFileName)
+                + (visibleOnly ? "-filtered.json" : ".json");
+            return (fileName, new JsonExporter().Export(machine));
+        }
+    }
+
     private static BuildFileDto ToDto(BuildFile file) => new(
         file.FileName,
         new Dictionary<string, object?>(file.InitialState.Variables),

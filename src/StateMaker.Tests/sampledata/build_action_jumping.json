@@ -1,0 +1,26 @@
+{
+  "initialState": {
+    "step": 0
+  },
+  "rules": [
+    {
+      "name": "Action1",
+      "condition": "step >= 0",
+      "transformations": {
+        "step": "step + 1"
+      }
+    },
+    {
+      "name": "Action_jump_2",
+      "condition": "step >= 0",
+      "transformations": {
+        "step": "step + 1",
+        "jump": "'I jumped'"
+      }
+    }
+  ],
+  "config": {
+    "maxDepth": 5,
+    "explorationStrategy": "BreadthFirstSearch"
+  }
+}

@@ -21,6 +21,7 @@
         <div id="save-as-items" class="dropdown-items" hidden>
           <button type="button" id="save-mermaid">Mermaid</button>
           <button type="button" id="save-jpg">JPG&hellip;</button>
+          <button type="button" id="save-json">State Machine (JSON)</button>
         </div>
       </div>
       <div class="view-switch" role="group" aria-label="View">
@@ -96,6 +97,21 @@
       <span class="spacer"></span>
       <button type="button" id="jpg-cancel">Cancel</button>
       <button type="button" id="jpg-save" autofocus>Save&hellip;</button>
+    </div>
+  </dialog>
+
+  <!-- Opened only while a filter is active; otherwise the full machine is saved right away. -->
+  <dialog id="json-dialog" class="dialog" aria-labelledby="json-title">
+    <h2 id="json-title">Save State Machine</h2>
+    <p id="json-message" class="dialog-message" role="alert" hidden></p>
+    <fieldset id="json-scope" aria-labelledby="json-title">
+      <label><input type="radio" name="json-scope" value="full" checked> Full Machine</label>
+      <label><input type="radio" name="json-scope" value="visible"> Visible states only</label>
+    </fieldset>
+    <div class="dialog-buttons">
+      <span class="spacer"></span>
+      <button type="button" id="json-cancel">Cancel</button>
+      <button type="button" id="json-save" autofocus>Save&hellip;</button>
     </div>
   </dialog>
 

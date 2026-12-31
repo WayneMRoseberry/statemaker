@@ -22,6 +22,7 @@
   const MAX_IMAGE_PIXELS = 50e6;
   // File types offered in the browser's save dialog. The first extension is the default.
   const MERMAID_FILE = { description: 'Mermaid diagram', mime: 'text/vnd.mermaid', extensions: ['.mmd', '.mermaid'] };
+  const JSON_FILE = { description: 'State machine', mime: 'application/json', extensions: ['.json'] };
   const JPG_FILE = { description: 'JPG image', mime: 'image/jpeg', extensions: ['.jpg', '.jpeg'] };
 
   let cy = null;
@@ -284,7 +285,7 @@
   // Shows a message above the graph, and in the dialogs because an open dialog covers the
   // page. No text hides the message. The dialogs can show less than the page does.
   function showMessage(text, isError, dialogText = text) {
-    for (const id of ['message-area', 'filter-message', 'jpg-message']) {
+    for (const id of ['message-area', 'filter-message', 'jpg-message', 'json-message']) {
       const el = document.getElementById(id);
       const shown = id === 'message-area' ? text : dialogText;
       el.textContent = shown || '';
@@ -420,7 +421,10 @@
     updateViewSwitch(graph);
     // Filters and saving work on the machine, so not in the Rules view.
     document.getElementById('menu-filter').disabled = rulesView || !graph.modelFileName;
-    document.getElementById('menu-save-as').disabled = rulesView || graph.states.length === 0;
+    document.getElementById('menu-save-as').disabled = rulesView || !graph.modelFileName;
+    // The full machine can be saved even when the filter hides every state.
+    document.getElementById('save-mermaid').disabled = graph.states.length === 0;
+    document.getElementById('save-jpg').disabled = graph.states.length === 0;
     document.getElementById('model-file-name').textContent =
       (graph.buildFile ? graph.buildFile.fileName : graph.modelFileName) || '';
     const filterName = document.getElementById('active-filter-name');
@@ -815,11 +819,9 @@
     setSaveMenuOpen(document.getElementById('save-as-items').hidden);
   }
 
-  // Asks where to save, then saves what getBlob returns. The suggested name comes from the
-  // model, for example machine.jpg for machine.json. Returns false if the user cancels.
+  // Asks where to save, then saves what getBlob returns. Returns false if the user cancels.
   // Browsers without a save dialog for pages (Firefox, Safari) download the file instead.
-  async function saveFile(type, getBlob) {
-    const suggestedName = currentGraph.modelFileName.replace(/\.[^.]*$/, '') + type.extensions[0];
+  async function saveFile(type, suggestedName, getBlob) {
     if (!window.showSaveFilePicker) {
       downloadBlob(await getBlob(), suggestedName);
       return true;
@@ -856,20 +858,60 @@
     setTimeout(() => URL.revokeObjectURL(link.href), 60000);
   }
 
+  // Saves a file that the server creates, under the name the server suggests. Returns false if
+  // the user cancels.
+  async function saveExport(type, url) {
+    const response = await fetch(url);
+    if (!response.ok) {
+      const result = await response.json().catch(() => null);
+      throw new Error((result && result.error) || `the server returned ${response.status}`);
+    }
+    // The server always sends the name in this form, which allows any character.
+    const [, name] = response.headers.get('Content-Disposition').match(/filename\*=UTF-8''([^;]+)/);
+    const blob = await response.blob();
+    return saveFile(type, decodeURIComponent(name), () => blob);
+  }
+
   async function saveMermaid() {
     setSaveMenuOpen(false);
     try {
-      const response = await fetch('/api/export/mermaid');
-      if (!response.ok) {
-        const result = await response.json().catch(() => null);
-        throw new Error((result && result.error) || `the server returned ${response.status}`);
-      }
-      const blob = await response.blob();
-      if (await saveFile(MERMAID_FILE, () => blob)) {
+      if (await saveExport(MERMAID_FILE, '/api/export/mermaid')) {
         showGraphMessage(currentGraph);
       }
     } catch (err) {
       showError(`Could not save the Mermaid file: ${err.message}`);
+    }
+  }
+
+  // Saves the full machine, or asks what to save when a filter is active.
+  function startJsonSave() {
+    setSaveMenuOpen(false);
+    if (!isFilterActive(currentGraph)) {
+      saveJson('full');
+      return;
+    }
+    document.querySelector('#json-scope input[value="full"]').checked = true;
+    document.querySelector('#json-scope input[value="visible"]').disabled = currentGraph.states.length === 0;
+    document.getElementById('json-message').hidden = true;
+    document.getElementById('json-dialog').showModal();
+  }
+
+  function closeJsonDialog() {
+    document.getElementById('json-dialog').close();
+  }
+
+  async function saveJson(scope) {
+    const button = document.getElementById('json-save');
+    button.disabled = true;
+    try {
+      if (await saveExport(JSON_FILE, `/api/export/json?scope=${scope}`)) {
+        closeJsonDialog();
+        showGraphMessage(currentGraph);
+      }
+    } catch (err) {
+      showError(`Could not save the state machine: ${err.message}`);
+    } finally {
+      button.disabled = false;
     }
   }
 
@@ -919,7 +961,9 @@
     try {
       // Checked first, so that the user is not asked for a location that cannot be used.
       checkJpgSize(scale);
-      const saved = await saveFile(JPG_FILE, async () => {
+      // For example machine.jpg for machine.json.
+      const suggestedName = currentGraph.modelFileName.replace(/\.[^.]*$/, '') + JPG_FILE.extensions[0];
+      const saved = await saveFile(JPG_FILE, suggestedName, async () => {
         // Drawing a large graph takes seconds and blocks the page; let the label show first.
         button.textContent = 'Saving\u2026';
         await new Promise((resolve) => setTimeout(resolve, 50));
@@ -971,6 +1015,9 @@
     onClick('menu-save-as', toggleSaveMenu);
     onClick('save-mermaid', saveMermaid);
     onClick('save-jpg', openJpgDialog);
+    onClick('save-json', startJsonSave);
+    onClick('json-cancel', closeJsonDialog);
+    onClick('json-save', () => saveJson(document.querySelector('#json-scope input:checked').value));
     onClick('jpg-cancel', closeJpgDialog);
     onClick('jpg-save', saveJpg);
     // The Save As menu closes on Escape and on a click anywhere else.

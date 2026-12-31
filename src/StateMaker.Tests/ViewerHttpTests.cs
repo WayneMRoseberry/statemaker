@@ -280,6 +280,47 @@ public sealed class ViewerHttpTests : IAsyncLifetime
         Assert.Contains("nothing to save", body.GetProperty("error").GetString(), StringComparison.Ordinal);
     }
 
+    [Theory]
+    [InlineData("full", "machine_cart_3options_select_buy.json", 9)]
+    [InlineData("visible", "machine_cart_3options_select_buy-filtered.json", 8)]
+    public async Task ExportJson_IsAFileDownloadNamedAfterTheModel(string scope, string fileName, int states)
+    {
+        await Post("/api/filter", new { fileName = "f.json", content = """{ "filters": [ { "condition": "_stateId == 'S1'" } ] }""" });
+        await Post("/api/mode", new { mode = "Hide" });
+
+        using var response = await Client.GetAsync(new Uri($"/api/export/json?scope={scope}", UriKind.Relative));
+
+        Assert.Equal(System.Net.HttpStatusCode.OK, response.StatusCode);
+        Assert.Equal("application/json", response.Content.Headers.ContentType?.MediaType);
+        var disposition = response.Content.Headers.ContentDisposition;
+        Assert.Equal("attachment", disposition?.DispositionType);
+        // The page reads the suggested name from this form of it.
+        Assert.Equal(fileName, disposition?.FileNameStar);
+        var machine = await response.Content.ReadFromJsonAsync<JsonElement>();
+        Assert.Equal(states, machine.GetProperty("states").EnumerateObject().Count());
+    }
+
+    [Fact]
+    public async Task ExportJson_BadRequests_Return400WithError()
+    {
+        // With only a build file loaded there is no machine to save.
+        await Post("/api/build-file", new { fileName = "build.json", content = """{ "initialState": {}, "rules": [] }""" });
+
+        foreach (var (query, expected) in new[]
+        {
+            ("?scope=full", "nothing to save"),
+            ("?scope=visible", "nothing to save"),
+            ("?scope=some", "Unknown scope 'some'"),
+            ("", "Unknown scope"),
+        })
+        {
+            using var response = await Client.GetAsync(new Uri("/api/export/json" + query, UriKind.Relative));
+            Assert.Equal(System.Net.HttpStatusCode.BadRequest, response.StatusCode);
+            var body = await response.Content.ReadFromJsonAsync<JsonElement>();
+            Assert.Contains(expected, body.GetProperty("error").GetString(), StringComparison.Ordinal);
+        }
+    }
+
     [Fact]
     public async Task FilterEndpoints_BadRequests_Return400WithError()
     {
