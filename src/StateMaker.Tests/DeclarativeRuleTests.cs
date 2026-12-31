@@ -30,6 +30,16 @@ public class DeclarativeRuleTests
     }
 
     [Fact]
+    public void ConditionAndTransformations_ReturnExpressionsAsGiven()
+    {
+        var rule = new DeclarativeRule("MyRule", "count  < 3",
+            Transforms(("count", "count + 1"), ("label", "'a'")), _evaluator);
+
+        Assert.Equal("count  < 3", rule.Condition);
+        Assert.Equal(Transforms(("count", "count + 1"), ("label", "'a'")), rule.Transformations);
+    }
+
+    [Fact]
     public void Constructor_NullName_Throws()
     {
         Assert.Throws<ArgumentNullException>(() =>

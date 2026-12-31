@@ -24,6 +24,12 @@ public class DeclarativeRule : IRule
         _evaluator = evaluator;
     }
 
+    /// <summary>The condition expression, exactly as given.</summary>
+    public string Condition => _condition;
+
+    /// <summary>The expression for each variable the rule changes, exactly as given.</summary>
+    public IReadOnlyDictionary<string, string> Transformations => _transformations;
+
     public bool IsAvailable(State state)
     {
         var variables = GetNonNullableVariables(state);

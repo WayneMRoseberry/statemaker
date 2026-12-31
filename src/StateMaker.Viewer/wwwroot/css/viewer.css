@@ -344,8 +344,8 @@ body {
   background: #eaeef2;
 }
 
-/* State detail panel, on the right of the graph */
-#detail-panel {
+/* Side panels, on the right of the graph: state details, or the build file's settings */
+.side-panel {
   flex: 0 0 300px;
   display: flex;
   flex-direction: column;
@@ -355,7 +355,7 @@ body {
   background: #ffffff;
 }
 
-#detail-panel[hidden] {
+.side-panel[hidden] {
   display: none;
 }
 
@@ -410,7 +410,7 @@ body {
 
 .value-list {
   display: grid;
-  grid-template-columns: max-content 1fr;
+  grid-template-columns: fit-content(55%) 1fr;
   gap: 4px 12px;
   margin: 0;
 }
@@ -434,6 +434,10 @@ body {
 .value-list dd.value-number,
 .value-list dd.value-boolean {
   color: #0550ae;
+}
+
+.value-default {
+  color: #57606a;
 }
 
 .value-list dd.value-null {

@@ -5,6 +5,11 @@
   const NODE_HEIGHT = 36;
   const NODE_MIN_WIDTH = 56;
   const FIT_PADDING = 30;
+  // Rule nodes: the width at which their text wraps, and the space between nodes.
+  const RULE_TEXT_WIDTH = 320;
+  const RULE_GAP = 30;
+  // Longer words can be split over lines. This many of the widest letters fit on one line.
+  const RULE_MAX_WORD = 24;
   // Fitting a small graph would otherwise blow it up to a very large size.
   const FIT_MAX_ZOOM = 1.5;
   // Directions for the 1st, 2nd, ... self-loop on a state: right, left, lower right, lower left.
@@ -50,6 +55,21 @@
       selector: 'node.start',
       style: {
         'border-width': 4
+      }
+    },
+    {
+      // A rule of the build file. sizeRules makes the node fit its text.
+      selector: 'node.rule',
+      style: {
+        'shape': 'rectangle',
+        'label': 'data(label)',
+        'text-wrap': 'wrap',
+        'text-max-width': RULE_TEXT_WIDTH,
+        'text-justification': 'left',
+        'line-height': 1.3,
+        'width': 'data(width)',
+        'height': 'data(height)',
+        'padding': 12
       }
     },
     {
@@ -188,6 +208,62 @@
     return nodes.concat(edges);
   }
 
+  function isRulesView(graph) {
+    return graph.view === 'Rules';
+  }
+
+  // Lets lines break inside long words, where possible after an operator, by adding invisible
+  // zero-width spaces. Cytoscape's own option for this also splits words that would fit on
+  // the next line.
+  function addLineBreaks(text) {
+    return text.replace(/\S+/g, (word) => (word.length <= RULE_MAX_WORD ? word : word
+      .replace(/[^\p{L}\p{N}_]+/gu, '$&\u200b')
+      .replace(new RegExp(`[^\\u200b]{${RULE_MAX_WORD}}`, 'gu'), '$&\u200b')));
+  }
+
+  // The text of a rule node: name, condition and transformations, as written in the file.
+  function ruleLabel(rule) {
+    const changes = rule.transformations.length > 0
+      ? rule.transformations.map((t) => `${t.variable} = ${t.expression}`)
+      : ['No transformations'];
+    return addLineBreaks([rule.name, '', `When: ${rule.condition}`, ...changes].join('\n'));
+  }
+
+  function toRuleElements(rules) {
+    return rules.map((rule) => ({
+      group: 'nodes',
+      data: { id: rule.id, label: ruleLabel(rule), width: 1, height: 1 },
+      classes: 'rule'
+    }));
+  }
+
+  // Makes each rule node as large as its text, after wrapping.
+  function sizeRules() {
+    const sizes = cy.nodes().map((n) => n.boundingBox({ includeNodes: false, includeOverlays: false }));
+    cy.batch(() => cy.nodes().forEach((n, i) => {
+      n.data({ width: sizes[i].w, height: sizes[i].h });
+    }));
+  }
+
+  // Places the rules in rows, in file order. Every cell is as large as the largest node, so
+  // the number of columns is chosen to give the whole grid the shape of the graph area.
+  function layoutRules() {
+    const nodes = cy.nodes();
+    const cellWidth = Math.max(...nodes.map((n) => n.outerWidth())) + RULE_GAP;
+    const cellHeight = Math.max(...nodes.map((n) => n.outerHeight())) + RULE_GAP;
+    const areaShape = cy.width() / Math.max(1, cy.height());
+    const cols = Math.ceil(Math.sqrt(nodes.length * areaShape * cellHeight / cellWidth));
+    cy.layout({
+      name: 'grid',
+      cols: Math.min(nodes.length, Math.max(1, cols)),
+      condense: true,
+      avoidOverlap: true,
+      avoidOverlapPadding: RULE_GAP,
+      fit: false,
+      animate: false
+    }).run();
+  }
+
   // After the layout, switch single edges with a non-straight dagre route to that route.
   function applyEdgeRoutes() {
     cy.batch(() => {
@@ -266,12 +342,26 @@
   // "Showing 40 of 40 states · 52 of 52 transitions · 3 matched filter" (PRD requirement 37).
   // The last part appears only while a filter is active.
   function formatStatus(graph) {
+    if (isRulesView(graph)) {
+      return formatRulesStatus(graph.buildFile);
+    }
     if (!graph.modelFileName) {
       return '';
     }
     return `Showing ${graph.visibleStateCount} of ${graph.totalStateCount} states`
       + ` \u00b7 ${graph.visibleTransitionCount} of ${graph.totalTransitionCount} transitions`
       + (isFilterActive(graph) ? ` \u00b7 ${graph.matchedCount} matched filter` : '');
+  }
+
+  // "2 rules · max states 1000 · max depth 50 (default)"
+  function formatRulesStatus(buildFile) {
+    const count = buildFile.rules.length;
+    const limit = (name, { value, isDefault }) => `${name} ${value}${isDefault ? ' (default)' : ''}`;
+    return [
+      `${count} ${count === 1 ? 'rule' : 'rules'}`,
+      limit('max states', buildFile.maxStates),
+      limit('max depth', buildFile.maxDepth)
+    ].join(' \u00b7 ');
   }
 
   // Whether both graphs have the same states and transitions, so the same layout.
@@ -293,14 +383,31 @@
     });
   }
 
+  // Explains an empty graph area.
+  function emptyText(graph) {
+    if (isRulesView(graph)) {
+      return 'This build file has no rules.';
+    }
+    if (!graph.modelFileName) {
+      return 'No model loaded. Use Load Model to open a state machine file,'
+        + ' or Load Build to open a build file.';
+    }
+    return filterNotice(graph) || 'The model has no states.';
+  }
+
   function renderGraph(graph) {
-    const keepLayout = currentGraph !== null && hasSameShape(currentGraph, graph);
+    const rulesView = isRulesView(graph);
+    const keepLayout = !rulesView && currentGraph !== null && !isRulesView(currentGraph)
+      && hasSameShape(currentGraph, graph);
     currentGraph = graph;
-    // Before drawing: a message changes the height the graph has to fit into.
+    // Before drawing: a message or a panel changes the space the graph has to fit into.
     showGraphMessage(graph);
-    document.getElementById('menu-filter').disabled = !graph.modelFileName;
-    document.getElementById('menu-save-as').disabled = graph.states.length === 0;
-    document.getElementById('model-file-name').textContent = graph.modelFileName || '';
+    updateBuildPanel(graph);
+    // Filters and saving work on the machine, so not in the Rules view.
+    document.getElementById('menu-filter').disabled = rulesView || !graph.modelFileName;
+    document.getElementById('menu-save-as').disabled = rulesView || graph.states.length === 0;
+    document.getElementById('model-file-name').textContent =
+      (graph.buildFile ? graph.buildFile.fileName : graph.modelFileName) || '';
     const filterName = document.getElementById('active-filter-name');
     filterName.hidden = !graph.filterFileName;
     filterName.textContent = graph.filterFileName
@@ -312,19 +419,20 @@
       updateStates(graph);
     } else {
       cy.elements().remove();
-      cy.add(toElements(graph));
+      cy.add(rulesView ? toRuleElements(graph.buildFile.rules) : toElements(graph));
     }
     refreshDetailPanel();
 
-    if (graph.states.length === 0) {
-      setPlaceholder(graph.modelFileName
-        ? filterNotice(graph) || 'The model has no states.'
-        : 'No model loaded. Use Load Model to open a state machine file.');
+    if (cy.elements().empty()) {
+      setPlaceholder(emptyText(graph));
       return;
     }
 
     setPlaceholder('');
-    if (!keepLayout) {
+    if (rulesView) {
+      sizeRules();
+      layoutRules();
+    } else if (!keepLayout) {
       cy.layout(layoutOptions).run();
       applyEdgeRoutes();
     }
@@ -383,8 +491,35 @@
     }
   }
 
-  function setPanelVisible(visible) {
-    const panel = document.getElementById('detail-panel');
+  // Shows the initial state and configuration while the Rules view is on screen.
+  function updateBuildPanel(graph) {
+    const visible = isRulesView(graph);
+    if (visible) {
+      const { initialState, maxStates, maxDepth, explorationStrategy } = graph.buildFile;
+      fillValueList(document.getElementById('build-initial-state'), initialState);
+      document.getElementById('build-no-initial-state').hidden = Object.keys(initialState).length > 0;
+      fillConfigList(document.getElementById('build-config'), { maxStates, maxDepth, explorationStrategy });
+    }
+    setPanelVisible('build-panel', visible);
+  }
+
+  // Like fillValueList, but marks the settings that the file does not set.
+  function fillConfigList(listElement, settings) {
+    fillValueList(listElement,
+      Object.fromEntries(Object.entries(settings).map(([name, setting]) => [name, setting.value])));
+    const cells = listElement.querySelectorAll('dd');
+    Object.values(settings).forEach((setting, i) => {
+      if (setting.isDefault) {
+        const mark = document.createElement('span');
+        mark.className = 'value-default';
+        mark.textContent = ' (default)';
+        cells[i].append(mark);
+      }
+    });
+  }
+
+  function setPanelVisible(id, visible) {
+    const panel = document.getElementById(id);
     if (panel.hidden === !visible) {
       return;
     }
@@ -411,13 +546,13 @@
     fillValueList(document.getElementById('detail-attributes'), attributes);
     document.getElementById('detail-attributes-section').hidden = !hasAttributes;
 
-    setPanelVisible(true);
+    setPanelVisible('detail-panel', true);
   }
 
   function closeDetailPanel() {
     cy.nodes('.selected').removeClass('selected');
     detailStateId = null;
-    setPanelVisible(false);
+    setPanelVisible('detail-panel', false);
   }
 
   // After the graph is redrawn: close the panel if its state is gone, otherwise refresh it
@@ -495,9 +630,18 @@
   }
 
   function loadModelFile(file) {
+    return loadNewContent('/api/model', file);
+  }
+
+  function loadBuildFile(file) {
+    return loadNewContent('/api/build-file', file);
+  }
+
+  // Loads a file that replaces everything on screen.
+  function loadNewContent(url, file) {
     // The same state ID in another model is a different state, so do not keep the panel open.
     // Forgetting the graph makes a reloaded model get a fresh layout, undoing dragged states.
-    return updateGraph(() => postFile('/api/model', file), () => {
+    return updateGraph(() => postFile(url, file), () => {
       closeDetailPanel();
       currentGraph = null;
     });
@@ -766,6 +910,9 @@
     onClick('menu-load-model', () => document.getElementById('model-file-input').click());
     onFilePicked('model-file-input', loadModelFile);
 
+    onClick('menu-load-build', () => document.getElementById('build-file-input').click());
+    onFilePicked('build-file-input', loadBuildFile);
+
     onClick('menu-filter', openFilterDialog);
     onClick('filter-choose', () => document.getElementById('filter-file-input').click());
     onFilePicked('filter-file-input', loadFilterFile);
@@ -795,6 +942,10 @@
     // Dragging to pan is not a tap, so it keeps the selection.
     cy.on('tap', (event) => {
       const isNode = event.target !== cy && event.target.isNode();
+      if (isNode && event.target.hasClass('rule')) {
+        // A rule node already shows everything about the rule.
+        return;
+      }
       if (isNode && event.target.id() !== detailStateId) {
         showStateDetails(event.target);
       } else {

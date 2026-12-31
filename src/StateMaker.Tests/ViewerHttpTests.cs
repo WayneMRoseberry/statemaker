@@ -142,6 +142,41 @@ public sealed class ViewerHttpTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task BuildFileEndpoint_ValidFile_ReturnsRules()
+    {
+        var (status, graph) = await Post("/api/build-file", new
+        {
+            fileName = "build.json",
+            content = """
+                { "initialState": { "x": 0 }, "config": { "maxStates": 7 },
+                  "rules": [ { "name": "Go", "condition": "x < 3", "transformations": { "x": "x + 1" } } ] }
+                """,
+        });
+
+        Assert.Equal(System.Net.HttpStatusCode.OK, status);
+        Assert.Equal("Rules", graph.GetProperty("view").GetString());
+        var buildFile = graph.GetProperty("buildFile");
+        Assert.Equal("build.json", buildFile.GetProperty("fileName").GetString());
+        Assert.Equal(7, buildFile.GetProperty("maxStates").GetProperty("value").GetInt32());
+        Assert.True(buildFile.GetProperty("maxDepth").GetProperty("isDefault").GetBoolean());
+        Assert.Equal(0, buildFile.GetProperty("initialState").GetProperty("x").GetInt32());
+        Assert.Equal("BreadthFirstSearch", buildFile.GetProperty("explorationStrategy").GetProperty("value").GetString());
+        var rule = buildFile.GetProperty("rules")[0];
+        Assert.Equal("x < 3", rule.GetProperty("condition").GetString());
+        Assert.Equal("x + 1", rule.GetProperty("transformations")[0].GetProperty("expression").GetString());
+    }
+
+    [Fact]
+    public async Task BuildFileEndpoint_BadFile_Returns400AndKeepsModel()
+    {
+        var (status, result) = await Post("/api/build-file", new { fileName = "build.json", content = "{}" });
+
+        Assert.Equal(System.Net.HttpStatusCode.BadRequest, status);
+        Assert.Contains("Could not load 'build.json'", result.GetProperty("error").GetString(), StringComparison.Ordinal);
+        Assert.Equal("machine_cart_3options_select_buy.json", await CurrentModelFileName());
+    }
+
+    [Fact]
     public async Task ExportMermaid_IsAFileDownloadNamedAfterTheModel()
     {
         using var response = await Client.GetAsync(new Uri("/api/export/mermaid", UriKind.Relative));

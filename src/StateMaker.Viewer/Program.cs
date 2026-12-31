@@ -83,6 +83,7 @@ public static class Program
 
         app.MapGet("/api/graph", () => session.GetGraph());
         app.MapPost("/api/model", (LoadFileRequest request) => LoadFile(session, request, session.LoadModelFromJson));
+        app.MapPost("/api/build-file", (LoadFileRequest request) => LoadFile(session, request, session.LoadBuildFile));
         app.MapPost("/api/filter", (LoadFileRequest request) => LoadFile(session, request, session.LoadFilter));
         app.MapPost("/api/filter/clear", () =>
         {
@@ -105,7 +106,7 @@ public static class Program
             load(request.FileName, request.Content);
             return Results.Ok(session.GetGraph());
         }
-        catch (Exception ex) when (ex is ModelLoadException or FilterLoadException)
+        catch (Exception ex) when (ex is ModelLoadException or FilterLoadException or BuildFileLoadException)
         {
             return Results.BadRequest(new ErrorResponse($"Could not load '{request.FileName}': {ex.Message}"));
         }

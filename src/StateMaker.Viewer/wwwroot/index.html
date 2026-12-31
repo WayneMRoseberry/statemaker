@@ -12,6 +12,8 @@
     <nav class="menu">
       <button type="button" id="menu-load-model">Load Model</button>
       <input type="file" id="model-file-input" accept=".json" hidden>
+      <button type="button" id="menu-load-build">Load Build</button>
+      <input type="file" id="build-file-input" accept=".json" hidden>
       <button type="button" id="menu-filter" disabled>Filter</button>
       <div class="menu-dropdown">
         <button type="button" id="menu-save-as" aria-haspopup="true" aria-expanded="false" disabled>Save As &#9662;</button>
@@ -40,7 +42,23 @@
       </div>
     </section>
 
-    <aside id="detail-panel" aria-labelledby="detail-title" hidden>
+    <!-- Open the whole time the Rules view is shown. -->
+    <aside id="build-panel" class="side-panel" aria-labelledby="build-panel-title" hidden>
+      <div class="detail-header">
+        <h2 id="build-panel-title">Build file</h2>
+      </div>
+      <section class="detail-section">
+        <h3>Initial state</h3>
+        <dl id="build-initial-state" class="value-list"></dl>
+        <p id="build-no-initial-state" class="detail-empty" hidden>The initial state has no variables.</p>
+      </section>
+      <section class="detail-section">
+        <h3>Configuration</h3>
+        <dl id="build-config" class="value-list"></dl>
+      </section>
+    </aside>
+
+    <aside id="detail-panel" class="side-panel" aria-labelledby="detail-title" hidden>
       <div class="detail-header">
         <h2 id="detail-title"></h2>
         <button type="button" id="detail-close" title="Close" aria-label="Close state details">&times;</button>

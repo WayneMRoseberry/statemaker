@@ -4,7 +4,7 @@
 
 The StateMaker Viewer (`src/StateMaker.Viewer`) shows state machines that have already been built. To look at a machine described by a **build definition file** (called a "build file" below), a user must first run `statemaker.console build`, save the result, and then load that result in the viewer. The viewer cannot show the rules the machine came from.
 
-This feature lets the user do all of this in the viewer: load a build file, see its rules as a graph, build the state machine, look at it, switch between the rules and the machine, and save the machine as a JSON file.
+This feature lets the user do all of this in the viewer: load a build file, see its rules as a graph along with its initial state and configuration, build the state machine, look at it, switch between the rules and the machine, and save the machine as a JSON file.
 
 **Goal:** Let a user go from a build file to a saved state machine without leaving the viewer.
 
@@ -16,12 +16,12 @@ This PRD extends [prd-viewmachine-ui.md](./prd-viewmachine-ui.md), called "the v
 |------|---------|
 | Build file | A JSON file with `initialState`, `rules` and optional `config`. See [Build Definition File Format](../docs/statemaker-console-usage.md#build-definition-file-format). |
 | Machine | A state machine, either built from a build file or loaded with **Load Model**. |
-| Rules view | The new view, which shows the rules of the loaded build file. |
+| Rules view | The new view, which shows the rules, initial state and configuration of the loaded build file. |
 | Machine view | The existing view, which shows the machine as a graph of states and transitions. |
 
 ## 2. Goals
 
-1. Load any build file that uses only declarative rules, and show one node for each rule.
+1. Load any build file that uses only declarative rules, and show one node for each rule, together with the initial state and configuration.
 2. Build a machine from the loaded build file with one menu command.
 3. Produce the same machine as `statemaker.console build` when both use the same limits.
 4. Prevent a build file without limits from running forever, and tell the user when a limit cut the machine short.
@@ -32,6 +32,7 @@ This PRD extends [prd-viewmachine-ui.md](./prd-viewmachine-ui.md), called "the v
 
 - **As a tester**, I want to load a build file in the viewer, so I can work with it without using the console.
 - **As a tester**, I want to see each rule with its condition and transformations, so I can check the rules without reading JSON.
+- **As a tester**, I want to see the initial state and configuration next to the rules, so I can see everything that decides what gets built.
 - **As a tester**, I want to build the machine from a menu, so I can see right away what the rules produce.
 - **As a tester**, I want to switch between the rules and the machine, so I can work out which rule caused something I see in the machine.
 - **As a tester**, I want to be told when a limit stopped the build early, so I do not mistake a partial machine for a complete one.
@@ -69,6 +70,9 @@ This PRD extends [prd-viewmachine-ui.md](./prd-viewmachine-ui.md), called "the v
 15. Zoom, pan and **Fit** must work as they do in the Machine view. The view must fit all nodes on screen when the build file is loaded.
 16. Clicking a rule node must not open the state detail panel. The node already shows everything about the rule.
 17. In the Rules view, the status line must show the number of rules and the limits the build will use, marking each limit that comes from a viewer default. For example: "2 rules · max states 1000 · max depth 50 (default)".
+17a. The Rules view must show the build file's **initial state** and **configuration** in a side panel to the right of the rules. The panel must be open whenever the Rules view is shown, and must not be shown in the Machine view.
+    - **Initial state:** every variable with its value, shown so that its type is clear (viewer PRD, requirement 21). If there are none, show "The initial state has no variables."
+    - **Configuration:** `maxStates`, `maxDepth` and `explorationStrategy`, with the values the build will use. Each one that the file does not set must be marked "(default)".
 18. If the build file has no rules, the graph area must show "This build file has no rules." The user can still build it; the machine then has only the starting state.
 
 ### 4.3 Building the Machine
@@ -150,14 +154,16 @@ This PRD extends [prd-viewmachine-ui.md](./prd-viewmachine-ui.md), called "the v
 | [Load Model] [Load Build] [Build] [Filter] [Save As ▾]             |
 | View: [•Rules] [ Machine]                        large-build.json  |
 +--------------------------------------------------------------------+
-|                                                                    |
-|  +--------------------------+    +--------------------------+      |
-|  | Pack                     |    | Ship                     |      |
-|  |                          |    |                          |      |
-|  | When: packed < 31        |    | When: shipped < packed   |      |
-|  | packed = packed + 1      |    | shipped = shipped + 1    |      |
-|  +--------------------------+    +--------------------------+      |
-|                                                     [+] [-] [Fit]  |
+|                                              | Build file          |
+| +-------------------+ +--------------------+ |---------------------|
+| | Pack              | | Ship               | | Initial state       |
+| |                   | |                    | |  packed   0         |
+| | When: packed < 31 | | When: shipped <    | |  shipped  0         |
+| | packed = packed+1 | | packed             | | Configuration       |
+| +-------------------+ | shipped = shipped+1| |  maxStates  1000    |
+|                       +--------------------+ |  maxDepth   50      |
+|                                              |     (default)       |
+|                              [+] [-] [Fit]   |  exploration...     |
 +--------------------------------------------------------------------+
 | 2 rules · max states 1000 · max depth 50 (default)                 |
 +--------------------------------------------------------------------+
@@ -212,4 +218,5 @@ Read [viewer-architecture.md](../docs/architecture/viewer-architecture.md) first
 ## 9. Open Questions
 
 1. **Should a default limit apply when the file already sets the other one?** Requirement 22 says yes. One effect is that the repository's own `samples/large-build.json` is cut short: it sets `maxStates` to 1000 but not `maxDepth`, so the viewer builds 486 states where the console builds all 528. The user is told about this (requirement 24). The alternative is to use the defaults only when the file sets **neither** limit; since either limit alone is enough to stop a build, that is still safe. If requirement 22 stays, consider adding a `maxDepth` to that sample.
-2. **Should the Rules view show the initial state?** It affects what gets built, but it is not a rule, so this version does not show it.
+2. **Should the Rules view show the initial state?**
+ANSWER: yes, and the configuration too (requirement 17a).

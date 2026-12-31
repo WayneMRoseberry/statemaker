@@ -17,6 +17,8 @@ public sealed class ViewerSession
     private ViewMode _mode = ViewMode.ShowAll;
     // The visible part of the model, or null when no filter is loaded (the whole model shows).
     private ViewFilterResult? _view;
+    private BuildFile? _buildFile;
+    private ViewerView _activeView = ViewerView.Machine;
 
     public string? ModelFileName
     {
@@ -32,6 +34,11 @@ public sealed class ViewerSession
     public string? FilterFileName
     {
         get { lock (_lock) { return _filterFileName; } }
+    }
+
+    public string? BuildFileName
+    {
+        get { lock (_lock) { return _buildFile?.FileName; } }
     }
 
     public ViewMode Mode
@@ -80,9 +87,8 @@ public sealed class ViewerSession
 
     /// <summary>
     /// Imports a state machine from JSON text, makes it the current model and unloads any
-    /// filter. Throws
-    /// <see cref="ModelLoadException"/> if the text is not a valid state machine; the
-    /// current model is kept in that case.
+    /// filter and build file. Throws <see cref="ModelLoadException"/> if the text is not a
+    /// valid state machine; everything loaded is kept in that case.
     /// </summary>
     public void LoadModelFromJson(string fileName, string content)
     {
@@ -97,6 +103,29 @@ public sealed class ViewerSession
             _originalJson = content;
             _modelFileName = fileName;
             _model = model;
+            _startupError = null;
+            _buildFile = null;
+            _activeView = ViewerView.Machine;
+            ResetFilter();
+        }
+    }
+
+    /// <summary>
+    /// Loads a build file and shows its rules, without building it. Unloads the current model
+    /// and filter. Throws <see cref="BuildFileLoadException"/> if the file is not valid or uses
+    /// custom rules; everything loaded is kept in that case.
+    /// </summary>
+    public void LoadBuildFile(string fileName, string content)
+    {
+        var buildFile = BuildFile.Parse(fileName, content);
+
+        lock (_lock)
+        {
+            _buildFile = buildFile;
+            _activeView = ViewerView.Rules;
+            _originalJson = null;
+            _modelFileName = null;
+            _model = null;
             _startupError = null;
             ResetFilter();
         }
@@ -253,13 +282,42 @@ public sealed class ViewerSession
         }
     }
 
-    /// <summary>Converts the visible part of the current model into the data sent to the browser.</summary>
+    private static BuildFileDto ToDto(BuildFile file) => new(
+        file.FileName,
+        new Dictionary<string, object?>(file.InitialState.Variables),
+        file.Rules
+            .Select((rule, i) => new BuildRuleDto(
+                $"r{i}",
+                rule.GetName(),
+                rule.Condition,
+                rule.Transformations.Select(t => new TransformationDto(t.Key, t.Value)).ToList()))
+            .ToList(),
+        new LimitDto(file.MaxStates, file.IsMaxStatesDefault),
+        new LimitDto(file.MaxDepth, file.IsMaxDepthDefault),
+        new StrategyDto(
+            file.ExplorationStrategy == ExplorationStrategy.DEPTHFIRSTSEARCH
+                ? "DepthFirstSearch"
+                : "BreadthFirstSearch",
+            file.IsExplorationStrategyDefault));
+
+    /// <summary>
+    /// Converts the visible part of the current model, and the loaded build file, into the data
+    /// sent to the browser.
+    /// </summary>
     public GraphDto GetGraph()
     {
         lock (_lock)
         {
+            var buildFile = _buildFile is null ? null : ToDto(_buildFile);
             if (_model is null)
-                return GraphDto.Empty with { Error = _startupError };
+            {
+                return GraphDto.Empty with
+                {
+                    Error = _startupError,
+                    View = _activeView.ToString(),
+                    BuildFile = buildFile,
+                };
+            }
 
             var visible = _view?.StateMachine ?? _model;
 
@@ -288,7 +346,9 @@ public sealed class ViewerSession
                 FilterFileName: _filterFileName,
                 Mode: _mode.ToString(),
                 FilterRules: _filterRules,
-                Error: _startupError);
+                Error: _startupError,
+                View: _activeView.ToString(),
+                BuildFile: buildFile);
         }
     }
 }

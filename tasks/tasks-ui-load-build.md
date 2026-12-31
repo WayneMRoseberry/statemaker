@@ -62,24 +62,25 @@ Update the file after completing each sub-task, not just after completing an ent
 - [x] 0.0 Create feature branch
   - [x] 0.1 Create and check out `feature/load-build-ui` (already done)
 
-- [ ] 1.0 Load a build file and show its rules (PRD 4.1 and 4.2)
-  - [ ] 1.1 Add read-only `Condition` and `Transformations` properties to `DeclarativeRule`, with tests. Expose the transformations as `IReadOnlyDictionary<string, string>`.
-  - [ ] 1.2 Create `BuildFile` and `BuildFileLoadException`. `BuildFile` reads the JSON with `BuildDefinitionLoader.LoadFromJson`. It turns an empty file, `JsonParseException`, `InvalidOperationException` and `FormatException` (for example from `"maxStates": 1.5`) into a `BuildFileLoadException` with a readable message (PRD 4).
-  - [ ] 1.3 Refuse custom rules **before** calling the loader, because the loader opens the rule's DLL (PRD 5). Look at each rule's `type`, ignoring upper and lower case. If the JSON does not have the expected shape, skip this check and let the loader report the problem.
-  - [ ] 1.4 Fill in the default limits in `BuildFile`: `maxStates` 100 and `maxDepth` 50, each only when the file does not set it. Remember which ones are defaults (PRD 21–23).
-  - [ ] 1.5 Add `LoadBuildFile(fileName, content)` to `ViewerSession`. On success it stores the build file, removes the previous machine, filter and startup error, and makes Rules the active view. On failure everything stays as it was (PRD 2–4).
-  - [ ] 1.6 Make a successful model load remove the build file and make Machine the active view. A failed load must keep the build file (PRD 7).
-  - [ ] 1.7 Extend `GraphDto` with the build file name, the rules (ID such as `r0`, name, condition, transformations), both limits with an "is default" flag, and the active view. Use the rule's position for the ID, because names can repeat (PRD 14). `GetGraph` must include these even when there is no machine.
-  - [ ] 1.8 Add the endpoint `POST /api/build-file` using the existing `LoadFile` helper, and add `BuildFileLoadException` to the exceptions it catches.
-  - [ ] 1.9 Add the **Load Build** menu item with a hidden file input, and show the build file name in the menu bar (PRD 1 and 6). As `loadModelFile` does, close the detail panel and reset `currentGraph` before drawing.
-  - [ ] 1.10 Draw the rules when Rules is the active view: one rectangle per rule with its name, condition and transformations, or "No transformations" (PRD 8–12). Give rule nodes their own class and style, because the existing `node` style sizes nodes by their ID.
-  - [ ] 1.11 Wrap long text and size each node to fit it (PRD 13). Expressions can be long without spaces, so allow breaks inside words (Cytoscape's `text-overflow-wrap: anywhere`). Lay the nodes out with Cytoscape's `grid` layout, in file order and without overlaps.
-  - [ ] 1.12 Make clicks on rule nodes do nothing (PRD 16), and disable **Filter** and **Save As** in the Rules view (PRD 35).
-  - [ ] 1.13 Show the rules status line, for example "2 rules · max states 1000 · max depth 50 (default)" (PRD 17), and "This build file has no rules." when the list is empty (PRD 18). Update the "No model loaded" text to mention **Load Build**.
-  - [ ] 1.14 Add tests to `ViewerBuildTests`: a valid file; each error in PRD 4, checking that the previous content is kept; default limits when neither, one or both are set; repeated rule names; no rules; and that loading a build file removes the machine and filter.
-  - [ ] 1.15 Add a test that a custom rule is refused, including `"type": "Custom"`. Use a DLL path that does not exist and check that the message is about custom rules and not about failing to load an assembly. This shows that the DLL was never opened.
-  - [ ] 1.16 Add an HTTP test for the new endpoint: success, and status 400 with a message on failure.
-  - [ ] 1.17 Manual check: load `samples/simple-build.json`, `samples/large-build.json` and a file with very long conditions. Check that all text is readable, nothing overlaps, and zoom, pan and **Fit** work (PRD 15).
+- [x] 1.0 Load a build file and show its rules (PRD 4.1 and 4.2)
+  - [x] 1.1 Add read-only `Condition` and `Transformations` properties to `DeclarativeRule`, with tests. Expose the transformations as `IReadOnlyDictionary<string, string>`.
+  - [x] 1.2 Create `BuildFile` and `BuildFileLoadException`. `BuildFile` reads the JSON with `BuildDefinitionLoader.LoadFromJson`. It turns an empty file, `JsonParseException`, `InvalidOperationException` and `FormatException` (for example from `"maxStates": 1.5`) into a `BuildFileLoadException` with a readable message (PRD 4).
+  - [x] 1.3 Refuse custom rules **before** calling the loader, because the loader opens the rule's DLL (PRD 5). Look at each rule's `type`, ignoring upper and lower case. If the JSON does not have the expected shape, skip this check and let the loader report the problem.
+  - [x] 1.4 Fill in the default limits in `BuildFile`: `maxStates` 100 and `maxDepth` 50, each only when the file does not set it. Remember which ones are defaults (PRD 21–23).
+  - [x] 1.5 Add `LoadBuildFile(fileName, content)` to `ViewerSession`. On success it stores the build file, removes the previous machine, filter and startup error, and makes Rules the active view. On failure everything stays as it was (PRD 2–4).
+  - [x] 1.6 Make a successful model load remove the build file and make Machine the active view. A failed load must keep the build file (PRD 7).
+  - [x] 1.7 Extend `GraphDto` with the build file name, the rules (ID such as `r0`, name, condition, transformations), both limits with an "is default" flag, and the active view. Use the rule's position for the ID, because names can repeat (PRD 14). `GetGraph` must include these even when there is no machine.
+  - [x] 1.8 Add the endpoint `POST /api/build-file` using the existing `LoadFile` helper, and add `BuildFileLoadException` to the exceptions it catches.
+  - [x] 1.9 Add the **Load Build** menu item with a hidden file input, and show the build file name in the menu bar (PRD 1 and 6). As `loadModelFile` does, close the detail panel and reset `currentGraph` before drawing.
+  - [x] 1.10 Draw the rules when Rules is the active view: one rectangle per rule with its name, condition and transformations, or "No transformations" (PRD 8–12). Give rule nodes their own class and style, because the existing `node` style sizes nodes by their ID.
+  - [x] 1.11 Wrap long text at spaces and size each node to fit it (PRD 13). Expressions can be long without spaces, so allow breaks inside long words. (Done with zero-width spaces, preferably after an operator: Cytoscape's `text-overflow-wrap: anywhere` also splits words that would fit on the next line.) Lay the nodes out with Cytoscape's `grid` layout, in file order and without overlaps.
+  - [x] 1.12 Make clicks on rule nodes do nothing (PRD 16), and disable **Filter** and **Save As** in the Rules view (PRD 35).
+  - [x] 1.13 Show the rules status line, for example "2 rules · max states 1000 · max depth 50 (default)" (PRD 17), and "This build file has no rules." when the list is empty (PRD 18). Update the "No model loaded" text to mention **Load Build**.
+  - [x] 1.14 Add tests to `ViewerBuildTests`: a valid file; each error in PRD 4, checking that the previous content is kept; default limits when neither, one or both are set; repeated rule names; no rules; and that loading a build file removes the machine and filter.
+  - [x] 1.15 Add a test that a custom rule is refused, including `"type": "Custom"`. Use a DLL path that does not exist and check that the message is about custom rules and not about failing to load an assembly. This shows that the DLL was never opened.
+  - [x] 1.16 Add an HTTP test for the new endpoint: success, and status 400 with a message on failure.
+  - [x] 1.17 Manual check: load `samples/simple-build.json`, `samples/large-build.json` and a file with very long conditions. Check that all text is readable, nothing overlaps, and zoom, pan and **Fit** work (PRD 15).
+  - [x] 1.18 Send the initial state and exploration strategy to the page, and show the initial state and configuration in a side panel in the Rules view, marking settings the file does not set (PRD 17a). Add tests and check it in the browser.
 
 - [ ] 2.0 Make the builder report when a limit cut the machine short (PRD 24 and 25)
   - [ ] 2.1 Create `BuildResult` with the state machine, `MaxStatesReached` and `MaxDepthReached`.
