@@ -1,0 +1,10 @@
+{
+  "filters": [
+    {
+      "condition": "_stateId == 'S4'",
+      "attributes": {
+        "selectedBy": "id"
+      }
+    }
+  ]
+}

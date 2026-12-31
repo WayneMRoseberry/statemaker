@@ -1,0 +1,10 @@
+{
+  "filters": [
+    {
+      "condition": "step > 0 && name == 'Action3'",
+      "attributes": {
+        "action": 3
+      }
+    }
+  ]
+}

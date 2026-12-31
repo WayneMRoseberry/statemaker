@@ -1,0 +1,10 @@
+{
+  "filters": [
+    {
+      "condition": "_stateId == 'S0'",
+      "attributes": {
+        "role": "start"
+      }
+    }
+  ]
+}

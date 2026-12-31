@@ -1,0 +1,13 @@
+{
+  "filters": [
+    {
+      "condition": "step >= 0",
+      "attributes": {
+        "ok": true
+      }
+    },
+    {
+      "condition": "doesNotExist == 1"
+    }
+  ]
+}

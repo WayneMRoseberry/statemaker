@@ -11,6 +11,9 @@ Source PRD: [prd-viewmachine-ui.md](prd-viewmachine-ui.md)
 - `src/StateMaker.Viewer/ViewerOptions.cs` - Parsed command-line options (model file path, `--port`, `--no-browser`) and the default port.
 - `src/StateMaker.Viewer/ViewerSession.cs` - Holds the viewer's current state on the server: the original model JSON, the model file name, the loaded filter definition and file name, the display mode, and the last error. Builds the graph to send to the browser.
 - `src/StateMaker.Viewer/GraphDto.cs` - Data sent to the browser: states (ID, variables, attributes, isStart, isMatch), transitions (source, target, rule name), counts (visible, total, matched) and messages.
+- `src/StateMaker.Viewer/ModelLoadException.cs` - Thrown when a file is not a state machine the viewer can show; its message is shown to the user.
+- `src/StateMaker.Viewer/FilterLoadException.cs` - Thrown when a filter file is invalid or cannot be evaluated on the current model; its message is shown to the user.
+- `src/StateMaker.Viewer/ApiMessages.cs` - Request and error bodies for the API endpoints.
 - `src/StateMaker.Viewer/wwwroot/index.html` - The viewer page: menu bar, graph area, detail panel, status line, filter dialog and save dialog.
 - `src/StateMaker.Viewer/wwwroot/css/viewer.css` - Page layout and styles.
 - `src/StateMaker.Viewer/wwwroot/js/viewer.js` - Browser code: calls the API, draws the graph with Cytoscape.js, and handles clicks, menus, dialogs and saving.
@@ -21,6 +24,7 @@ Source PRD: [prd-viewmachine-ui.md](prd-viewmachine-ui.md)
 - `src/StateMaker/ViewFilter.cs` - New class that takes a model, a filter definition and a display mode, and returns the visible state machine plus the set of matching state IDs. Contains all the display-mode logic so it can be unit tested without a browser.
 - `src/StateMaker/ViewMode.cs` - Enum of display modes: `ShowAll`, `Emphasize`, `ShowOnlyAllPaths`, `ShowOnlyShortestPath`, `Hide`.
 - `src/StateMaker/ShortestPathFilter.cs` - New class for "Show only → Show shortest path only": keeps the starting state, the reachable matching states, and the states on one shortest path from the start to each of them.
+- `src/StateMaker/MermaidExportOptions.cs` - The optional settings for `MermaidExporter`.
 - `src/StateMaker/MermaidExporter.cs` - Add optional settings so the viewer's Mermaid output matches the screen: state-ID-only labels, and a set of state IDs to style as emphasized (red, bold) using `classDef` and `class` lines.
 
 ### Tests (in the existing `src/StateMaker.Tests/` project)
@@ -38,6 +42,7 @@ Source PRD: [prd-viewmachine-ui.md](prd-viewmachine-ui.md)
 - `docs/statemaker-viewer-usage.md` - New user guide for the viewer.
 - `docs/architecture/viewer-architecture.md` - New architecture notes: server/browser split, API endpoints, display-mode logic.
 - `README.md` and `docs/README.md` - Link to the viewer docs.
+- `samples/large-build.json` - Build definition for a 528-state model, used to check that large models stay usable.
 
 ### Notes
 
@@ -83,91 +88,103 @@ Task order follows the PRD's guidance: the viewer is runnable from task 1.0 onwa
   - [x] 1.14 Add `ViewerSessionTests` for loading a valid model and for the `GraphDto` contents (start state flag, transition rule names, variables).
   - [x] 1.15 Manual check: run the viewer on a sample machine file from `src/StateMaker.Tests/sampledata/` and confirm the graph appears in the browser.
 
-- [ ] 2.0 Add the state detail panel and zoom controls
-  - [ ] 2.1 Add a right-hand side panel to `index.html` that is hidden by default.
-  - [ ] 2.2 When a node is clicked, show the panel with the state ID, a **Variables** section listing every variable, and an **Attributes** section that appears only when the state has attributes.
-  - [ ] 2.3 Format values so their type is clear: strings in quotes, numbers and booleans as plain values, and `null` as `null`. Make sure variable names and values are inserted as text, not HTML.
-  - [ ] 2.4 Add a close button to the panel. Clicking another node replaces the panel contents. Clicking an empty part of the graph does not close the panel.
-  - [ ] 2.5 Give the selected node a blue outline, and remove it when the panel closes or another node is selected.
-  - [ ] 2.6 Add **Zoom In**, **Zoom Out** and **Fit to Screen** buttons in a corner of the graph area.
-  - [ ] 2.7 Show the status line in the PRD requirement 37 format without a filter: "Showing 40 of 40 states · 52 of 52 transitions", using the visible and total counts from `GraphDto`.
-  - [ ] 2.8 Manual check: click several states and compare the panel with the model JSON file; try the zoom buttons.
+- [x] 2.0 Add the state detail panel and zoom controls
+  - [x] 2.1 Add a right-hand side panel to `index.html` that is hidden by default.
+  - [x] 2.2 When a node is clicked, show the panel with the state ID, a **Variables** section listing every variable, and an **Attributes** section that appears only when the state has attributes.
+  - [x] 2.3 Format values so their type is clear: strings in quotes, numbers and booleans as plain values, and `null` as `null`. Make sure variable names and values are inserted as text, not HTML.
+  - [x] 2.4 Add a close button to the panel. Clicking another node replaces the panel contents. (Clicking an empty part of the graph originally left the panel open; changed by 2.9.)
+  - [x] 2.5 Give the selected node a blue outline, and remove it when the panel closes or another node is selected.
+  - [x] 2.6 Add **Zoom In**, **Zoom Out** and **Fit to Screen** buttons in a corner of the graph area.
+  - [x] 2.7 Show the status line in the PRD requirement 37 format without a filter: "Showing 40 of 40 states · 52 of 52 transitions", using the visible and total counts from `GraphDto`.
+  - [x] 2.8 Manual check: click several states and compare the panel with the model JSON file; try the zoom buttons.
+  - [x] 2.9 Clicking the selected node again, or clicking outside a node, deselects it and closes the panel (PRD requirement 22). Panning and zooming keep the selection.
 
-- [ ] 3.0 Add the Load Model menu and handle model errors
-  - [ ] 3.1 Allow starting with no file argument. `GET /api/graph` then returns an empty graph, and the page shows "No model loaded. Use Load Model to open a state machine file." in the graph area.
-  - [ ] 3.2 Add `ViewerSession.LoadModelFromJson(fileName, content)`. It must import into a temporary variable first and replace the current model only if the import succeeds, so a failed load keeps the previous model.
-  - [ ] 3.3 Loading a model successfully must clear any loaded filter and set the display mode back to Show All.
-  - [ ] 3.4 Add the endpoint `POST /api/model` that receives the file name and file content and returns the new graph on success, or an error message with HTTP 400 on failure.
-  - [ ] 3.5 Connect the **Load Model** menu item to a hidden `<input type="file" accept=".json">`. Read the chosen file in the browser, post it, redraw the graph and fit it to the screen. Close the detail panel.
-  - [ ] 3.6 Show the model file name in the menu bar.
-  - [ ] 3.7 Show errors in a visible message area (not only in the browser console) for: invalid JSON, a JSON file that is not a state machine, and an empty file.
-  - [ ] 3.8 At startup, if the command-line file is missing or invalid, print the error to the console, keep the server running, and show the same error on the page.
-  - [ ] 3.9 Add `ViewerSessionTests` for: loading a second model, a failed load keeping the previous model, a missing file at startup, and a model load clearing the filter.
-  - [ ] 3.10 Manual check: start with no file, load a model, then try loading a non-model JSON file and confirm the first model stays on screen.
+- [x] 3.0 Add the Load Model menu and handle model errors
+  - [x] 3.1 Allow starting with no file argument. `GET /api/graph` then returns an empty graph, and the page shows "No model loaded. Use Load Model to open a state machine file." in the graph area.
+  - [x] 3.2 Add `ViewerSession.LoadModelFromJson(fileName, content)`. It must import into a temporary variable first and replace the current model only if the import succeeds, so a failed load keeps the previous model.
+  - [x] 3.3 Loading a model successfully must clear any loaded filter and set the display mode back to Show All.
+  - [x] 3.4 Add the endpoint `POST /api/model` that receives the file name and file content and returns the new graph on success, or an error message with HTTP 400 on failure.
+  - [x] 3.5 Connect the **Load Model** menu item to a hidden `<input type="file" accept=".json">`. Read the chosen file in the browser, post it, redraw the graph and fit it to the screen. Close the detail panel.
+  - [x] 3.6 Show the model file name in the menu bar.
+  - [x] 3.7 Show errors in a visible message area (not only in the browser console) for: invalid JSON, a JSON file that is not a state machine, and an empty file.
+  - [x] 3.8 At startup, if the command-line file is missing or invalid, print the error to the console, keep the server running, and show the same error on the page.
+  - [x] 3.9 Add `ViewerSessionTests` for: loading a second model, a failed load keeping the previous model, a missing file at startup, and a model load clearing the filter.
+  - [x] 3.10 Manual check: start with no file, load a model, then try loading a non-model JSON file and confirm the first model stays on screen.
 
-- [ ] 4.0 Add the Filter screen with Emphasize and Show All modes
-  - [ ] 4.1 Create the `ViewMode` enum with `ShowAll`, `Emphasize`, `ShowOnlyAllPaths`, `ShowOnlyShortestPath` and `Hide`.
-  - [ ] 4.2 Create `ViewFilter` with a method that takes the original model JSON, a `FilterDefinition` and a `ViewMode`, and returns the visible `StateMachine` and the set of matching state IDs. It must re-import a fresh copy with `JsonImporter` and use `FilterEngine.Apply` to find matches. Implement only `ShowAll` (return the unfiltered copy, no matches) and `Emphasize` (return the filtered copy with attributes, all states visible) in this task.
-  - [ ] 4.3 Add `ViewFilterTests` for `ShowAll` and `Emphasize`, including that the original model is unchanged and that attributes appear only on matching states.
-  - [ ] 4.4 Add `ViewerSession.LoadFilter(fileName, content)` using `FilterDefinitionLoader.LoadFromJson`. Run the filter once while loading, so condition errors (such as an undefined variable) are reported at load time. On any error, keep the previous filter and mode unchanged.
-  - [ ] 4.5 Set the mode on a successful filter load (PRD requirement 32): if no filter was loaded before, set it to `Emphasize`; if a filter was already loaded, keep the current mode.
-  - [ ] 4.6 Add `ViewerSession.SetMode(mode)`. Setting a mode other than `ShowAll` with no filter loaded must return an error.
-  - [ ] 4.6a Add `ViewerSession.ClearFilter()`: unload the filter and its file name and set the mode to `ShowAll`. The next filter load then counts as a first load (mode `Emphasize`).
-  - [ ] 4.7 Update `GetGraph()` to use `ViewFilter`, set `isMatch` on matching states, and include the matched count and the filter file name.
-  - [ ] 4.8 Add endpoints `POST /api/filter` (file name and content), `POST /api/mode` (mode name) and `POST /api/filter/clear`. Each returns the new graph or an error with HTTP 400.
-  - [ ] 4.9 Build the filter dialog from PRD section 6: the current filter file name or "No filter loaded", a **Choose file** button, the display-mode radio buttons (Show Only with its sub-options **Show all paths to state** and **Show shortest path only**, Hide, Emphasize, Show All), **Clear filter**, and **Cancel** / **Apply**. Disable the mode options and **Clear filter** until a filter is loaded. For now, also disable the modes that tasks 5.0 and 6.0 add.
-  - [ ] 4.9a Choosing a filter file loads it right away and redraws the graph (PRD requirement 29a). **Apply** applies the selected display mode. **Cancel** closes the dialog without applying a changed mode choice; it does not unload a file that was just chosen. **Clear filter** calls `POST /api/filter/clear` and updates the dialog to "No filter loaded".
-  - [ ] 4.10 Style matching states in `Emphasize` mode with a red outline and bold label text. Write the styling so tasks 5.0 and 6.0 can reuse it for the Show Only modes.
-  - [ ] 4.11 Update the status line when a filter is active, in the PRD requirement 37 format: "Showing 40 of 40 states · 52 of 52 transitions · 3 matched filter".
-  - [ ] 4.12 When a filter matches no states, show "Filter matched 0 states." in the message area.
-  - [ ] 4.13 Show filter errors (file not valid JSON, rule missing `condition`, condition fails to evaluate) in the message area with the error text from the library.
-  - [ ] 4.14 Fit the graph to the screen after every filter load, mode change and filter clear. If the detail panel is open (PRD requirement 22a): close it when its state is no longer visible; otherwise refresh it so attributes appear or disappear with the mode.
-  - [ ] 4.15 Add `ViewerSessionTests` for: loading a filter, `Emphasize` on the first load, loading a second filter while in a non-default mode keeps that mode, a bad filter keeping the previous filter, switching to `ShowAll` and back without reloading the file, setting a mode with no filter loaded, clearing the filter, and a load after clearing using `Emphasize`.
-  - [ ] 4.16 Manual check: load a sample model and a filter, check the red/bold states, switch to Show All and back, load a second filter, then use **Clear filter**.
+- [x] 4.0 Add the Filter screen with Emphasize and Show All modes
+  - [x] 4.1 Create the `ViewMode` enum with `ShowAll`, `Emphasize`, `ShowOnlyAllPaths`, `ShowOnlyShortestPath` and `Hide`.
+  - [x] 4.2 Create `ViewFilter` with a method that takes the original model JSON, a `FilterDefinition` and a `ViewMode`, and returns the visible `StateMachine` and the set of matching state IDs. It must re-import a fresh copy with `JsonImporter` and use `FilterEngine.Apply` to find matches. Implement only `ShowAll` (return the unfiltered copy, no matches) and `Emphasize` (return the filtered copy with attributes, all states visible) in this task.
+  - [x] 4.3 Add `ViewFilterTests` for `ShowAll` and `Emphasize`, including that the original model is unchanged and that attributes appear only on matching states.
+  - [x] 4.4 Add `ViewerSession.LoadFilter(fileName, content)` using `FilterDefinitionLoader.LoadFromJson`. Run the filter once while loading, so condition errors (such as an undefined variable) are reported at load time. On any error, keep the previous filter and mode unchanged.
+  - [x] 4.5 Set the mode on a successful filter load (PRD requirement 32): if no filter was loaded before, set it to `Emphasize`; if a filter was already loaded, keep the current mode.
+  - [x] 4.6 Add `ViewerSession.SetMode(mode)`. Setting a mode other than `ShowAll` with no filter loaded must return an error.
+  - [x] 4.6a Add `ViewerSession.ClearFilter()`: unload the filter and its file name and set the mode to `ShowAll`. The next filter load then counts as a first load (mode `Emphasize`).
+  - [x] 4.7 Update `GetGraph()` to use `ViewFilter`, set `isMatch` on matching states, and include the matched count and the filter file name.
+  - [x] 4.8 Add endpoints `POST /api/filter` (file name and content), `POST /api/mode` (mode name) and `POST /api/filter/clear`. Each returns the new graph or an error with HTTP 400.
+  - [x] 4.9 Build the filter dialog from PRD section 6: the current filter file name or "No filter loaded", a **Choose file** button, the display-mode radio buttons (Show Only with its sub-options **Show all paths to state** and **Show shortest path only**, Hide, Emphasize, Show All), **Clear filter**, and **Cancel** / **Apply**. Disable the mode options and **Clear filter** until a filter is loaded. For now, also disable the modes that tasks 5.0 and 6.0 add.
+  - [x] 4.9a Choosing a filter file loads it right away and redraws the graph (PRD requirement 29a). **Apply** applies the selected display mode. **Cancel** closes the dialog without applying a changed mode choice; it does not unload a file that was just chosen. **Clear filter** calls `POST /api/filter/clear` and updates the dialog to "No filter loaded".
+  - [x] 4.10 Style matching states in `Emphasize` mode with a red outline and bold label text. Write the styling so tasks 5.0 and 6.0 can reuse it for the Show Only modes.
+  - [x] 4.11 Update the status line when a filter is active, in the PRD requirement 37 format: "Showing 40 of 40 states · 52 of 52 transitions · 3 matched filter".
+  - [x] 4.12 When a filter matches no states, show "Filter matched 0 states." in the message area.
+  - [x] 4.13 Show filter errors (file not valid JSON, rule missing `condition`, condition fails to evaluate) in the message area with the error text from the library.
+  - [x] 4.14 Fit the graph to the screen after every filter load, mode change and filter clear. If the detail panel is open (PRD requirement 22a): close it when its state is no longer visible; otherwise refresh it so attributes appear or disappear with the mode.
+  - [x] 4.15 Add `ViewerSessionTests` for: loading a filter, `Emphasize` on the first load, loading a second filter while in a non-default mode keeps that mode, a bad filter keeping the previous filter, switching to `ShowAll` and back without reloading the file, setting a mode with no filter loaded, clearing the filter, a load after clearing using `Emphasize`, and a model load clearing the filter and mode.
+  - [x] 4.16 Manual check: load a sample model and a filter, check the red/bold states, switch to Show All and back, load a second filter, then use **Clear filter**.
+  - [x] 4.17 Show the loaded filter's rules (PRD requirements 29c and 29d).
+    - [x] 4.17a Add `ViewFilter.CountMatchesPerRule`, which counts the states each rule matches on its own, with tests for overlapping rules, a rule with no matches, and a filter with no rules.
+    - [x] 4.17b Include the rules (condition, attributes, match count) in `GraphDto` in every display mode, and none when no filter is loaded. Add `ViewerSessionTests` for this.
+    - [x] 4.17c Show the rules as a read-only list in the filter dialog, inserting conditions and attributes as text, not HTML. Show "This filter has no rules." for an empty filter.
+    - [x] 4.17d Show the filter file name next to the model name in the menu bar, with "(off)" in Show All mode.
+    - [x] 4.17e Manual check: load `filter_multiple_rules.json`, `filter_attribute_types.json`, `filter_no_attributes.json` and `filter_empty_rules.json` and compare the dialog with the files.
 
-- [ ] 5.0 Add the Show Only → Show all paths to state mode and the Hide mode
-  - [ ] 5.1 In `ViewFilter`, implement `ShowOnlyAllPaths` with the existing `PathFilter`: show the matching states plus every state and transition on any path from the starting state to a matching state. Matching states that cannot be reached from the start are left out (PRD requirement 30c). Return the matching state IDs that are visible, so the browser can emphasize them.
-  - [ ] 5.2 Add `ViewFilterTests` for `ShowOnlyAllPaths`: branching and merging graphs (every path is kept), cycles, the start state itself matching, 0 matches (empty graph), only unreachable matches (empty graph), and results equal to `PathFilter` output.
-  - [ ] 5.3 In `ViewFilter`, implement `Hide`: remove every matching state and every transition to or from a matching state. Following PRD requirements 30 and 30e, the starting state is hidden too if it matches, and the result has no start marker.
-  - [ ] 5.4 Add `ViewFilterTests` for `Hide`: 0 matches (full graph), every state matching (empty graph), and the starting state matching.
-  - [ ] 5.5 Make sure states left disconnected in Hide mode still appear and the dagre layout places them without overlapping.
-  - [ ] 5.6 Enable **Show Only**, its **Show all paths to state** sub-option, and **Hide** in the filter dialog. Enable the Show Only sub-options only when Show Only is selected, and select **Show all paths to state** by default. Keep **Show shortest path only** disabled until task 6.0.
-  - [ ] 5.7 In `ShowOnlyAllPaths` mode, draw matching states with the red outline and bold label from task 4.10. States shown only because they are on a path keep the normal style (PRD requirement 30d).
-  - [ ] 5.8 When Show Only produces an empty graph, show "Filter matched 0 states." inside the graph area.
-  - [ ] 5.9 Status line: use the PRD requirement 37 format for every mode, for example "Showing 12 of 40 states · 15 of 52 transitions · 3 matched filter".
-  - [ ] 5.10 Manual check: on a branching sample model with a filter that matches a few deep states, try Show all paths to state and Hide. Compare Show all paths to state with the output of `statemaker.console filter`, and confirm matches are red and bold while the states on the way to them are not.
+- [x] 5.0 Add the Show Only → Show all paths to state mode and the Hide mode
+  - [x] 5.1 In `ViewFilter`, implement `ShowOnlyAllPaths` with the existing `PathFilter`: show the matching states plus every state and transition on any path from the starting state to a matching state. Matching states that cannot be reached from the start are left out (PRD requirement 30c). Return the matching state IDs that are visible, so the browser can emphasize them.
+  - [x] 5.2 Add `ViewFilterTests` for `ShowOnlyAllPaths`: branching and merging graphs (every path is kept), cycles, the start state itself matching, 0 matches (empty graph), only unreachable matches (empty graph), and results equal to `PathFilter` output.
+  - [x] 5.3 In `ViewFilter`, implement `Hide`: remove every matching state and every transition to or from a matching state. Following PRD requirements 30 and 30e, the starting state is hidden too if it matches, and the result has no start marker.
+  - [x] 5.4 Add `ViewFilterTests` for `Hide`: 0 matches (full graph), every state matching (empty graph), and the starting state matching.
+  - [x] 5.5 Make sure states left disconnected in Hide mode still appear and the dagre layout places them without overlapping.
+  - [x] 5.6 Enable **Show Only**, its **Show all paths to state** sub-option, and **Hide** in the filter dialog. Enable the Show Only sub-options only when Show Only is selected, and select **Show all paths to state** by default. Keep **Show shortest path only** disabled until task 6.0.
+  - [x] 5.7 In `ShowOnlyAllPaths` mode, draw matching states with the red outline and bold label from task 4.10. States shown only because they are on a path keep the normal style (PRD requirement 30d).
+  - [x] 5.8 When Show Only produces an empty graph, show "Filter matched 0 states." inside the graph area. If states matched but none can be reached from the start, say that instead. When Hide empties the graph, say that every state matched.
+  - [x] 5.9 Status line: use the PRD requirement 37 format for every mode, for example "Showing 12 of 40 states · 15 of 52 transitions · 3 matched filter".
+  - [x] 5.10 Manual check: on a branching sample model with a filter that matches a few deep states, try Show all paths to state and Hide. Compare Show all paths to state with the output of `statemaker.console filter`, and confirm matches are red and bold while the states on the way to them are not.
 
-- [ ] 6.0 Add the Show Only → Show shortest path only mode
-  - [ ] 6.1 Create `ShortestPathFilter`: run a breadth-first search from the starting state, record each state's parent, and keep the starting state, each reachable matching state, and the states on the shortest path from the start to each of them. Keep only the transitions along those paths.
-  - [ ] 6.2 When two shortest paths to a match have the same length, choose one consistently (for example, the first one found by following transitions in model order), so the result is the same on every run.
-  - [ ] 6.3 Handle the same cases as `PathFilter` (PRD requirement 30c): leave out matching states that cannot be reached from the starting state, and return an empty state machine when no matching state is reachable (including when nothing matches).
-  - [ ] 6.4 Add `ShortestPathFilterTests` for: a linear chain, branches, two paths of different length merging at a match (only the shorter one is kept), two equal-length paths (the same one is chosen every run), cycles, the start state itself matching, an unreachable matching state (left out), only unreachable matches (empty result), and no matches (empty result).
-  - [ ] 6.5 In `ViewFilter`, implement `ShowOnlyShortestPath` with `ShortestPathFilter`, returning the visible matching state IDs as in task 5.1.
-  - [ ] 6.6 Add `ViewFilterTests` for `ShowOnlyShortestPath`, including a check, on every `machine_*.json` sample with several filters, that its states are always a subset of the `ShowOnlyAllPaths` states for the same model and filter.
-  - [ ] 6.7 Enable the **Show shortest path only** sub-option in the filter dialog. Switching between the two sub-options must not require reloading the filter file.
-  - [ ] 6.8 In `ShowOnlyShortestPath` mode, draw matching states red and bold, and path states in the normal style, as in task 5.7.
-  - [ ] 6.9 Manual check: on a sample model with several routes to the same state (for example a `loopback` or `merge` sample), compare Show all paths to state with Show shortest path only.
+- [x] 6.0 Add the Show Only → Show shortest path only mode
+  - [x] 6.1 Create `ShortestPathFilter`: run a breadth-first search from the starting state, record each state's parent, and keep the starting state, each reachable matching state, and the states on the shortest path from the start to each of them. Keep only the transitions along those paths.
+  - [x] 6.2 When two shortest paths to a match have the same length, choose one consistently (for example, the first one found by following transitions in model order), so the result is the same on every run.
+  - [x] 6.3 Handle the same cases as `PathFilter` (PRD requirement 30c): leave out matching states that cannot be reached from the starting state, and return an empty state machine when no matching state is reachable (including when nothing matches).
+  - [x] 6.4 Add `ShortestPathFilterTests` for: a linear chain, branches, two paths of different length merging at a match (only the shorter one is kept), two equal-length paths (the same one is chosen every run), cycles, the start state itself matching, an unreachable matching state (left out), only unreachable matches (empty result), and no matches (empty result).
+  - [x] 6.5 In `ViewFilter`, implement `ShowOnlyShortestPath` with `ShortestPathFilter`, returning the visible matching state IDs as in task 5.1.
+  - [x] 6.6 Add `ViewFilterTests` for `ShowOnlyShortestPath`, including a check, on every `machine_*.json` sample with several filters, that its states are always a subset of the `ShowOnlyAllPaths` states for the same model and filter.
+  - [x] 6.7 Enable the **Show shortest path only** sub-option in the filter dialog. Switching between the two sub-options must not require reloading the filter file.
+  - [x] 6.8 In `ShowOnlyShortestPath` mode, draw matching states red and bold, and path states in the normal style, as in task 5.7.
+  - [x] 6.9 Manual check: on a sample model with several routes to the same state (for example a `loopback` or `merge` sample), compare Show all paths to state with Show shortest path only.
 
-- [ ] 7.0 Add Save As Mermaid and JPG
-  - [ ] 7.1 Add optional settings to `MermaidExporter` (for example a `MermaidExportOptions` class passed to the constructor) so the viewer's output matches the screen (PRD requirement 41):
+- [x] 7.0 Add Save As Mermaid and JPG
+  - [x] 7.1 Add optional settings to `MermaidExporter` (for example a `MermaidExportOptions` class passed to the constructor) so the viewer's output matches the screen (PRD requirement 41):
     - a **state-ID-only labels** setting that leaves variables and attributes out of node labels;
     - an `ISet<string>? EmphasizedStateIds` setting that adds `classDef emphasized stroke:#ff0000,stroke-width:3px,font-weight:bold` and a `class S1,S4 emphasized` line.
 
-    Output without these settings must stay exactly the same as today, so the console commands are unchanged.
-  - [ ] 7.2 Add tests for the new settings: ID-only labels; no emphasized states, one, several, and an emphasized ID not in the machine (ignored); both settings together; and the default output unchanged.
-  - [ ] 7.3 Add the endpoint `GET /api/export/mermaid` that exports the currently visible state machine with ID-only labels. It passes the matching IDs whenever matches are emphasized on screen (`Emphasize`, `ShowOnlyAllPaths` and `ShowOnlyShortestPath`; PRD requirement 42). It returns the result as a file download named `<model name>.mmd`.
-  - [ ] 7.4 Add a **Save As** menu with **Mermaid** and **JPG** items. Mermaid downloads from the endpoint.
-  - [ ] 7.5 Build a small JPG save dialog with a **Scale** setting (1×, 2× or 3×; default 2×) so labels stay readable (PRD requirement 40a), and a **Save** button.
-  - [ ] 7.6 Save the JPG in the browser with `cy.jpg({ full: true, scale, bg: '#ffffff', output: 'blob' })` and download it as `<model name>.jpg`. Hide the blue selected-node outline before exporting and restore it afterwards.
-  - [ ] 7.7 Disable **Save As** when no model is loaded or the visible graph is empty.
-  - [ ] 7.8 Manual check: zoom into one corner and save a JPG, then confirm the image contains the whole graph. Save Mermaid in Emphasize mode and in a Show Only mode and render it (for example at mermaid.live) to confirm the labels show state IDs only and the matches are red and bold.
+    - a **quoted rule names** setting, used by the viewer, so that rule names with characters such as `(` or `|` still render;
+    - an **oval states** setting, used by the viewer, that draws states with Mermaid's stadium shape instead of rectangles.
 
-- [ ] 8.0 Verify against the console and write documentation
-  - [ ] 8.1 Add `ViewerConsistencyTests`: for each sample model and a set of filter files, check that the matching state IDs equal the IDs from `statemaker.console filter --list`, and that the `ShowOnlyAllPaths` states and transitions equal the output of `statemaker.console filter`.
-  - [ ] 8.2 Add a test that switching from each mode back to `ShowAll` returns the same states, transitions and variables as the originally loaded model.
-  - [ ] 8.3 Add a test that every `machine_*.json` sample file loads into `ViewerSession` without errors.
-  - [ ] 8.4 Generate a model with at least 500 states (using a build definition from `samples/` or `sampledata/`, or a new one), then check by hand that loading, filtering, panning and zooming have no noticeable delays. Record the result in the architecture doc.
-  - [ ] 8.5 Write `docs/statemaker-viewer-usage.md`: how to start the viewer, command-line options, loading models, the filter modes, and saving.
-  - [ ] 8.6 Write `docs/architecture/viewer-architecture.md`: the server/browser split, the API endpoints, `ViewFilter` and display modes (including how Show shortest path only breaks ties, and that both Show Only options leave out unreachable matches), the filter-loading rules (first load uses Emphasize, later loads keep the mode, Clear filter), and why filters run on a fresh copy of the model.
-  - [ ] 8.7 Add links to the new docs in `README.md` and `docs/README.md`.
-  - [ ] 8.8 Run `dotnet build --configuration Release --warnaserror` and `dotnet test`, and check that the CI coverage threshold still passes.
+    Output without these settings must stay exactly the same as today, so the console commands are unchanged.
+  - [x] 7.2 Add tests for the new settings: ID-only labels; no emphasized states, one, several, and an emphasized ID not in the machine (ignored); both settings together; and the default output unchanged.
+  - [x] 7.3 Add the endpoint `GET /api/export/mermaid` that exports the currently visible state machine with ID-only labels. It passes the matching IDs whenever matches are emphasized on screen (`Emphasize`, `ShowOnlyAllPaths` and `ShowOnlyShortestPath`; PRD requirement 42). It returns the result as a file download named `<model name>.mmd`.
+  - [x] 7.4 Add a **Save As** menu with **Mermaid** and **JPG** items. Mermaid downloads from the endpoint.
+  - [x] 7.5 Build a small JPG save dialog with a **Scale** setting (1×, 2× or 3×; default 2×) so labels stay readable (PRD requirement 40a), and a **Save** button.
+  - [x] 7.6 Save the JPG in the browser with `cy.jpg({ full: true, scale, bg: '#ffffff', output: 'blob' })` and download it as `<model name>.jpg`. Hide the blue selected-node outline before exporting and restore it afterwards.
+  - [x] 7.7 Disable **Save As** when no model is loaded or the visible graph is empty.
+  - [x] 7.8 Manual check: zoom into one corner and save a JPG, then confirm the image contains the whole graph. Save Mermaid in Emphasize mode and in a Show Only mode and render it (for example at mermaid.live) to confirm the labels show state IDs only and the matches are red and bold.
+  - [x] 7.9 Open the standard save dialog (`showSaveFilePicker`) for both formats, so the user chooses the file name and location (PRD requirement 43). Fall back to a normal download in browsers without it (Firefox and Safari).
+  - [x] 7.10 Refuse JPG images over 50 million pixels, because larger ones could make the page hang.
+
+- [x] 8.0 Verify against the console and write documentation
+  - [x] 8.1 Add `ViewerConsistencyTests`: for each sample model and a set of filter files, check that the matching state IDs equal the IDs from `statemaker.console filter --list`, and that the `ShowOnlyAllPaths` states and transitions equal the output of `statemaker.console filter`.
+  - [x] 8.2 Add a test that switching from each mode back to `ShowAll` returns the same states, transitions and variables as the originally loaded model.
+  - [x] 8.3 Add a test that every `machine_*.json` sample file loads into `ViewerSession` without errors, except `machine_empty_states.json` and `machine_invalid_nonexistent_nodes_in_transitions.json`, which are invalid on purpose and must be rejected.
+  - [x] 8.4 Generate a model with at least 500 states (using a build definition from `samples/` or `sampledata/`, or a new one), then check by hand that loading, filtering, panning and zooming have no noticeable delays. Record the result in the architecture doc. (Measured with `samples/large-build.json`, 528 states, in headless Chrome. Drawing took 4.4–5.2 seconds, so the layout was made faster.)
+  - [x] 8.5 Write `docs/statemaker-viewer-usage.md`: how to start the viewer, command-line options, loading models, the filter modes, and saving.
+  - [x] 8.6 Write `docs/architecture/viewer-architecture.md`: the server/browser split, the API endpoints, `ViewFilter` and display modes (including how Show shortest path only breaks ties, and that both Show Only options leave out unreachable matches), the filter-loading rules (first load uses Emphasize, later loads keep the mode, Clear filter), and why filters run on a fresh copy of the model.
+  - [x] 8.7 Add links to the new docs in `README.md` and `docs/README.md`.
+  - [x] 8.8 Run `dotnet build --configuration Release --warnaserror` and `dotnet test`, and check that the CI coverage threshold still passes.

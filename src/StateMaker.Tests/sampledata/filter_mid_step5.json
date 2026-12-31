@@ -1,0 +1,10 @@
+{
+  "filters": [
+    {
+      "condition": "step == 5",
+      "attributes": {
+        "position": "middle"
+      }
+    }
+  ]
+}

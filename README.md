@@ -23,6 +23,14 @@ statemaker export machine.json --format graphml -o machine.graphml
 
 For complete command-line usage, file format reference, and input validation rules, see the **[Console Usage Guide](/docs/statemaker-console-usage.md)**.
 
+To look at a state machine as an interactive graph in your browser, use the viewer:
+
+```bash
+dotnet run --project src/StateMaker.Viewer -- machine.json
+```
+
+See the **[Viewer Usage Guide](/docs/statemaker-viewer-usage.md)**.
+
 ## Key Features
 
 - **Automatic State Discovery**: Generate all reachable states from transformation rules
@@ -98,6 +106,7 @@ var stateMachine = builder.Build(initialState, rules, config);
 
 ### Documentation
 - **[Console Usage Guide](/docs/statemaker-console-usage.md)** - Command-line usage, file formats, and input validation rules
+- **[Viewer Usage Guide](/docs/statemaker-viewer-usage.md)** - Viewing, filtering and saving state machines in the browser
 - **[Developer Documentation](/docs/README.md)** - Architecture guides and design documents
 - **[Declarative Rules Architecture](/docs/architecture/declarative-rules.md)** - How declarative rules work
 - **[Product Requirements Document](/tasks/prd-state-machine-builder.md)** - Complete PRD with requirements, user stories, and technical specifications
@@ -150,6 +159,7 @@ See the [Developer Documentation](/docs/README.md) for detailed examples and gui
 /src
   /StateMaker            # Core library
   /StateMaker.Console    # Command-line application
+  /StateMaker.Viewer     # Browser-based viewer
   /StateMaker.Tests      # Unit and end-to-end tests
 ```
 

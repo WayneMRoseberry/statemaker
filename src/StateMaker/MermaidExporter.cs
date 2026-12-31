@@ -5,6 +5,19 @@ namespace StateMaker;
 
 public class MermaidExporter : IStateMachineExporter
 {
+    private readonly MermaidExportOptions _options;
+
+    public MermaidExporter()
+        : this(new MermaidExportOptions())
+    {
+    }
+
+    public MermaidExporter(MermaidExportOptions options)
+    {
+        ArgumentNullException.ThrowIfNull(options);
+        _options = options;
+    }
+
     public string Export(StateMachine stateMachine, ExportType exportType = ExportType.Default, bool includeStateVariables = false)
     {
         ArgumentNullException.ThrowIfNull(stateMachine);
@@ -16,11 +29,14 @@ public class MermaidExporter : IStateMachineExporter
         sb.AppendLine("flowchart TD");
 
         // State definitions with labels
+        var (open, close) = _options.OvalStates ? ("([", "])") : ("[", "]");
         foreach (var kvp in stateMachine.States)
         {
-            var label = BuildStateLabel(kvp.Key, kvp.Value);
+            var label = _options.StateIdLabelsOnly
+                ? EscapeHtml(kvp.Key)
+                : BuildStateLabel(kvp.Key, kvp.Value);
             sb.AppendLine(CultureInfo.InvariantCulture,
-                $"    {kvp.Key}[\"{label}\"]");
+                $"    {kvp.Key}{open}\"{label}\"{close}");
         }
 
         // Starting state indicator
@@ -34,8 +50,22 @@ public class MermaidExporter : IStateMachineExporter
         // Transitions
         foreach (var transition in stateMachine.Transitions)
         {
+            var ruleName = _options.QuoteRuleNames
+                ? $"\"{EscapeHtml(transition.RuleName)}\""
+                : transition.RuleName;
             sb.AppendLine(CultureInfo.InvariantCulture,
-                $"    {transition.SourceStateId} -->|{transition.RuleName}| {transition.TargetStateId}");
+                $"    {transition.SourceStateId} -->|{ruleName}| {transition.TargetStateId}");
+        }
+
+        // Emphasized states
+        if (_options.EmphasizedStateIds is { } emphasized)
+        {
+            var ids = stateMachine.States.Keys.Where(emphasized.Contains).ToList();
+            if (ids.Count > 0)
+            {
+                sb.AppendLine("    classDef emphasized stroke:#ff0000,stroke-width:3px,font-weight:bold");
+                sb.AppendLine(CultureInfo.InvariantCulture, $"    class {string.Join(',', ids)} emphasized");
+            }
         }
 
         return sb.ToString();

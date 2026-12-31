@@ -4,16 +4,27 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>StateMaker Viewer</title>
+  <link rel="icon" href="data:,">
   <link rel="stylesheet" href="css/viewer.css">
 </head>
 <body>
   <header id="menu-bar">
     <nav class="menu">
-      <button type="button" id="menu-load-model" disabled title="Coming soon">Load Model</button>
-      <button type="button" id="menu-filter" disabled title="Coming soon">Filter</button>
-      <button type="button" id="menu-save-as" disabled title="Coming soon">Save As &#9662;</button>
+      <button type="button" id="menu-load-model">Load Model</button>
+      <input type="file" id="model-file-input" accept=".json" hidden>
+      <button type="button" id="menu-filter" disabled>Filter</button>
+      <div class="menu-dropdown">
+        <button type="button" id="menu-save-as" aria-haspopup="true" aria-expanded="false" disabled>Save As &#9662;</button>
+        <div id="save-as-items" class="dropdown-items" hidden>
+          <button type="button" id="save-mermaid">Mermaid</button>
+          <button type="button" id="save-jpg">JPG&hellip;</button>
+        </div>
+      </div>
     </nav>
-    <span id="model-file-name"></span>
+    <div class="file-names">
+      <span id="model-file-name"></span>
+      <span id="active-filter-name" hidden></span>
+    </div>
   </header>
 
   <div id="message-area" role="alert" hidden></div>
@@ -22,10 +33,79 @@
     <section id="graph-area">
       <div id="cy"></div>
       <div id="graph-placeholder" hidden></div>
+      <div id="zoom-controls" role="group" aria-label="Zoom">
+        <button type="button" id="zoom-in" title="Zoom in" aria-label="Zoom in">+</button>
+        <button type="button" id="zoom-out" title="Zoom out" aria-label="Zoom out">&minus;</button>
+        <button type="button" id="zoom-fit" title="Fit to screen">Fit</button>
+      </div>
     </section>
+
+    <aside id="detail-panel" aria-labelledby="detail-title" hidden>
+      <div class="detail-header">
+        <h2 id="detail-title"></h2>
+        <button type="button" id="detail-close" title="Close" aria-label="Close state details">&times;</button>
+      </div>
+      <section class="detail-section">
+        <h3>Variables</h3>
+        <dl id="detail-variables" class="value-list"></dl>
+        <p id="detail-no-variables" class="detail-empty" hidden>This state has no variables.</p>
+      </section>
+      <section id="detail-attributes-section" class="detail-section" hidden>
+        <h3>Attributes</h3>
+        <dl id="detail-attributes" class="value-list"></dl>
+      </section>
+    </aside>
   </main>
 
   <footer id="status-line" aria-live="polite"></footer>
+
+  <dialog id="jpg-dialog" class="dialog" aria-labelledby="jpg-title">
+    <h2 id="jpg-title">Save as JPG</h2>
+    <p>Saves the whole visible graph, whatever the zoom.</p>
+    <p id="jpg-message" class="dialog-message" role="alert" hidden></p>
+    <fieldset id="jpg-scale">
+      <legend>Scale</legend>
+      <label><input type="radio" name="scale" value="1"> 1&times;</label>
+      <label><input type="radio" name="scale" value="2" checked> 2&times;</label>
+      <label><input type="radio" name="scale" value="3"> 3&times;</label>
+    </fieldset>
+    <div class="dialog-buttons">
+      <span class="spacer"></span>
+      <button type="button" id="jpg-cancel">Cancel</button>
+      <button type="button" id="jpg-save" autofocus>Save&hellip;</button>
+    </div>
+  </dialog>
+
+  <dialog id="filter-dialog" class="dialog" aria-labelledby="filter-title">
+    <h2 id="filter-title">Filter</h2>
+    <div class="filter-file">
+      <span>Filter file: <strong id="filter-file-name">No filter loaded</strong></span>
+      <button type="button" id="filter-choose">Choose file&hellip;</button>
+      <input type="file" id="filter-file-input" accept=".json" hidden>
+    </div>
+    <p id="filter-message" class="dialog-message" role="alert" hidden></p>
+    <section id="filter-rules-section" aria-labelledby="filter-rules-title" hidden>
+      <h3 id="filter-rules-title">Rules <small>(a state matches if any rule is true)</small></h3>
+      <ol id="filter-rules"></ol>
+      <p id="filter-no-rules" class="detail-empty" hidden>This filter has no rules.</p>
+    </section>
+    <!-- Radio values are ViewMode names, except ShowOnly, whose sub-option gives the mode. -->
+    <fieldset id="filter-modes">
+      <legend>Display mode</legend>
+      <label><input type="radio" name="mode" value="ShowOnly"> Show only filtered items</label>
+      <label class="sub-option"><input type="radio" name="show-only" value="ShowOnlyAllPaths" checked> Show all paths to state</label>
+      <label class="sub-option"><input type="radio" name="show-only" value="ShowOnlyShortestPath"> Show shortest path only</label>
+      <label><input type="radio" name="mode" value="Hide"> Hide filtered items</label>
+      <label><input type="radio" name="mode" value="Emphasize"> Emphasize filtered items (red, bold)</label>
+      <label><input type="radio" name="mode" value="ShowAll"> Show all items (no filter)</label>
+    </fieldset>
+    <div class="dialog-buttons">
+      <button type="button" id="filter-clear">Clear filter</button>
+      <span class="spacer"></span>
+      <button type="button" id="filter-cancel">Cancel</button>
+      <button type="button" id="filter-apply">Apply</button>
+    </div>
+  </dialog>
 
   <script src="lib/cytoscape.min.js"></script>
   <script src="lib/cytoscape-dagre.js"></script>

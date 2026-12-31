@@ -15,18 +15,11 @@ public static class Program
         }
 
         var session = new ViewerSession();
-        if (options.ModelFilePath is not null)
+        if (options.ModelFilePath is not null
+            && !session.TryLoadStartupModel(options.ModelFilePath, out var loadError))
         {
-            try
-            {
-                session.LoadModelFromFile(options.ModelFilePath);
-            }
-            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException
-                or InvalidOperationException or JsonParseException or KeyNotFoundException
-                or StateDoesNotExistException or System.Text.Json.JsonException)
-            {
-                Console.Error.WriteLine($"Error loading '{options.ModelFilePath}': {ex.Message}");
-            }
+            // Keep going: the page shows the same error and lets the user load another file.
+            Console.Error.WriteLine($"Error: {loadError}");
         }
 
         var url = $"http://localhost:{options.Port}";
@@ -53,7 +46,13 @@ public static class Program
         return 0;
     }
 
-    private static WebApplication CreateApp(ViewerSession session, string url)
+    /// <summary>
+    /// Builds the viewer's web app: static page files plus the API endpoints.
+    /// <paramref name="configure"/> lets tests change the builder before the app is built,
+    /// for example to run the app on an in-memory test server.
+    /// </summary>
+    public static WebApplication CreateApp(ViewerSession session, string url,
+        Action<WebApplicationBuilder>? configure = null)
     {
         var builder = WebApplication.CreateBuilder(new WebApplicationOptions
         {
@@ -62,14 +61,83 @@ public static class Program
         });
         builder.Logging.SetMinimumLevel(Microsoft.Extensions.Logging.LogLevel.Warning);
         builder.WebHost.UseUrls(url);
+        configure?.Invoke(builder);
 
         var app = builder.Build();
         app.UseDefaultFiles();
-        app.UseStaticFiles();
+        app.UseStaticFiles(new StaticFileOptions
+        {
+            // Without this the browser may reuse a saved copy of the page or its scripts from
+            // an earlier run (or an older viewer version) without asking the server.
+            // "no-cache" makes it check every time; unchanged files still come back as 304.
+            OnPrepareResponse = ctx => ctx.Context.Response.Headers.CacheControl = "no-cache",
+        });
+
+        // API results change as models and filters are loaded; the browser must never reuse one.
+        app.Use((context, next) =>
+        {
+            if (context.Request.Path.StartsWithSegments("/api", StringComparison.OrdinalIgnoreCase))
+                context.Response.Headers.CacheControl = "no-store";
+            return next(context);
+        });
 
         app.MapGet("/api/graph", () => session.GetGraph());
+        app.MapPost("/api/model", (LoadFileRequest request) => LoadFile(session, request, session.LoadModelFromJson));
+        app.MapPost("/api/filter", (LoadFileRequest request) => LoadFile(session, request, session.LoadFilter));
+        app.MapPost("/api/filter/clear", () =>
+        {
+            session.ClearFilter();
+            return session.GetGraph();
+        });
+        app.MapPost("/api/mode", (SetModeRequest request) => SetMode(session, request));
+        app.MapGet("/api/export/mermaid", () => ExportMermaid(session));
 
         return app;
+    }
+
+    private static IResult LoadFile(ViewerSession session, LoadFileRequest request, Action<string, string> load)
+    {
+        if (string.IsNullOrEmpty(request.FileName) || request.Content is null)
+            return Results.BadRequest(new ErrorResponse("The request must include a file name and its content."));
+
+        try
+        {
+            load(request.FileName, request.Content);
+            return Results.Ok(session.GetGraph());
+        }
+        catch (Exception ex) when (ex is ModelLoadException or FilterLoadException)
+        {
+            return Results.BadRequest(new ErrorResponse($"Could not load '{request.FileName}': {ex.Message}"));
+        }
+    }
+
+    private static IResult SetMode(ViewerSession session, SetModeRequest request)
+    {
+        if (!Enum.TryParse<ViewMode>(request.Mode, out var mode) || !Enum.IsDefined(mode))
+            return Results.BadRequest(new ErrorResponse($"Unknown display mode '{request.Mode}'."));
+
+        try
+        {
+            session.SetMode(mode);
+            return Results.Ok(session.GetGraph());
+        }
+        catch (InvalidOperationException ex)
+        {
+            return Results.BadRequest(new ErrorResponse(ex.Message));
+        }
+    }
+
+    private static IResult ExportMermaid(ViewerSession session)
+    {
+        try
+        {
+            var (fileName, content) = session.ExportMermaid();
+            return Results.File(System.Text.Encoding.UTF8.GetBytes(content), "text/plain; charset=utf-8", fileName);
+        }
+        catch (InvalidOperationException ex)
+        {
+            return Results.BadRequest(new ErrorResponse(ex.Message));
+        }
     }
 
     private static void OpenBrowser(string url)

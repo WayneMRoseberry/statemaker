@@ -1,0 +1,128 @@
+# Viewer Architecture
+
+## Overview
+
+The viewer (`src/StateMaker.Viewer`) is a local web application with two parts:
+
+- A **server** (ASP.NET Core minimal API) that loads files, runs filters and keeps the current state.
+- A **browser page** (plain JavaScript and [Cytoscape.js](https://js.cytoscape.org/)) that draws the graph and handles clicks, menus and dialogs.
+
+Filters are evaluated only on the server, with the same library code as the console. The viewer therefore cannot disagree with `statemaker.console filter` about which states match. `ViewerConsistencyTests` checks this for every sample model with every sample filter.
+
+```mermaid
+flowchart LR
+    page["Browser page<br/>wwwroot/js/viewer.js"]
+    api["Endpoints<br/>Program.cs"]
+    session["ViewerSession<br/>model, filter, mode"]
+    filter["ViewFilter<br/>StateMaker library"]
+
+    page -->|"JSON request"| api
+    api --> session
+    session --> filter
+    api -->|"whole visible graph"| page
+```
+
+The server listens on `localhost` only. It is meant for one user: there is one `ViewerSession` per process, so two browser tabs share the same model and filter. Every public member of `ViewerSession` takes a lock.
+
+## Components
+
+| File | Role |
+|------|------|
+| `Program.cs` | Starts the server, opens the browser, maps the endpoints |
+| `ViewerOptions.cs` | Parses the command line |
+| `ViewerSession.cs` | Holds the model, filter and display mode; builds the graph and the Mermaid export |
+| `GraphDto.cs`, `ApiMessages.cs` | Data sent to and from the page |
+| `wwwroot/js/viewer.js` | Everything on the page |
+| `wwwroot/lib/` | Local copies of the graph libraries, so the viewer works offline |
+| `StateMaker/ViewFilter.cs` | Works out what is visible in each display mode |
+| `StateMaker/ShortestPathFilter.cs` | The shortest-path mode |
+
+`ViewFilter` is in the library and not in the viewer so that it can be tested without a server or a browser.
+
+## API Endpoints
+
+| Endpoint | Body | Purpose |
+|----------|------|---------|
+| `GET /api/graph` | | The current graph |
+| `POST /api/model` | `{ fileName, content }` | Load a model and unload any filter |
+| `POST /api/filter` | `{ fileName, content }` | Load a filter |
+| `POST /api/filter/clear` | | Unload the filter |
+| `POST /api/mode` | `{ mode }` | Change the display mode; `mode` is the name of a `ViewMode` value |
+| `GET /api/export/mermaid` | | The visible graph as a `.mmd` file |
+
+The first five return the whole visible graph (`GraphDto`), and the page redraws from it. The page keeps no filter logic of its own, so the two sides cannot get out of step.
+
+A request that cannot be carried out returns status 400 with `{ "error": "..." }` and leaves the session unchanged. The page sends the *content* of a file and not its path, because browsers do not reveal paths.
+
+The page runs requests that change the graph one at a time, in order. Without this, choosing **Apply** while a filter file was still loading could be lost.
+
+JPG files are made in the browser, because only the browser has the drawing.
+
+## Display Modes
+
+`ViewFilter.Apply(modelJson, filter, mode)` returns the visible state machine, the IDs of the visible matching states, and the number of matching states in the whole model.
+
+| `ViewMode` | Visible states | Matches emphasized |
+|------------|----------------|--------------------|
+| `ShowAll` | All; the filter is not evaluated | No |
+| `Emphasize` | All | Yes |
+| `ShowOnlyAllPaths` | Result of the existing `PathFilter` | Yes |
+| `ShowOnlyShortestPath` | Result of `ShortestPathFilter` | Yes |
+| `Hide` | All except the matches; may leave no starting state | No |
+
+**Unreachable matches.** Both Show Only modes leave out matching states that cannot be reached from the starting state. The status line still counts them, and when no match can be reached the page says so.
+
+**Shortest path ties.** `ShortestPathFilter` runs one breadth-first search from the starting state and remembers the transition that first reached each state. It then walks back from each match. When two paths are equally short, the one found first wins, following transitions in the order they have in the model. The result is therefore the same on every run.
+
+**Order.** `PathFilter` returns states in search order. `ViewFilter` puts them back in model order, because the layout uses the order to decide which transition of a cycle points backwards. Without this, the starting state could be drawn away from the top.
+
+## Why Filters Run on a Fresh Copy
+
+`FilterEngine` adds attributes directly to the states it is given. If it ran on the loaded model, attributes from one filter would still be there after switching to another filter or to Show All.
+
+So `ViewerSession` keeps the original JSON text, and `ViewFilter` imports it again on every call. Importing is fast compared with drawing, and it is simpler than copying or undoing changes. `ViewerConsistencyTests` checks that going from any mode to `ShowAll` gives back exactly the loaded model.
+
+## Filter Loading Rules
+
+- The first filter sets the mode to `Emphasize`, so the user sees an effect without losing any states.
+- Loading a filter while another is loaded keeps the current mode.
+- **Clear filter**, or loading a model, removes the filter and returns to `ShowAll`. The next filter counts as the first again.
+- A new filter is always evaluated once when it is loaded, even in `ShowAll`. A bad condition is then reported at once and not on a later mode change.
+- If loading fails, the previous filter and mode stay.
+
+## Drawing
+
+Dagre lays the graph out in rows from the starting state down. Two choices keep large graphs responsive:
+
+- **`ranker: 'tight-tree'`.** Dagre's default ranking method took most of the drawing time on large graphs. `tight-tree` was about six times faster on the 528-state model, and gave the same positions for all the sample models. The other fast method, `longest-path`, made some of them wider.
+- **No new layout for the same graph.** When a request returns the same states and transitions, for example between Emphasize and Show All, the page only updates colors and data.
+
+## Mermaid Export
+
+The viewer uses the library's `MermaidExporter` with `MermaidExportOptions`: state IDs only, oval states, quoted rule names and emphasized states. The options are off by default, so the console's output is unchanged.
+
+Two of them work around Mermaid itself. Its ellipse shape fails to render in version 11, so ovals use the "stadium" shape. Rule names with characters such as `(` or `|` break the diagram unless they are quoted.
+
+## Performance
+
+Measured on December 30, 2026 with `samples/large-build.json` (528 states, 992 transitions), in headless Chrome on Windows 10 with 4 logical processors and 16 GB of memory. Other programs were using most of the processor, so an idle computer should do better.
+
+| Action | Before the drawing changes | Now |
+|--------|------|-----|
+| Load the model | 4.4–5.2 s | 1.4–2.3 s |
+| Change mode, same states visible | up to 7.4 s | 0.5 s or less |
+| Change mode, 392–528 states visible, new layout | 0.9–5.2 s | 0.9–2.1 s |
+| Pan and zoom (typical time per frame) | not measured (pan), 17 ms (zoom) | 17 ms or less |
+
+Panning with the whole graph on screen had some slower frames, up to about 0.2 s.
+
+These times are from picking the file, or choosing **Apply**, to the finished drawing. Nearly all of it is the browser: the server took under 0.1 s per request for a 500-state model.
+
+**JPG size limit:** saving a JPG blocks the page while the image is drawn. A 210-state sample took 2–8 s, but at 2× (63 million pixels) and 3× it sometimes never finished when the computer was busy and short of memory. The viewer therefore refuses images over 50 million pixels (`MAX_IMAGE_PIXELS` in `viewer.js`).
+
+## Related Documentation
+
+- [Viewer Usage Guide](../statemaker-viewer-usage.md)
+- [State Filtering](./state-filtering.md)
+- [Export Formats](./export-formats.md)
+- [Viewer PRD](../../tasks/prd-viewmachine-ui.md)

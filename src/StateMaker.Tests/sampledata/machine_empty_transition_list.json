@@ -1,0 +1,18 @@
+{
+  "startingStateId": "S0",
+  "states": {
+    "S0": {
+      "step": 0
+    },
+    "S1": {
+      "step": 1
+    },
+    "S2": {
+      "step": 2
+    }
+
+  },
+  "transitions": [
+
+  ]
+}
