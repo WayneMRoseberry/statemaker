@@ -1,0 +1,13 @@
+SKIP THIS, IT IS DONE ALREADY :
+  do the following:
+    - survey the files <root>/tasks/prd-viewmachine-ui.md and <root>/tasks/prd-ui-load-build.md
+    - check all of the user stories
+    - create a new file <root>/src/Statemaker.UITests/docs/view-build-ui-stories.txt and put the following in it
+    - create a list of GHERKIN style user stories for each of the stories extracted from the two PRD files
+    - referenece the user story on each one
+    - for each of those GHERKIN stories, create a mermaid flowchart depicting the story
+    - design the flowcharts to make some of the action and decision points optional
+    - design the flowcharts to support repeating steps
+    - examine the flowhcharts for similarity and clustering, and where that is the case, create a single flowchart that represents the clustered stories
+    - make a table of the inputs and outputs of each of the flowcharts, and include that in the new file
+    - the input and output table should describe data types, expected values, and any constraints or validation rules associated with the inputs and outputs
