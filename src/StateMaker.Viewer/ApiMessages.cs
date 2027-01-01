@@ -38,6 +38,12 @@ public sealed record ReadExpressionRequest(string? Text);
 /// <see cref="Reason"/> says why it cannot be shown as rows, or is null.</summary>
 public sealed record ExpressionResponse(string Expression, string Description, ConditionModel Condition, string? Reason);
 
+/// <summary>Body of the request that turns a variable of an expression into text.</summary>
+public sealed record VariableAsTextRequest(string? Text, string? Name);
+
+/// <summary>The expression with the variable written as text.</summary>
+public sealed record VariableAsTextResponse(string Expression);
+
 /// <summary>The result of a check without errors.</summary>
 public sealed record CheckResponse(IReadOnlyList<EditError> Warnings);
 

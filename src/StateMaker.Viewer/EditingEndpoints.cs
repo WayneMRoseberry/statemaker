@@ -34,6 +34,10 @@ internal static class EditingEndpoints
                 ? Check(() => new ExpressionResponse(ExpressionWriter.WriteCondition(condition),
                     ExpressionDescriber.DescribeCondition(condition), condition, null))
                 : Missing(logger, "write expression", "a condition"));
+        app.MapPost("/api/expressions/write-variable-as-text", (VariableAsTextRequest request) =>
+            request is { Text: { } text, Name: { } name }
+                ? Check(() => new VariableAsTextResponse(ExpressionReader.WriteVariableAsText(text, name)))
+                : Missing(logger, "write variable as text", "a text and a name"));
     }
 
     private static void MapRules(WebApplication app, ViewerSession session, ILogger logger)

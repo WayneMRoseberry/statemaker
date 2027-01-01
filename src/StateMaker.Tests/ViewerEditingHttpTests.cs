@@ -255,6 +255,41 @@ public sealed class ViewerEditingHttpTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task ConditionInTheFormOfThePage_IsAccepted()
+    {
+        var (status, body) = await Post("expressions/write", """
+            {"condition":{"group":{"type":"group","match":"All","isNegated":false,"items":[
+              {"type":"row","variable":"ui","comparison":"Equals","value":{"value":{"kind":"Text","content":"it's"},"variable":null}},
+              {"type":"group","match":"Any","isNegated":true,"items":[
+                {"type":"row","variable":"step","comparison":"IsLessThan","value":{"value":null,"variable":"limit"}}]}]},"advancedText":null}}
+            """);
+
+        Assert.Equal(HttpStatusCode.OK, status);
+        Assert.Equal("ui == 'it\\'s' && !(step < limit)", JsonSerializer.Deserialize<ExpressionResponse>(body, JsonSerializerOptions.Web)!.Expression);
+
+        // A row that was just added.
+        var error = await IsRefused("expressions/write", """
+            {"condition":{"group":{"type":"group","match":"All","isNegated":false,"items":[
+              {"type":"row","variable":null,"comparison":"Equals","value":{"value":null,"variable":null}}]},"advancedText":null}}
+            """);
+        Assert.Equal(["group.items[0].variable", "group.items[0].value"], error.Errors!.Select(e => e.Input));
+    }
+
+    [Fact]
+    public async Task UnknownVariable_CanBeWrittenAsText()
+    {
+        var (status, body) = await Post("expressions/write-variable-as-text", """{"text":"ui == alerts","name":"alerts"}""");
+
+        Assert.Equal(HttpStatusCode.OK, status);
+        Assert.Equal("ui == 'alerts'", JsonSerializer.Deserialize<VariableAsTextResponse>(body, JsonSerializerOptions.Web)!.Expression);
+
+        await IsRefused("expressions/write-variable-as-text", """{"text":"ui == alerts"}""");
+        await IsRefused("expressions/write-variable-as-text", """{"name":"alerts"}""");
+        var error = await IsRefused("expressions/write-variable-as-text", """{"text":"ui == 1","name":"alerts"}""");
+        Assert.Equal("text", error.Errors![0].Input);
+    }
+
+    [Fact]
     public async Task DeeplyNestedCondition_CanBeSent()
     {
         var condition = "step == 1";

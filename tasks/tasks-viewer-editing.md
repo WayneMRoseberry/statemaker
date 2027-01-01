@@ -23,6 +23,7 @@ New file names are suggestions.
 ### Viewer page: `src/StateMaker.Viewer/wwwroot/`
 
 - `js/editors/value-editor.js`, `variable-list.js`, `new-variable.js`, `condition-editor.js`, `change-list.js`, `attribute-list.js` - New. Page components, one per file.
+- `js/editors/editor-tools.js` - New. What the components share, with a description of their common shape. Must be loaded before the other files in `js/editors`.
 - `js/viewer.js`, `index.html`, `css/viewer.css` - Use the components in the Rules view and the Filter screen.
 
 ### Tests
@@ -32,6 +33,7 @@ New file names are suggestions.
 - `src/StateMaker.Tests/ViewerEditingHttpTests.cs` - New. The new endpoints.
 - `src/StateMaker.Tests/ViewerEditingConsistencyTests.cs` - New. Sample files and comparison with the console.
 - `src/StateMaker.UITests/Tests/Components/` - New. Tests of each page component without the viewer.
+- `src/StateMaker.UITests/Infrastructure/ComponentTest.cs` - New. Base class of the component tests.
 - `src/StateMaker.UITests/Tests/Editing/` - New. Simple end-to-end tests.
 - `src/StateMaker.UITests/PageObjects/` - New page objects for the editors. Existing ones change only in task 9.0.
 
@@ -140,23 +142,23 @@ Update the file after completing each sub-task, not just after completing an ent
   - [x] 4.8 Tests and code for the endpoints: apply an edited filter, change the setting, and create the JSON of a filter that has not been applied (PRD 69). Add the log messages.
   - [x] 4.9 Extend `GraphDto` with the filter rules as rows, their typed attributes and plain words, the filter variables and the setting. Only add properties.
 
-- [ ] 5.0 Make the page components that both editors share: value, variable list, new variable and condition editor (PRD 4.4, 4.5, 4.7, 6)
-  - [ ] 5.1 Set up component tests in `Tests/Components`: an empty page in Playwright that loads only the component's script and `viewer.css`, with no viewer server. Add one trivial component test to prove that it works, also in CI.
-  - [ ] 5.2 Decide the shape that all components share, and describe it in a comment: a plain script, as the page uses now, that adds a function to one global object. The function gets its data and callbacks, and returns an element with a way to read the value and to show errors. Calls to the server are passed in as callbacks, so that tests can replace them.
-  - [ ] 5.3 Tests for the value editor: each type; changing the type; a True/False choice; empty text; spaces at the ends; line breaks; `'`, `"` and `\`; a read-only `null`, list or object that can be replaced (PRD 42–47).
-  - [ ] 5.4 Write the value editor. Use a text box that can hold several lines, because an ordinary one removes line breaks.
-  - [ ] 5.5 Tests for the variable list: no, one and many variables; "not in every state" and "not in the machine yet"; with and without **New variable…**; a selected variable that is no longer known.
-  - [ ] 5.6 Write the variable list (PRD 18, 19, 24).
-  - [ ] 5.7 Tests for **New variable…**: name, type and starting value; cancel; a refused name; the upper and lower case warning; **No starting value** only for the variable that a change sets, off by default, with its note (PRD 20, 21, 23).
-  - [ ] 5.8 Write the new variable form. It returns the variable to the editor and sends nothing to the server.
-  - [ ] 5.9 Tests for condition rows: add and delete; no rows; every comparison; only two comparisons for text and true/false; a loaded comparison outside that list is kept; a default type that follows the variable; a variable as the value (PRD 25–28, 44).
-  - [ ] 5.10 Write the rows of the condition editor.
-  - [ ] 5.11 Tests for groups: add, delete, nest to three levels, all/any, and not (PRD 29, 30).
-  - [ ] 5.12 Write the groups, and make deep nesting readable.
-  - [ ] 5.13 Tests for advanced text: switching to it starts with the current expression; switching back works, or is disabled with the reason; a slow answer from the server must not replace newer input (PRD 32, 33).
-  - [ ] 5.14 Write the switch and the sentence in plain words (PRD 35). Wait for a short pause in typing before asking the server.
-  - [ ] 5.15 Tests and code for errors next to the input they belong to, and for the two corrections for an unknown variable (PRD 59, 60).
-  - [ ] 5.16 Test every component with only the keyboard, and check that every input has a label. After a row is deleted, the focus must go to a sensible place.
+- [x] 5.0 Make the page components that both editors share: value, variable list, new variable and condition editor (PRD 4.4, 4.5, 4.7, 6)
+  - [x] 5.1 Set up component tests in `Tests/Components`: an empty page in Playwright that loads only the component's script and `viewer.css`, with no viewer server. Add one trivial component test to prove that it works, also in CI.
+  - [x] 5.2 Decide the shape that all components share, and describe it in a comment: a plain script, as the page uses now, that adds a function to one global object. The function gets its data and callbacks, and returns an element with a way to read the value and to show errors. Calls to the server are passed in as callbacks, so that tests can replace them.
+  - [x] 5.3 Tests for the value editor: each type; changing the type; a True/False choice; empty text; spaces at the ends; line breaks; `'`, `"` and `\`; a read-only `null`, list or object that can be replaced (PRD 42–47).
+  - [x] 5.4 Write the value editor. Use a text box that can hold several lines, because an ordinary one removes line breaks.
+  - [x] 5.5 Tests for the variable list: no, one and many variables; "not in every state" and "not in the machine yet"; with and without **New variable…**; a selected variable that is no longer known.
+  - [x] 5.6 Write the variable list (PRD 18, 19, 24).
+  - [x] 5.7 Tests for **New variable…**: name, type and starting value; cancel; a refused name; the upper and lower case warning; **No starting value** only for the variable that a change sets, off by default, with its note (PRD 20, 21, 23).
+  - [x] 5.8 Write the new variable form. It returns the variable to the editor and sends nothing to the server.
+  - [x] 5.9 Tests for condition rows: add and delete; no rows; every comparison; only two comparisons for text and true/false; a loaded comparison outside that list is kept; a default type that follows the variable; a variable as the value (PRD 25–28, 44).
+  - [x] 5.10 Write the rows of the condition editor.
+  - [x] 5.11 Tests for groups: add, delete, nest to three levels, all/any, and not (PRD 29, 30).
+  - [x] 5.12 Write the groups, and make deep nesting readable.
+  - [x] 5.13 Tests for advanced text: switching to it starts with the current expression; switching back works, or is disabled with the reason; a slow answer from the server must not replace newer input (PRD 32, 33).
+  - [x] 5.14 Write the switch and the sentence in plain words (PRD 35). Wait for a short pause in typing before asking the server.
+  - [x] 5.15 Tests and code for errors next to the input they belong to, and for the two corrections for an unknown variable (PRD 59, 60).
+  - [x] 5.16 Test every component with only the keyboard, and check that every input has a label. After a row is deleted, the focus must go to a sensible place.
 
 - [ ] 6.0 Add build file editing to the Rules view (PRD 4.1, 4.2, 4.3, 4.6, 4.9, 4.10)
   - [ ] 6.1 Component tests and code for the change list: add, change and delete; every action; variables that are already changed are left out; the note that all changes use the values from before the rule runs (PRD 36–41).

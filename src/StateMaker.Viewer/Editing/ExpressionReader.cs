@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Text.RegularExpressions;
 using NCalc;
 
 namespace StateMaker.Viewer.Editing;
@@ -11,7 +12,7 @@ public sealed record ConditionReading(ConditionModel Condition, string? Reason);
 /// Turns expressions into the rows, groups and changes of the editors. An expression that they
 /// cannot represent exactly becomes advanced text.
 /// </summary>
-public static class ExpressionReader
+public static partial class ExpressionReader
 {
     private const string NotShown = "Rows cannot show a part of this expression.";
     private const string ComparesResult = "Rows cannot show a comparison that compares the result of another condition.";
@@ -78,6 +79,42 @@ public static class ExpressionReader
         var parsed = new Expression(expression, ExpressionOptions.NoCache);
         return parsed.HasErrors() ? null : parsed.LogicalExpression;
     }
+
+    /// <summary>
+    /// Writes the variable <paramref name="name"/> as text everywhere in an expression, and
+    /// leaves the rest as the user typed it. Refuses if the expression does not use the variable.
+    /// </summary>
+    public static string WriteVariableAsText(string expression, string name)
+    {
+        ArgumentNullException.ThrowIfNull(expression);
+        ArgumentNullException.ThrowIfNull(name);
+
+        var names = GetVariableNames(expression).ToHashSet();
+        if (names.Remove(name))
+        {
+            var text = ExpressionWriter.WriteValue(new EditorValue(EditorValueKind.Text, name));
+            var written = ExpressionPart().Replace(expression, part =>
+                (part.Groups["plain"].Success && part.Value == name)
+                || (part.Groups["bracketed"].Success && part.Groups["bracketed"].Value.Trim() == name)
+                    ? text
+                    : part.Value);
+
+            // Nothing else may have changed.
+            if (Parse(written) is not null && names.SetEquals(GetVariableNames(written)))
+                return written;
+        }
+
+        throw new EditException($"'{name}' cannot be written as text here. Change the text yourself.", "text");
+    }
+
+    // Text, dates and numbers come first, so that no name is found inside them. A name before
+    // "(" is a function.
+    [GeneratedRegex("""
+        '(?:\\.|[^'\\])*' | "(?:\\.|[^"\\])*" | \#[^#]*\# | \d[\w.]*
+        | \[(?<bracketed>[^\]]*)\] | \{(?<bracketed>[^}]*)\}
+        | (?<plain>[\p{L}_]\w*)(?!\w|\s*\()
+        """, RegexOptions.IgnorePatternWhitespace | RegexOptions.Singleline)]
+    private static partial Regex ExpressionPart();
 
     /// <summary>The variables an expression uses, or none if its syntax is invalid.</summary>
     internal static IEnumerable<string> GetVariableNames(string expression)
