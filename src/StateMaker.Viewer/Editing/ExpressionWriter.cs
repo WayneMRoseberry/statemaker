@@ -137,7 +137,8 @@ public static partial class ExpressionWriter
             GroupMatch.Any => " || ",
             _ => throw new EditException("Choose \"all\" or \"any\".", $"{input}.match"),
         };
-        var written = string.Join(separator, group.Items.Select((item, i) => WriteItem(item, $"{input}.items[{i}]")));
+        var written = string.Join(separator,
+            EditException.RunAll(group.Items, (item, i) => WriteItem(item, $"{input}.items[{i}]")));
         return group.IsNegated ? $"!({written})" : written;
     }
 
@@ -151,19 +152,25 @@ public static partial class ExpressionWriter
 
     private static string WriteRow(ConditionRow row, string input)
     {
-        var variable = WriteName(row.Variable, $"{input}.variable");
-        var comparison = row.Comparison switch
-        {
-            Comparison.Equals => "==",
-            Comparison.DoesNotEqual => "!=",
-            Comparison.IsLessThan => "<",
-            Comparison.IsAtMost => "<=",
-            Comparison.IsGreaterThan => ">",
-            Comparison.IsAtLeast => ">=",
-            _ => throw new EditException("Choose a comparison.", $"{input}.comparison"),
-        };
-        return $"{variable} {comparison} {WriteOperand(row.Value, $"{input}.value")}";
+        Func<string>[] parts =
+        [
+            () => WriteName(row.Variable, $"{input}.variable"),
+            () => WriteComparison(row.Comparison, $"{input}.comparison"),
+            () => WriteOperand(row.Value, $"{input}.value"),
+        ];
+        return string.Join(" ", EditException.RunAll(parts, (part, _) => part()));
     }
+
+    private static string WriteComparison(Comparison comparison, string input) => comparison switch
+    {
+        Comparison.Equals => "==",
+        Comparison.DoesNotEqual => "!=",
+        Comparison.IsLessThan => "<",
+        Comparison.IsAtMost => "<=",
+        Comparison.IsGreaterThan => ">",
+        Comparison.IsAtLeast => ">=",
+        _ => throw new EditException("Choose a comparison.", input),
+    };
 
     private static string WriteCalculation(ChangeModel change)
     {

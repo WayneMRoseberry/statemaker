@@ -96,22 +96,11 @@ public sealed class BuildDocument
 
     /// <summary>Adds a rule at the end, and the variables that were introduced with it.</summary>
     public BuildDocument AddRule(BuildRuleModel rule, IReadOnlyList<NewVariable>? newVariables = null) =>
-        Edit(root =>
-        {
-            AddNewVariables(root, newVariables);
-            var created = new JsonObject();
-            SetRule(created, rule);
-            Rules(root).Add((JsonNode)created);
-        });
+        Edit(root => SubmitRule(root, null, rule, newVariables));
 
     /// <summary>Changes a rule. Whatever the submitted rule leaves as it was is not rewritten.</summary>
     public BuildDocument ChangeRule(int position, BuildRuleModel rule, IReadOnlyList<NewVariable>? newVariables = null) =>
-        Edit(root =>
-        {
-            var existing = GetRule(root, position);
-            AddNewVariables(root, newVariables);
-            SetRule(existing, rule);
-        });
+        Edit(root => SubmitRule(root, position, rule, newVariables));
 
     public BuildDocument DeleteRule(int position) =>
         Edit(root => Rules(root).Remove(GetRule(root, position)));
@@ -141,8 +130,11 @@ public sealed class BuildDocument
     public BuildDocument AddVariable(string? name, EditorValue? value) =>
         Edit(root =>
         {
-            CheckNewName(name);
-            InitialState(root)[name!] = EditableJson.CreateValue(value, "value");
+            JsonNode? created = null;
+            EditException.RunAll(
+                () => CheckNewName(name),
+                () => created = EditableJson.CreateValue(value, "value"));
+            InitialState(root)[name!] = created;
         });
 
     public BuildDocument ChangeVariable(string name, EditorValue? value) =>
@@ -184,6 +176,44 @@ public sealed class BuildDocument
             CheckIsInInitialState(name);
             InitialState(root).Remove(name);
         });
+
+    /// <summary>
+    /// Checks a rule as the user submits it, with each error at its input. Returns the warnings.
+    /// <paramref name="position"/> is null for a new rule.
+    /// </summary>
+    public IReadOnlyList<EditError> CheckRule(
+        int? position, BuildRuleModel rule, IReadOnlyList<NewVariable>? newVariables = null)
+    {
+        ArgumentNullException.ThrowIfNull(rule);
+
+        var root = (JsonObject)_root.DeepClone();
+        SubmitRule(root, position, rule, newVariables);
+
+        var defined = GetDefinedVariables(root);
+        var unknown = GetVariableUses(rule)
+            .Where(use => !defined.Contains(use.Name))
+            .Select(use => new EditError(
+                $"There is no variable '{use.Name}'. Add it as a new variable, or write it as text.", use.Input, use.Name))
+            .ToList();
+        if (unknown.Count > 0)
+            throw new EditException(unknown);
+
+        var warnings = new List<EditError>();
+        if (GetNameWarning(position, rule.Name!) is { } nameWarning)
+            warnings.Add(new EditError(nameWarning, "name"));
+        foreach (var (i, variable) in (newVariables ?? []).Index())
+        {
+            if (CheckNewName(variable.Name) is { } warning)
+                warnings.Add(new EditError(warning, $"newVariables[{i}].name"));
+        }
+        return warnings;
+    }
+
+    /// <summary>Warns if another rule has the same name, or returns null.</summary>
+    public string? GetNameWarning(int? position, string name) =>
+        Rules(_root).Index().Any(other => other.Index != position && GetName(other.Item!) == name)
+            ? $"Another rule is also named '{name}'. Their transitions will have the same label."
+            : null;
 
     /// <summary>
     /// Checks the name of a new variable. Returns a warning, or null if there is none.
@@ -290,9 +320,7 @@ public sealed class BuildDocument
 
     private static List<(string Variable, string Rule)> GetUndefinedVariables(JsonObject root)
     {
-        var defined = InitialState(root).Select(v => v.Key)
-            .Concat(Rules(root).SelectMany(rule => GetTransformations(rule!).Select(t => t.Key)))
-            .ToHashSet();
+        var defined = GetDefinedVariables(root);
         return Rules(root)
             .SelectMany(rule => GetExpressions(rule!)
                 .SelectMany(ExpressionReader.GetVariableNames)
@@ -320,10 +348,11 @@ public sealed class BuildDocument
     private void AddNewVariables(JsonObject root, IReadOnlyList<NewVariable>? variables)
     {
         var added = new HashSet<string>();
-        for (var i = 0; i < (variables?.Count ?? 0); i++)
+        EditException.RunAll(variables ?? [], (variable, i) =>
         {
             var input = $"newVariables[{i}]";
-            var variable = variables![i] ?? throw new EditException("The new variable is missing.", input);
+            if (variable is null)
+                throw new EditException("The new variable is missing.", input);
             EditableJson.WithInput(input, () => CheckNewName(variable.Name));
             if (!added.Add(variable.Name!))
                 throw new EditException($"There is already a variable named '{variable.Name}'. Use another name.", $"{input}.name");
@@ -331,8 +360,51 @@ public sealed class BuildDocument
             // Without a starting value, the rule itself introduces the variable.
             if (variable.Value is not null)
                 InitialState(root)[variable.Name!] = EditableJson.CreateValue(variable.Value, $"{input}.value");
-        }
+            return true;
+        });
     }
+
+    private void SubmitRule(JsonObject root, int? position, BuildRuleModel rule, IReadOnlyList<NewVariable>? newVariables)
+    {
+        var target = position is { } existing ? GetRule(root, existing) : [];
+        EditException.RunAll(
+            () => AddNewVariables(root, newVariables),
+            () => SetRule(target, rule));
+        if (position is null)
+            Rules(root).Add((JsonNode)target);
+    }
+
+    private static HashSet<string> GetDefinedVariables(JsonObject root) =>
+        InitialState(root).Select(v => v.Key)
+            .Concat(Rules(root).SelectMany(rule => GetTransformations(rule!).Select(t => t.Key)))
+            .ToHashSet();
+
+    // Every place where a submitted rule uses a variable.
+    private static IEnumerable<(string Input, string Name)> GetVariableUses(BuildRuleModel rule)
+    {
+        var uses = rule.Condition!.Group is { } group
+            ? GetVariableUses(group, "condition.group")
+            : GetVariableUses(rule.Condition.AdvancedText!, "condition.advancedText");
+        return uses.Concat((rule.Changes ?? []).SelectMany((change, i) => change.Action switch
+        {
+            ChangeAction.Copy => [($"changes[{i}].source", change.Source!)],
+            ChangeAction.Calculate when change.Operand!.Variable is { } second =>
+                [($"changes[{i}].source", change.Source!), ($"changes[{i}].operand", second)],
+            ChangeAction.Calculate => [($"changes[{i}].source", change.Source!)],
+            ChangeAction.Advanced => GetVariableUses(change.AdvancedText!, $"changes[{i}].advancedText"),
+            _ => Array.Empty<(string, string)>(),
+        }));
+    }
+
+    private static IEnumerable<(string Input, string Name)> GetVariableUses(ConditionItem item, string input) => item switch
+    {
+        ConditionGroup group => group.Items!.SelectMany((child, i) => GetVariableUses(child, $"{input}.items[{i}]")),
+        ConditionRow { Value.Variable: { } second } row => [($"{input}.variable", row.Variable!), ($"{input}.value", second)],
+        _ => [($"{input}.variable", ((ConditionRow)item).Variable!)],
+    };
+
+    private static IEnumerable<(string Input, string Name)> GetVariableUses(string expression, string input) =>
+        ExpressionReader.GetVariableNames(expression).Distinct().Select(name => (input, name));
 
     private static JsonObject GetRule(JsonObject root, int position) =>
         position >= 0 && position < Rules(root).Count
@@ -355,14 +427,23 @@ public sealed class BuildDocument
     {
         ArgumentNullException.ThrowIfNull(rule);
 
-        if (string.IsNullOrWhiteSpace(rule.Name))
+        EditException.RunAll(
+            () => SetName(target, rule.Name),
+            () => EditableJson.SetCondition(target, rule.Condition, EditableJson.ConditionProperty),
+            () => SetChanges(target, rule.Changes ?? []));
+    }
+
+    private static void SetName(JsonObject target, string? name)
+    {
+        if (string.IsNullOrWhiteSpace(name))
             throw new EditException("Enter a name for the rule.", "name");
+        target[NameProperty] = name;
+    }
 
-        target[NameProperty] = rule.Name;
-        EditableJson.SetCondition(target, rule.Condition, EditableJson.ConditionProperty);
-
+    private static void SetChanges(JsonObject target, IReadOnlyList<ChangeModel> submitted)
+    {
         var original = GetTransformations(target).ToDictionary();
-        var changes = CreateTransformations(rule.Changes ?? [], original);
+        var changes = CreateTransformations(submitted, original);
         // Without changes, a rule needs no property for them, but may have one.
         if (changes.Count > 0 || original.Count > 0)
             target[TransformationsProperty] = changes;
@@ -372,10 +453,11 @@ public sealed class BuildDocument
         IReadOnlyList<ChangeModel> changes, Dictionary<string, string> original)
     {
         var created = new JsonObject();
-        for (var i = 0; i < changes.Count; i++)
+        EditException.RunAll(changes, (change, i) =>
         {
             var input = $"changes[{i}]";
-            var change = changes[i] ?? throw new EditException("The change is missing.", input);
+            if (change is null)
+                throw new EditException("The change is missing.", input);
             var written = change.Variable is { } variable
                 && original.TryGetValue(variable, out var text)
                 && ExpressionReader.ReadChange(variable, text) == WithoutUnusedParts(change)
@@ -383,7 +465,8 @@ public sealed class BuildDocument
                     : EditableJson.WithInput(input, () => ExpressionWriter.WriteChange(change));
             if (!created.TryAdd(change.Variable!, written))
                 throw new EditException($"This rule already changes '{change.Variable}'. Choose another variable.", $"{input}.variable");
-        }
+            return true;
+        });
         return created;
     }
 

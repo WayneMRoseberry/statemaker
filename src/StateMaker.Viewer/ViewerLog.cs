@@ -46,4 +46,16 @@ internal static partial class ViewerLog
 
     [LoggerMessage(11, LogLevel.Error, "Unexpected error in {Operation}.")]
     public static partial void UnexpectedError(ILogger logger, Exception exception, string operation);
+
+    [LoggerMessage(12, LogLevel.Information, "Created build file '{FileName}'.")]
+    public static partial void BuildFileCreated(ILogger logger, string? fileName);
+
+    [LoggerMessage(13, LogLevel.Information, "Edited build file '{FileName}': {Edit}. It has {RuleCount} rules"
+        + " and {VariableCount} variables.")]
+    public static partial void BuildFileEdited(ILogger logger, string? fileName, string edit, int ruleCount,
+        int variableCount);
+
+    // Without the reasons, because they quote what the user typed.
+    [LoggerMessage(14, LogLevel.Warning, "Refused: {Operation} in '{FileName}'. Problems found: {ProblemCount}.")]
+    public static partial void EditRefused(ILogger logger, string operation, string? fileName, int problemCount);
 }

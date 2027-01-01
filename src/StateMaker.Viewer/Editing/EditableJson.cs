@@ -10,6 +10,10 @@ internal static class EditableJson
 {
     public const string ConditionProperty = "condition";
 
+    /// <summary>How deep models can be nested in JSON. Groups inside groups can exceed the
+    /// default of 64.</summary>
+    public const int MaxDepth = 1000;
+
     // The default encoder would save ' as \u0027.
     private static readonly JsonSerializerOptions WriteOptions = new()
     {
@@ -20,6 +24,7 @@ internal static class EditableJson
 
     private static readonly JsonSerializerOptions CompactOptions = new()
     {
+        MaxDepth = MaxDepth,
         Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping,
     };
 
@@ -96,13 +101,15 @@ internal static class EditableJson
         }
         catch (EditException ex)
         {
-            throw new EditException(ex.Message, ex.Input is null ? input : $"{input}.{ex.Input}");
+            throw new EditException(ex.Errors
+                .Select(error => error with { Input = error.Input is null ? input : $"{input}.{error.Input}" })
+                .ToList());
         }
     }
 
     // Models have lists, which records do not compare by content.
     private static bool AreEqual(ConditionModel first, ConditionModel second) =>
-        JsonSerializer.Serialize(first) == JsonSerializer.Serialize(second);
+        JsonSerializer.Serialize(first, CompactOptions) == JsonSerializer.Serialize(second, CompactOptions);
 
     // A number that is too large for an expression cannot be edited, but must be kept.
     private static bool IsEditable(string number)

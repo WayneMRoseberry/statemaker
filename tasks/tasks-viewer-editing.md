@@ -16,6 +16,7 @@ New file names are suggestions.
 - `Editing/EditException.cs` - New. An edit that is refused, with a message for the user and the input it belongs to.
 - `BuildFile.cs` - Keep the document that the build file was read from.
 - `ViewerSession.cs` - Edits, the out-of-date mark, the keep-filter setting and unsaved changes.
+- `EditingEndpoints.cs` - New. The endpoints for editing, called from `Program.cs`.
 - `Program.cs`, `ApiMessages.cs`, `GraphDto.cs`, `ViewerLog.cs` - New endpoints, messages and log entries.
 - `UiElementIds.cs` - The ID of every new element in `index.html`.
 
@@ -115,18 +116,18 @@ Update the file after completing each sub-task, not just after completing an ent
   - [x] 2.15 Create a filter document from a list of edited rules. Each rule has its position in the original document, or none if it is new, so that unknown properties and unedited text can be kept.
   - [x] 2.16 Add the two empty documents: a build file with an empty `initialState` and no rules, and a filter with no rules (PRD 1, 49, 71).
 
-- [ ] 3.0 Add build file editing to the server: new file, rules, variables, configuration, checks, building and the out-of-date mark (PRD 4.1 to 4.4, 4.9, 4.10)
-  - [ ] 3.1 Let `BuildFile` keep its `BuildDocument`, and create the edited `BuildFile` by passing the new JSON to `BuildFile.Parse`. Every edit then gets the same checks as a loaded file (PRD 62).
-  - [ ] 3.2 Tests in `ViewerBuildEditingTests`: a new build file replaces everything; each edit changes the session; a refused edit changes nothing; an edit without a build file is refused; files with custom rules are still refused.
-  - [ ] 3.3 Add the edits and **New Build** to `ViewerSession`, under its lock.
-  - [ ] 3.4 Tests for building: unsaved edits are used; an edit marks the machine as out of date; the filter, exports and display modes still work on such a machine; building, loading and **New Build** remove the mark; a failed build keeps the edits, the machine and the mark (PRD 63–66).
-  - [ ] 3.5 Add the out-of-date mark. An edit during a build already discards the result, because `Build` compares references. Correct the message so that it also fits an edit (PRD 7.2), and keep the existing message for a loaded file, which tests may check.
-  - [ ] 3.6 Tests and code for checking rules (PRD 11, 59, 60): each error names the input it belongs to. An unknown variable in advanced text gives its name, so that the page can offer the two corrections. A repeated rule name gives a warning and not an error.
-  - [ ] 3.7 Extend `GraphDto` with what the editors need: each rule as rows and changes, its description in plain words, the known variables, typed initial values and the mark. Only add properties; the page and existing tests use the current ones.
-  - [ ] 3.8 Tests in `ViewerEditingHttpTests` for each new endpoint: success, refused input, missing fields and an invalid position.
-  - [ ] 3.9 Add the endpoints for the new build file and for editing rules, variables and the configuration. Let `ErrorResponse` optionally carry a list of errors with their inputs.
-  - [ ] 3.10 Tests and code for two endpoints that do not change the session: one turns rows into an expression and plain words, and the other turns advanced text into rows, or says why it cannot (PRD 32, 33, 35).
-  - [ ] 3.11 Tests and code for new log messages. Log names and counts only, with no values or expressions.
+- [x] 3.0 Add build file editing to the server: new file, rules, variables, configuration, checks, building and the out-of-date mark (PRD 4.1 to 4.4, 4.9, 4.10)
+  - [x] 3.1 Let `BuildFile` keep its `BuildDocument`, and create the edited `BuildFile` by passing the new JSON to `BuildFile.Parse`. Every edit then gets the same checks as a loaded file (PRD 62).
+  - [x] 3.2 Tests in `ViewerBuildEditingTests`: a new build file replaces everything; each edit changes the session; a refused edit changes nothing; an edit without a build file is refused; files with custom rules are still refused.
+  - [x] 3.3 Add the edits and **New Build** to `ViewerSession`, under its lock.
+  - [x] 3.4 Tests for building: unsaved edits are used; an edit marks the machine as out of date; the filter, exports and display modes still work on such a machine; building, loading and **New Build** remove the mark; a failed build keeps the edits, the machine and the mark (PRD 63–66).
+  - [x] 3.5 Add the out-of-date mark. An edit during a build already discards the result, because `Build` compares references. Correct the message so that it also fits an edit (PRD 7.2), and keep the existing message for a loaded file, which tests may check.
+  - [x] 3.6 Tests and code for checking rules (PRD 11, 59, 60): each error names the input it belongs to. An unknown variable in advanced text gives its name, so that the page can offer the two corrections. A repeated rule name gives a warning and not an error.
+  - [x] 3.7 Extend `GraphDto` with what the editors need: each rule as rows and changes, its description in plain words, the known variables, typed initial values and the mark. Only add properties; the page and existing tests use the current ones.
+  - [x] 3.8 Tests in `ViewerEditingHttpTests` for each new endpoint: success, refused input, missing fields and an invalid position.
+  - [x] 3.9 Add the endpoints for the new build file and for editing rules, variables and the configuration. Let `ErrorResponse` optionally carry a list of errors with their inputs.
+  - [x] 3.10 Tests and code for two endpoints that do not change the session: one turns rows into an expression and plain words, and the other turns advanced text into rows, or says why it cannot (PRD 32, 33, 35).
+  - [x] 3.11 Tests and code for new log messages. Log names and counts only, with no values or expressions.
 
 - [ ] 4.0 Add filter editing to the server, including variables from the edited rules and the setting that keeps the filter after a build (PRD 4.8, 4.9, answers 1 and 2)
   - [ ] 4.1 Tests for applying an edited filter: new and loaded filters; rules and display mode together; the first filter starts as **Emphasize**; correct counts for each rule; no rules; a failure keeps the previous filter, mode and graph (PRD 53–58).

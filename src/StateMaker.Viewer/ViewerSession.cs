@@ -1,3 +1,5 @@
+using StateMaker.Viewer.Editing;
+
 namespace StateMaker.Viewer;
 
 /// <summary>
@@ -6,6 +8,8 @@ namespace StateMaker.Viewer;
 /// </summary>
 public sealed class ViewerSession
 {
+    private const string NewBuildFileName = "new-build.json";
+
     private readonly object _lock = new();
     private readonly Func<State, IRule[], BuilderConfig, BuildResult> _build;
     private string? _originalJson;
@@ -19,6 +23,12 @@ public sealed class ViewerSession
     // The visible part of the model, or null when no filter is loaded (the whole model shows).
     private ViewFilterResult? _view;
     private BuildFile? _buildFile;
+    // Made once for each build file, because it parses every expression.
+    private BuildFileDto? _buildFileDto;
+    // Goes up when a file is loaded or created, but not when one is edited.
+    private int _loadCount;
+    // True when the build file was edited after the machine was built from it.
+    private bool _isOutOfDate;
     private ViewerView _activeView = ViewerView.Machine;
     // Which limits cut the built machine short, or null.
     private string? _buildNotice;
@@ -117,6 +127,8 @@ public sealed class ViewerSession
             SetModel(fileName, content, model);
             // This model does not come from the build file.
             _buildFile = null;
+            _buildFileDto = null;
+            _loadCount++;
         }
     }
 
@@ -128,9 +140,11 @@ public sealed class ViewerSession
     public void Build()
     {
         BuildFile? file;
+        int loadCount;
         lock (_lock)
         {
             file = _buildFile;
+            loadCount = _loadCount;
         }
         if (file is null)
             throw new BuildFileLoadException("Load a build file before building.");
@@ -154,8 +168,10 @@ public sealed class ViewerSession
         {
             if (!ReferenceEquals(_buildFile, file))
             {
-                throw new BuildFileLoadException($"The build of '{file.FileName}' was discarded,"
-                    + " because another file was loaded before it finished.");
+                var reason = loadCount == _loadCount
+                    ? "the build file was edited before it finished. Build again."
+                    : "another file was loaded before it finished.";
+                throw new BuildFileLoadException($"The build of '{file.FileName}' was discarded, because {reason}");
             }
 
             SetModel(Path.GetFileNameWithoutExtension(file.FileName) + "-machine.json", json, model);
@@ -172,6 +188,7 @@ public sealed class ViewerSession
         _model = model;
         _startupError = null;
         _buildNotice = null;
+        _isOutOfDate = false;
         _activeView = ViewerView.Machine;
         ResetFilter();
     }
@@ -187,15 +204,86 @@ public sealed class ViewerSession
 
         lock (_lock)
         {
-            _buildFile = buildFile;
-            _activeView = ViewerView.Rules;
-            _originalJson = null;
-            _modelFileName = null;
-            _model = null;
-            _buildNotice = null;
-            _startupError = null;
-            ResetFilter();
+            SetBuildFile(buildFile);
         }
+    }
+
+    /// <summary>Starts an empty build file and shows it. Like loading one, this unloads
+    /// everything else.</summary>
+    public void CreateBuildFile()
+    {
+        var buildFile = BuildFile.CreateNew(NewBuildFileName);
+
+        lock (_lock)
+        {
+            SetBuildFile(buildFile);
+        }
+    }
+
+    /// <summary>
+    /// Edits the build file. A machine that was built from it is kept and marked as out of date.
+    /// Throws <see cref="EditException"/> or <see cref="BuildFileLoadException"/> if the edit is
+    /// refused; nothing changes in that case.
+    /// </summary>
+    public void EditBuildFile(Func<BuildDocument, BuildDocument> edit)
+    {
+        lock (_lock)
+        {
+            var edited = GetBuildFile().Edit(edit);
+            if (ReferenceEquals(edited, _buildFile))
+                return;
+
+            _buildFile = edited;
+            _buildFileDto = ToDto(edited);
+            _isOutOfDate = _model is not null;
+        }
+    }
+
+    /// <summary>Adds a rule from the rule editor, with the variables introduced there.</summary>
+    public void AddRule(BuildRuleModel rule, IReadOnlyList<NewVariable>? newVariables = null) =>
+        EditBuildFile(document =>
+        {
+            // Finds the same problems as the edit, but names the input of an unknown variable.
+            document.CheckRule(null, rule, newVariables);
+            return document.AddRule(rule, newVariables);
+        });
+
+    /// <summary>Changes a rule from the rule editor, and adds the variables introduced there.</summary>
+    public void ChangeRule(int position, BuildRuleModel rule, IReadOnlyList<NewVariable>? newVariables = null) =>
+        EditBuildFile(document =>
+        {
+            document.CheckRule(position, rule, newVariables);
+            return document.ChangeRule(position, rule, newVariables);
+        });
+
+    /// <summary>The build file with its edits. Throws <see cref="EditException"/> if there is
+    /// none.</summary>
+    public BuildDocument GetBuildDocument()
+    {
+        lock (_lock)
+        {
+            return GetBuildFile().Document;
+        }
+    }
+
+    // Call only while holding _lock.
+    private BuildFile GetBuildFile() =>
+        _buildFile ?? throw new EditException("Create or load a build file before editing.");
+
+    // Call only while holding _lock.
+    private void SetBuildFile(BuildFile buildFile)
+    {
+        _buildFile = buildFile;
+        _buildFileDto = ToDto(buildFile);
+        _loadCount++;
+        _isOutOfDate = false;
+        _activeView = ViewerView.Rules;
+        _originalJson = null;
+        _modelFileName = null;
+        _model = null;
+        _buildNotice = null;
+        _startupError = null;
+        ResetFilter();
     }
 
     /// <summary>
@@ -391,23 +479,38 @@ public sealed class ViewerSession
         }
     }
 
-    private static BuildFileDto ToDto(BuildFile file) => new(
-        file.FileName,
-        new Dictionary<string, object?>(file.InitialState.Variables),
-        file.Rules
-            .Select((rule, i) => new BuildRuleDto(
-                $"r{i}",
-                rule.GetName(),
-                rule.Condition,
-                rule.Transformations.Select(t => new TransformationDto(t.Key, t.Value)).ToList()))
-            .ToList(),
-        new LimitDto(file.MaxStates, file.IsMaxStatesDefault, file.IsMaxStatesCapped),
-        new LimitDto(file.MaxDepth, file.IsMaxDepthDefault),
-        new StrategyDto(
-            file.ExplorationStrategy == ExplorationStrategy.DEPTHFIRSTSEARCH
-                ? "DepthFirstSearch"
-                : "BreadthFirstSearch",
-            file.IsExplorationStrategyDefault));
+    private static BuildFileDto ToDto(BuildFile file)
+    {
+        var models = file.Document.GetRules();
+        return new BuildFileDto(
+            file.FileName,
+            new Dictionary<string, object?>(file.InitialState.Variables),
+            file.Rules
+                .Select((rule, i) => new BuildRuleDto(
+                    $"r{i}",
+                    rule.GetName(),
+                    rule.Condition,
+                    rule.Transformations.Select(t => new TransformationDto(t.Key, t.Value)).ToList(),
+                    ToEditingDto(file.Document, i, models[i], rule.Condition)))
+                .ToList(),
+            new LimitDto(file.MaxStates, file.IsMaxStatesDefault, file.IsMaxStatesCapped),
+            new LimitDto(file.MaxDepth, file.IsMaxDepthDefault),
+            new StrategyDto(
+                file.ExplorationStrategy == ExplorationStrategy.DEPTHFIRSTSEARCH
+                    ? "DepthFirstSearch"
+                    : "BreadthFirstSearch",
+                file.IsExplorationStrategyDefault),
+            new BuildFileEditingDto(
+                file.Document.GetInitialState(), file.Document.GetKnownVariables(), file.Document.GetConfiguration()));
+    }
+
+    private static BuildRuleEditingDto ToEditingDto(
+        BuildDocument document, int position, BuildRuleModel rule, string condition) => new(
+        rule,
+        ExpressionReader.ReadCondition(condition).Reason,
+        ExpressionDescriber.DescribeCondition(rule.Condition!),
+        rule.Changes!.Select(ExpressionDescriber.DescribeChange).ToList(),
+        document.GetNameWarning(position, rule.Name!));
 
     /// <summary>
     /// Converts the visible part of the current model, and the loaded build file, into the data
@@ -417,14 +520,13 @@ public sealed class ViewerSession
     {
         lock (_lock)
         {
-            var buildFile = _buildFile is null ? null : ToDto(_buildFile);
             if (_model is null)
             {
                 return GraphDto.Empty with
                 {
                     Error = _startupError,
                     View = _activeView.ToString(),
-                    BuildFile = buildFile,
+                    BuildFile = _buildFileDto,
                 };
             }
 
@@ -457,8 +559,9 @@ public sealed class ViewerSession
                 FilterRules: _filterRules,
                 Error: _startupError,
                 View: _activeView.ToString(),
-                BuildFile: buildFile,
-                BuildNotice: _buildNotice);
+                BuildFile: _buildFileDto,
+                BuildNotice: _buildNotice,
+                IsOutOfDate: _isOutOfDate);
         }
     }
 }

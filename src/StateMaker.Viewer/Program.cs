@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using Microsoft.Extensions.Logging.EventLog;
+using StateMaker.Viewer.Editing;
 
 namespace StateMaker.Viewer;
 
@@ -72,6 +73,7 @@ public static class Program
             builder.Logging.AddFilter<EventLogLoggerProvider>(ViewerLog.Category, LogLevel.None);
         // Lets HandleExceptions log requests that ASP.NET refuses. It would do so silently.
         builder.Services.Configure<RouteHandlerOptions>(options => options.ThrowOnBadRequest = true);
+        builder.Services.ConfigureHttpJsonOptions(options => options.SerializerOptions.MaxDepth = EditableJson.MaxDepth);
         builder.WebHost.UseUrls(url);
         configure?.Invoke(builder);
 
@@ -102,6 +104,7 @@ public static class Program
         app.MapPost("/api/build-file", (LoadFileRequest request) =>
             LoadFile(session, logger, "load build file", request, session.LoadBuildFile,
                 graph => ViewerLog.BuildFileLoaded(logger, request.FileName, graph.BuildFile?.Rules.Count ?? 0)));
+        EditingEndpoints.Map(app, session, logger);
         app.MapPost("/api/build", () => Build(session, logger));
         app.MapPost("/api/view", (SetViewRequest request) => SetView(session, logger, request));
         app.MapPost("/api/filter", (LoadFileRequest request) =>
@@ -168,7 +171,7 @@ public static class Program
         }
     }
 
-    private static IResult Refuse(ILogger logger, string operation, string reason)
+    internal static IResult Refuse(ILogger logger, string operation, string reason)
     {
         ViewerLog.RequestRefused(logger, operation, reason);
         return Results.BadRequest(new ErrorResponse(reason));
