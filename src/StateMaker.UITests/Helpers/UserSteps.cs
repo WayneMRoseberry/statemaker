@@ -58,6 +58,7 @@ public sealed class UserSteps
 {
     private readonly StepLog _log;
     private readonly StepWatcher _watcher;
+    private string? _place;
 
     public UserSteps(StepLog log, StepWatcher watcher)
     {
@@ -65,6 +66,27 @@ public sealed class UserSteps
         _watcher = watcher;
     }
 
-    public Task DoAsync(string purpose, UserAction action, Func<Task> body) =>
-        _watcher(purpose, action, () => _log.StepAsync(purpose, body));
+    public Task DoAsync(string purpose, UserAction action, Func<Task> body)
+    {
+        var text = _place is null ? purpose : $"{_place}: {purpose}";
+        return _watcher(text, action, () => _log.StepAsync(text, body));
+    }
+
+    /// <summary>
+    /// Runs an action at a place in a flowchart, such as "C3/A6". The place is put before the
+    /// purpose of every step in it, in the log and in the findings.
+    /// </summary>
+    public async Task AtAsync(string place, Func<Task> action)
+    {
+        ArgumentNullException.ThrowIfNull(action);
+        _place = place;
+        try
+        {
+            await action();
+        }
+        finally
+        {
+            _place = null;
+        }
+    }
 }

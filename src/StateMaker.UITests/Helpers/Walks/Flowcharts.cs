@@ -1,0 +1,75 @@
+namespace StateMaker.UITests.Helpers.Walks;
+
+/// <summary>
+/// The clustered flowcharts of the stories document. A test compares them with the document, so
+/// change both together.
+/// </summary>
+public static class Flowcharts
+{
+    public static Flowchart Filter { get; } = new("C3",
+    [
+        new("S", NodeKind.Start, "Start: Machine view is active"),
+        new("A1", NodeKind.Action, "Open the Filter screen"),
+        new("D1", NodeKind.Decision, "Is a filter loaded?"),
+        new("A2", NodeKind.Action, "Choose a filter file"),
+        new("D2", NodeKind.Decision, "Change the filter?", IsOptional: true),
+        new("D4", NodeKind.Decision, "Which display mode?", IsOptional: true),
+        new("A3", NodeKind.Action, "Choose Clear filter", IsOptional: true),
+        new("C1", NodeKind.Result, "Whole machine is shown, no filter is loaded"),
+        new("A9", NodeKind.Action, "Close the Filter screen"),
+        new("Z", NodeKind.End, "End"),
+        new("D3", NodeKind.Decision, "Is the filter valid for this machine?"),
+        new("C2", NodeKind.Result, "Error is shown, previous filter is kept"),
+        new("C3", NodeKind.Result, "First filter sets Emphasize, a later one keeps the mode"),
+        new("D6", NodeKind.Decision, "Apply or Cancel?"),
+        new("A4", NodeKind.Action, "Select Emphasize", IsOptional: true),
+        new("A5", NodeKind.Action, "Select Show only and a path option", IsOptional: true),
+        new("A6", NodeKind.Action, "Select Hide", IsOptional: true),
+        new("A7", NodeKind.Action, "Select Show all items", IsOptional: true),
+        new("C4", NodeKind.Result, "Mode is unchanged"),
+        new("D7", NodeKind.Decision, "Are any states visible?"),
+        new("C5", NodeKind.Result, "Graph and status line fit the mode"),
+        new("C6", NodeKind.Result, "Graph is empty and a message says why"),
+    ],
+    [
+        new("S", "A1"),
+        new("A1", "D1"),
+        new("D1", "A2", "no"),
+        new("D1", "D2", "yes"),
+        new("D1", "D4", "skip, keep the loaded filter", ArrowKind.Skip),
+        new("D2", "A2", "replace"),
+        new("D2", "A3", "clear"),
+        new("D2", "D4", "no"),
+        new("A3", "C1"),
+        new("C1", "A2", "repeat with a new filter", ArrowKind.Repeat),
+        new("C1", "A9"),
+        new("A9", "Z"),
+        new("A2", "D3"),
+        new("D3", "C2", "no"),
+        new("C2", "A2", "repeat with another file", ArrowKind.Repeat),
+        new("C2", "A9"),
+        new("D3", "C3", "yes"),
+        new("C3", "D4"),
+        new("C3", "D6", "skip, keep the mode", ArrowKind.Skip),
+        new("D4", "A4", "Emphasize"),
+        new("D4", "A5", "Show only"),
+        new("D4", "A6", "Hide"),
+        new("D4", "A7", "Show all"),
+        new("A4", "D6"),
+        new("A5", "D6"),
+        new("A6", "D6"),
+        new("A7", "D6"),
+        new("D6", "C4", "Cancel"),
+        new("D6", "D7", "Apply"),
+        new("D7", "C5", "yes"),
+        new("D7", "C6", "no"),
+        new("C4", "A1", "repeat", ArrowKind.Repeat),
+        new("C5", "A1", "repeat", ArrowKind.Repeat),
+        new("C6", "A1", "repeat", ArrowKind.Repeat),
+        new("C4", "Z"),
+        new("C5", "Z"),
+        new("C6", "Z"),
+    ]);
+
+    public static IReadOnlyList<Flowchart> All { get; } = [Filter];
+}

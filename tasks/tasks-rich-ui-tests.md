@@ -46,13 +46,13 @@ Source PRD: [prd-rich-ui-tests.md](prd-rich-ui-tests.md)
 - `Helpers/ConsoleCommand.cs` - New. Runs `statemaker.console` on a file that the viewer saved.
 - `Helpers/SavedFiles.cs` - New. Reads saved machine, Mermaid and JPG files.
 - `Helpers/Oracles/` - New. The oracle type, the list of all oracles (`OracleList.cs`), the runner, the session record, and the oracles of PRD 5.1, 5.2 and 5.3.
-- `Helpers/Walks/` - New. Flowchart descriptions, session record, walker and coverage.
+- `Helpers/Walks/` - New. The flowchart descriptions (`Flowcharts.cs`), the reader of the stories document, the walker, and a guide for each flowchart, which connects it to the helpers. Coverage comes with 7.11.
 - `Tests/RichStories/RichUITest.cs` - New. Base class of the suite.
 - `Tests/RichStories/SuiteSetupTests.cs` - New. Shows that the parts of the suite work together.
 - `Tests/Support/` - New. Tests of the settings, the test data, the oracles and the reports. They need no browser and always run.
 - `Tests/RichStories/LoadingStoriesTests.cs`, `ExploringStoriesTests.cs`, `FilteringStoriesTests.cs`, `BuildingStoriesTests.cs`, `SavingStoriesTests.cs` - New. Simple tests for `VM-01` to `VM-09` and `LB-01` to `LB-08`, one class for each of the tasks 4.1 to 4.5.
-- `Tests/RichStories/FlowchartTests.cs` - New. Compares the flowcharts in code with the stories document.
-- `Tests/RichStories/WalkTests.cs` - New. The six walk tests.
+- `Tests/Support/FlowchartTests.cs`, `WalkerTests.cs` - New. Compare the flowcharts in code with the stories document, and test the walker. They need no browser and always run. The first compares the flowcharts in `Flowcharts.All`: `C3` now, and the others when 7.1 to 7.4 add them.
+- `Tests/RichStories/WalkTests.cs` - New. The walk tests: `C3` now, and the others with 7.0.
 
 ### Documentation
 
@@ -173,19 +173,19 @@ Update the file after completing each sub-task, not just after completing an ent
   - [x] 5.14 Test the oracles without a browser where possible: give each one a good snapshot and a bad one, and check that only the bad one gives a finding. Oracles that need a browser are tested in 8.1.
   - [x] 5.15 Run all simple tests with the oracles. Look into every finding, and decide whether the oracle or the viewer is wrong.
 
-- [ ] 6.0 Build the random walker and the Filter walk, C3 (PRD 4.3)
-  - [ ] 6.1 Create the flowchart description: nodes (ID, kind, whether optional) and arrows (from, to, label, and whether it is a skip or a repeat). Keep it apart from the walker (PRD 11).
-  - [ ] 6.2 Describe flowchart `C3`, and connect its actions to the helpers and its choices to conditions on the session record.
-  - [ ] 6.3 Write `FlowchartTests`: read the Mermaid flowcharts `C1` to `C5` from the stories document and compare their nodes and arrows with those in code. A change in only one of them then fails the test. It needs no browser.
-  - [ ] 6.4 Create the walker (PRD 12). At each node, find the arrows that are possible now, then choose one. At a decision that the viewer makes, follow the arrow for the expected outcome, worked out before the action.
-  - [ ] 6.5 Prefer arrows that this walk has not taken yet, with a weight and not as a fixed rule, so that the choice stays random (PRD 13).
-  - [ ] 6.6 Take every random choice from the walk's own `Random(seed)`, including the choice of files (PRD 14 and 17). Put choices in a fixed order before picking one; the order of a dictionary or a set must not matter.
-  - [ ] 6.7 End a walk at End, at the step limit, or after a Fail finding (PRD 15 and 35). At the step limit, finish the step and close any open dialog. Then run the oracles for the end of the test, but not after a Fail finding.
-  - [ ] 6.8 Create the walk test as a `RichTheory` whose data is the walk's number, 1 to N, and **not** its seed. Make the seed when the test runs. Test runners look for tests and run them in separate passes, and seeds that differ between the two would break this.
-  - [ ] 6.9 With `STATEMAKER_RICH_UI_SEED` set, run exactly one walk with that seed.
-  - [ ] 6.10 Log the seed at the start, and again with the replay command when there are findings (PRD 18). Log each action with its node, such as `C3/A6` (PRD 19). Include `STATEMAKER_RICH_UI_STEPS` in the command when it is not the default.
-  - [ ] 6.11 Test the walker without a browser on a small made-up flowchart: the same seed gives the same path; impossible arrows are never taken; optional steps are both taken and skipped over many seeds; and a flowchart that repeats forever stops at the limit.
-  - [ ] 6.12 Run the Filter walk with at least 20 seeds. Replay two of them, and compare the paths and inputs in the logs.
+- [x] 6.0 Build the random walker and the Filter walk, C3 (PRD 4.3)
+  - [x] 6.1 Create the flowchart description: nodes (ID, kind, whether optional) and arrows (from, to, label, and whether it is a skip or a repeat). Keep it apart from the walker (PRD 11).
+  - [x] 6.2 Describe flowchart `C3`, and connect its actions to the helpers and its choices to conditions on the session record.
+  - [x] 6.3 Write `FlowchartTests`: read the Mermaid flowcharts `C1` to `C5` from the stories document and compare their nodes and arrows with those in code. A change in only one of them then fails the test. It needs no browser.
+  - [x] 6.4 Create the walker (PRD 12). At each node, find the arrows that are possible now, then choose one. At a decision that the viewer makes, follow the arrow for the expected outcome, worked out before the action.
+  - [x] 6.5 Prefer arrows that this walk has not taken yet, with a weight and not as a fixed rule, so that the choice stays random (PRD 13).
+  - [x] 6.6 Take every random choice from the walk's own `Random(seed)`, including the choice of files (PRD 14 and 17). Put choices in a fixed order before picking one; the order of a dictionary or a set must not matter.
+  - [x] 6.7 End a walk at End, at the step limit, or after a Fail finding (PRD 15 and 35). At the step limit, finish the step and close any open dialog. Then run the oracles for the end of the test, but not after a Fail finding.
+  - [x] 6.8 Create the walk test as a `RichTheory` whose data is the walk's number, 1 to N, and **not** its seed. Make the seed when the test runs. Test runners look for tests and run them in separate passes, and seeds that differ between the two would break this.
+  - [x] 6.9 With `STATEMAKER_RICH_UI_SEED` set, run exactly one walk with that seed.
+  - [x] 6.10 Log the seed at the start, and again with the replay command when there are findings (PRD 18). Log each action with its node, such as `C3/A6` (PRD 19). Include `STATEMAKER_RICH_UI_STEPS` in the command when it is not the default.
+  - [x] 6.11 Test the walker without a browser on a small made-up flowchart: the same seed gives the same path; impossible arrows are never taken; optional steps are both taken and skipped over many seeds; and a flowchart that repeats forever stops at the limit.
+  - [x] 6.12 Run the Filter walk with at least 20 seeds. Replay two of them, and compare the paths and inputs in the logs.
 
 - [ ] 7.0 Add the other walks, the session walk, the oracles for specific situations, and flowchart coverage (PRD 4.3, 4.7, 5.3)
   - [ ] 7.1 Describe flowchart `C1` and add the Load walk. The path that gives a file on the command line must choose the file before the viewer starts. The Cancel path opens the file picker and picks nothing.

@@ -24,6 +24,7 @@
 
   <ItemGroup>
     <None Include="..\StateMaker.Tests\sampledata\*.json" Link="sampledata\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="docs\view-build-ui-stories.md" CopyToOutputDirectory="PreserveNewest" />
     <None Include="..\..\samples\*.json" Link="samples\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 

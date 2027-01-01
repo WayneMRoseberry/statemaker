@@ -18,6 +18,17 @@ public class RichSuiteSettingsTests
             Read((RichSuiteSettings.WalksVariable, "1"), (RichSuiteSettings.StepsVariable, "200"),
                 (RichSuiteSettings.SeedVariable, "0")));
 
+    [Fact]
+    public void ReplayCommand_HasWhatDecidesTheWalk()
+    {
+        string[] expected = ["$env:STATEMAKER_RICH_UI = \"1\"", "$env:STATEMAKER_RICH_UI_SEED = \"48213\"",
+            "dotnet test src/StateMaker.UITests --filter \"FullyQualifiedName~WalkTests.FilterWalk\""];
+        Assert.Equal(expected, Read().GetReplayCommand("WalkTests.FilterWalk", 48213).Split(Environment.NewLine));
+        Assert.Contains("$env:STATEMAKER_RICH_UI_STEPS = \"12\"",
+            Read((RichSuiteSettings.StepsVariable, "12")).GetReplayCommand("A", 1), StringComparison.Ordinal);
+        Assert.DoesNotContain("SEED", Read().GetReplayCommand("A", null), StringComparison.Ordinal);
+    }
+
     [Theory]
     [InlineData(RichSuiteSettings.WalksVariable, "0", "from 1 ")]
     [InlineData(RichSuiteSettings.WalksVariable, "many", "from 1 ")]

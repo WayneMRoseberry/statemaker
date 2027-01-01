@@ -49,5 +49,20 @@ public sealed record RichSuiteSettings(int Walks, int Steps, int? Seed)
         }
     }
 
+    /// <summary>Returns the PowerShell lines that run a test again, with the same choices if it has a seed.</summary>
+    public string GetReplayCommand(string testName, int? seed)
+    {
+        var lines = new List<string> { $"$env:{EnabledVariable} = \"1\"" };
+        if (seed is not null)
+        {
+            lines.Add($"$env:{SeedVariable} = \"{seed}\"");
+            // The number of steps decides where the walk ends.
+            if (Steps != DefaultSteps)
+                lines.Add($"$env:{StepsVariable} = \"{Steps}\"");
+        }
+        lines.Add($"dotnet test src/StateMaker.UITests --filter \"FullyQualifiedName~{testName}\"");
+        return string.Join(Environment.NewLine, lines);
+    }
+
     public static RichSuiteSettings FromEnvironment() => Read(Environment.GetEnvironmentVariable);
 }

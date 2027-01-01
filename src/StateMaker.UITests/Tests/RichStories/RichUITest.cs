@@ -100,10 +100,16 @@ public abstract class RichUITest : ViewerUITest
         _filterDialog = new FilterDialog(Page, Log);
         _saveMenu = new SaveMenu(Page, Log);
         _graph = new GraphHelper(GraphArea, _detailPanel, Log, Steps);
-        _filter = new FilterHelper(_filterDialog, GraphArea, Steps);
+        _filter = new FilterHelper(_filterDialog, GraphArea, Log, Steps);
         _save = new SaveHelper(_saveMenu, GraphArea, Files, Log, Steps);
         Oracles.StartViewer(new SnapshotReader(ViewerPage, GraphArea, _timer ?? throw NotStarted(), ViewerUrl), _startupFile);
     }
+
+    /// <summary>What should be loaded and shown now, worked out from the actions so far.</summary>
+    protected SessionRecord Session => Oracles.Session;
+
+    /// <summary>The seed of a random test, for its report and the command that replays it.</summary>
+    protected int? Seed { get; set; }
 
     private OracleRunner Oracles => _oracles ?? throw NotStarted();
 
@@ -169,15 +175,12 @@ public abstract class RichUITest : ViewerUITest
 
     protected override void OnTestEnded(string purpose, string testName, string tracePath)
     {
-        var replay = $"""
-            $env:{RichSuiteSettings.EnabledVariable} = "1"
-            dotnet test src/StateMaker.UITests --filter "FullyQualifiedName~{GetType().Name}.{testName}"
-            """;
+        var replay = Settings.GetReplayCommand($"{GetType().Name}.{testName}", Seed);
         // The trace has a number when the test has several cases, and so has the report.
-        var report = new TestReport(Path.GetFileNameWithoutExtension(tracePath), purpose, Seed: null, replay, tracePath,
+        var report = new TestReport(Path.GetFileNameWithoutExtension(tracePath), purpose, Seed, replay, tracePath,
             Oracles.Findings, Oracles.Skipped, _error?.Message);
         var path = FindingsReport.Current.Add(report);
-        if (report.Findings.Count > 0)
+        if (report.Findings.Count > 0 || report.Error is not null)
             WriteOutput(report.ToMarkdown());
         WriteOutput($"Report: {path}");
         WriteOutput(report.Result);
