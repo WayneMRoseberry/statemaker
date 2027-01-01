@@ -153,6 +153,55 @@ public sealed class WalkerTests : IDisposable
         await Assert.ThrowsAsync<InvalidOperationException>(() => WalkAsync(1, flowchart: circle));
     }
 
+    [Fact]
+    public void WalkFiles_GiveAtMostOneLargeMachine_AndTheSameOnesForTheSameSeed()
+    {
+        var withLarge = 0;
+        for (var seed = 0; seed < 50; seed++)
+        {
+            var files = Pick(seed);
+            Assert.Equal(files, Pick(seed));
+            Assert.InRange(files.Count(f => f.IsLarge), 0, 1);
+            withLarge += files.Count(f => f.IsLarge);
+        }
+        Assert.InRange(withLarge, 10, 50);
+
+        List<(string Name, bool IsLarge)> Pick(int seed)
+        {
+            var files = new WalkFiles(new Random(seed), _files);
+            var picked = new List<(string, bool)>();
+            for (var i = 0; i < 10; i++)
+            {
+                var machine = files.PickMachine(mayBeRefused: true);
+                picked.Add((machine.FileName, machine.IsLarge));
+                var build = files.PickBuildFile(mayBeRefused: true);
+                if (!build.IsValid || !files.MayBuild(build))
+                    continue;
+                files.Use(build.IsLarge);
+                picked.Add((build.FileName, build.IsLarge));
+            }
+            return picked;
+        }
+    }
+
+    [Fact]
+    public void WalkFiles_GiveEveryKindOfFilterAndBuildFile()
+    {
+        var files = new WalkFiles(new Random(1), _files);
+        foreach (var machine in MachineFile.CreatePool(_files).Where(m => m.IsValid))
+        {
+            var matches = Enumerable.Range(0, 60).Select(_ => files.PickFilter(machine.Content!).FindMatches(machine.Content!)).ToList();
+            Assert.Contains(null, matches);
+            Assert.Contains(matches, m => m?.Count == 0);
+        }
+
+        var builds = Enumerable.Range(0, 60).Select(_ => files.PickBuildFile(mayBeRefused: true)).ToList();
+        Assert.Contains(builds, b => !b.IsValid);
+        Assert.Contains(builds, b => b.IsValid && !b.CanBeBuilt);
+        Assert.Contains(builds, b => b.CanBeBuilt && !b.IsLarge);
+        Assert.Contains(builds, b => b.IsLarge);
+    }
+
     // The walk follows the expected outcome, so a mistake in it would make the walk go wrong.
     [Fact]
     public void HasVisibleStates_AgreesWithTheViewer()

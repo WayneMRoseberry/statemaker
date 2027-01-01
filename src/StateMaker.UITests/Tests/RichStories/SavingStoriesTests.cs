@@ -100,6 +100,17 @@ public class SavingStoriesTests : RichUITest
             await CheckOnlyDownloadsAsync(saved.SuggestedName);
         });
 
+    // There is no machine at the end, so the oracles cannot save the graph once more.
+    [RichFact]
+    public Task VM08_LB01_SaveAsJpg_ThenLoadABuildFile() =>
+        RunAsync("VM-08, LB-01: A user can save a JPG, and then go on with a build file", async () =>
+        {
+            await OpenMachineJsonAsync();
+            await Save.SaveJpgAsync(1);
+            await Viewer.LoadBuildFileAsync(BuildFileData.Simple);
+            await Expect(ViewerPage.MessageArea).ToBeHiddenAsync();
+        });
+
     [RichFact]
     public Task VM08_LB07_CanceledSaveDialog_SavesNothing() =>
         RunAsync("VM-08, LB-07: A user can cancel the save dialog of every format, and nothing is saved", async () =>

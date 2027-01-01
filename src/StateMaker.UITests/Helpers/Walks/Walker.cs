@@ -16,6 +16,11 @@ public interface IFlowchartGuide
 
     /// <summary>What to do to take an arrow, or null if nothing. Some choices have no action of their own.</summary>
     Func<Task>? GetAction(FlowchartArrow arrow);
+
+    /// <summary>Called when an arrow is taken, before anything is done, so that the guide can remember the choice.</summary>
+    void OnTaken(FlowchartArrow arrow)
+    {
+    }
 }
 
 /// <summary>
@@ -68,6 +73,7 @@ public sealed class Walker
                 return false;
 
             _taken.Add((flowchart.Id, arrow));
+            guide.OnTaken(arrow);
             _path.Add($"{flowchart.Id}/{next.Id}");
             var stepsBefore = Steps;
             if (action is not null)

@@ -3,33 +3,18 @@ using StateMaker.UITests.Helpers.Oracles;
 namespace StateMaker.UITests.Helpers.Walks;
 
 /// <summary>Walks flowchart C3: loads, replaces and clears filters, and changes the display mode.</summary>
-public sealed class FilterGuide : IFlowchartGuide
+public sealed class FilterGuide : WalkGuide
 {
-    // One of this many filter files is one that the viewer must refuse.
-    private const int RefusedOneIn = 3;
-
-    private readonly Random _random;
-    private readonly FilterHelper _filter;
-    private readonly UserSteps _steps;
-    private readonly Func<SessionRecord> _getSession;
-    private readonly IReadOnlyList<FilterFileData> _pool = FilterFileData.CreatePool();
     // What is selected in the open dialog. It counts only after Apply.
     private ViewMode _selectedMode;
 
-    /// <param name="getSession">Returns what should be loaded and shown now, worked out from the actions.</param>
-    public FilterGuide(Random random, FilterHelper filter, UserSteps steps, Func<SessionRecord> getSession)
+    public FilterGuide(IWalkTools tools) : base(tools)
     {
-        _random = random;
-        _filter = filter;
-        _steps = steps;
-        _getSession = getSession;
     }
 
-    public Flowchart Flowchart => Flowcharts.Filter;
+    public override Flowchart Flowchart => Flowcharts.Filter;
 
-    private SessionRecord Session => _getSession();
-
-    public bool IsPossible(FlowchartArrow arrow)
+    public override bool IsPossible(FlowchartArrow arrow)
     {
         ArgumentNullException.ThrowIfNull(arrow);
         return (arrow.From, arrow.To) switch
@@ -44,44 +29,36 @@ public sealed class FilterGuide : IFlowchartGuide
         };
     }
 
-    public Task DoAsync(FlowchartNode action)
+    protected override Func<Task>? GetAction(string nodeId) => nodeId switch
     {
-        ArgumentNullException.ThrowIfNull(action);
-        return At(action.Id, action.Id switch
-        {
-            "A1" => OpenAsync,
-            "A2" => ChooseFileAsync,
-            "A3" => _filter.ClearInDialogAsync,
-            "A4" => () => SelectAsync(ViewMode.Emphasize),
-            "A5" => () => SelectAsync(_random.Next(2) == 0 ? ViewMode.ShowOnlyAllPaths : ViewMode.ShowOnlyShortestPath),
-            "A6" => () => SelectAsync(ViewMode.Hide),
-            "A7" => () => SelectAsync(ViewMode.ShowAll),
-            "A9" => _filter.CancelAsync,
-            _ => throw new InvalidOperationException($"The Filter walk does not know {action.Id}."),
-        });
-    }
-
-    public Func<Task>? GetAction(FlowchartArrow arrow) => (arrow?.From, arrow?.To) switch
-    {
-        ("D6", "C4") => () => At("D6", _filter.CancelAsync),
-        ("D6", "D7") => () => At("D6", () => _filter.ApplyAsync(_selectedMode)),
+        "A1" => OpenAsync,
+        "A2" => ChooseFileAsync,
+        "A3" => Tools.Filter.ClearInDialogAsync,
+        "A4" => () => SelectAsync(ViewMode.Emphasize),
+        "A5" => () => SelectAsync(Tools.Random.Next(2) == 0 ? ViewMode.ShowOnlyAllPaths : ViewMode.ShowOnlyShortestPath),
+        "A6" => () => SelectAsync(ViewMode.Hide),
+        "A7" => () => SelectAsync(ViewMode.ShowAll),
+        "A9" => Tools.Filter.CancelAsync,
         _ => null,
     };
 
-    private Task At(string nodeId, Func<Task> action) => _steps.AtAsync($"{Flowchart.Id}/{nodeId}", action);
+    protected override Func<Task>? GetArrowAction(FlowchartArrow arrow) => (arrow?.From, arrow?.To) switch
+    {
+        ("D6", "C4") => Tools.Filter.CancelAsync,
+        ("D6", "D7") => () => Tools.Filter.ApplyAsync(_selectedMode),
+        _ => null,
+    };
 
     private async Task OpenAsync()
     {
-        await _filter.OpenAsync();
+        await Tools.Filter.OpenAsync();
         _selectedMode = Session.Mode;
     }
 
     private async Task ChooseFileAsync()
     {
         var machine = Session.Machine ?? throw new InvalidOperationException("The Filter walk needs a machine.");
-        var mustBeRefused = _random.Next(RefusedOneIn) == 0;
-        var files = _pool.Where(f => f.FindMatches(machine) is null == mustBeRefused).ToList();
-        await _filter.ChooseFileInDialogAsync(files[_random.Next(files.Count)], machine);
+        await Tools.Filter.ChooseFileInDialogAsync(Tools.Files.PickFilter(machine), machine);
         // The dialog shows the mode that the new filter got.
         _selectedMode = Session.Mode;
     }
@@ -89,7 +66,7 @@ public sealed class FilterGuide : IFlowchartGuide
     private Task SelectAsync(ViewMode mode)
     {
         _selectedMode = mode;
-        return _filter.SelectInDialogAsync(mode);
+        return Tools.Filter.SelectInDialogAsync(mode);
     }
 
     /// <summary>

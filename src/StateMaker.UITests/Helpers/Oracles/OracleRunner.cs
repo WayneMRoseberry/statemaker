@@ -22,6 +22,8 @@ public sealed class OracleRunner
     private readonly List<Finding> _findings = new();
     private readonly List<string> _skipped = new();
     private readonly List<string> _path = new();
+    private readonly List<SavedFile> _savedJpgs = new();
+    private readonly OtherViewer _other = new();
     private SnapshotReader? _reader;
     private StepRecords _records = new([], [], [], []);
     private int _logsRead, _consoleRead, _errorsRead, _responsesRead;
@@ -40,6 +42,9 @@ public sealed class OracleRunner
     public Snapshot? Now { get; private set; }
 
     public IReadOnlyList<Finding> Findings => _findings;
+
+    /// <summary>The JPG files that were saved so far.</summary>
+    public IReadOnlyList<SavedFile> SavedJpgs => _savedJpgs;
 
     /// <summary>The oracles at the end that were not run, and why.</summary>
     public IReadOnlyList<string> Skipped => _skipped;
@@ -77,6 +82,9 @@ public sealed class OracleRunner
             throw;
         }
 
+        if (action.SaveAttempt is { Format: SaveFormat.Jpg, File: { } jpg })
+            _savedJpgs.Add(jpg);
+
         await _log.StepAsync("Check the oracles", async () =>
         {
             var before = Now;
@@ -86,7 +94,7 @@ public sealed class OracleRunner
             if (action.Kind == UserActionKind.Build && !Session.MustBeRefused)
                 Session = Session.WithBuiltMachine(now.Machine);
 
-            var context = new StepContext(action, sessionBefore, Session, before, now, _records, responseTime);
+            var context = new StepContext(action, sessionBefore, Session, before, now, _records, responseTime) { Other = _other };
             foreach (var (oracle, violation) in Check(OracleList.All.OfType<StepOracle>(), context))
                 await AddAndLogAsync(oracle, violation);
         });

@@ -1,4 +1,5 @@
 using StateMaker.UITests.Helpers;
+using StateMaker.UITests.Helpers.Walks;
 using StateMaker.UITests.Infrastructure;
 
 namespace StateMaker.UITests.Tests.Support;
@@ -60,6 +61,22 @@ public sealed class FindingsReportTests : IDisposable
 
         report.Add(Test("B", "Assert.Equal() Failure"));
         Assert.Contains("[B](B.md): Assert.Equal() Failure", Summary, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Summary_ShowsWhichArrowsTheWalksMissed()
+    {
+        var report = new FindingsReport(Folder);
+        report.Add(Test("A"));
+        Assert.DoesNotContain("Coverage", Summary, StringComparison.Ordinal);
+
+        var all = Flowcharts.Filter.Arrows.Select(a => ("C3", a)).ToList();
+        report.Add(Test("B") with { ArrowsTaken = all.Skip(2).ToList() });
+        report.Add(Test("C") with { ArrowsTaken = all.Skip(1).Take(5).ToList() });
+        Assert.Contains("### C3: 36 of 37 arrows taken", Summary, StringComparison.Ordinal);
+        Assert.Contains("- S to A1", Summary, StringComparison.Ordinal);
+        Assert.DoesNotContain("- A1 to D1", Summary, StringComparison.Ordinal);
+        Assert.Contains("### C1: 0 of 25 arrows taken", Summary, StringComparison.Ordinal);
     }
 
     [Fact]

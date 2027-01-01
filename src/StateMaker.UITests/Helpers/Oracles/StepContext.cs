@@ -24,6 +24,9 @@ public sealed record StepRecords(IReadOnlyList<LogEntry> ViewerLog, IReadOnlyLis
 public sealed record StepContext(UserAction Action, SessionRecord SessionBefore, SessionRecord Session,
     Snapshot? Before, Snapshot Now, StepRecords Records, TimeSpan ResponseTime)
 {
+    /// <summary>A second viewer, for what cannot be seen on the page without changing it.</summary>
+    public OtherViewer Other { get; init; } = new();
+
     public PageSnapshot Page => Now.Page;
 
     public DrawnGraph Drawn => Now.Page.Drawn;

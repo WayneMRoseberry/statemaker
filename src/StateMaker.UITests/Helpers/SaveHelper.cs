@@ -25,14 +25,14 @@ public sealed class SaveHelper
     }
 
     public Task<SavedFile> SaveMermaidAsync() =>
-        SaveAsync("Save as Mermaid", async () =>
+        SaveAsync("Save as Mermaid", new SaveAttempt(SaveFormat.Mermaid), async () =>
         {
             await _menu.OpenAsync();
             return _menu.ClickMermaidAsync;
         });
 
     public Task<SavedFile> SaveJpgAsync(int scale) =>
-        SaveAsync($"Save as JPG at {scale}\u00d7", async () =>
+        SaveAsync($"Save as JPG at {scale}\u00d7", new SaveAttempt(SaveFormat.Jpg, scale), async () =>
         {
             await _menu.OpenAsync();
             await _menu.ClickJpgAsync();
@@ -42,7 +42,7 @@ public sealed class SaveHelper
 
     /// <summary>Saves the machine when no filter is active, so that the viewer does not ask what to save.</summary>
     public Task<SavedFile> SaveMachineAsync() =>
-        SaveAsync("Save the machine", async () =>
+        SaveAsync("Save the machine", new SaveAttempt(SaveFormat.Json), async () =>
         {
             await _menu.OpenAsync();
             return _menu.ClickJsonAsync;
@@ -50,7 +50,8 @@ public sealed class SaveHelper
 
     /// <summary>Saves the machine, or a part of it, while a filter is active.</summary>
     public Task<SavedFile> SaveFilteredMachineAsync(JsonScope scope) =>
-        SaveAsync(scope == JsonScope.Full ? "Save the full machine" : "Save the visible states", async () =>
+        SaveAsync(scope == JsonScope.Full ? "Save the full machine" : "Save the visible states",
+            new SaveAttempt(SaveFormat.Json, scope: scope), async () =>
         {
             await _menu.OpenAsync();
             await _menu.ClickJsonAsync();
@@ -79,10 +80,66 @@ public sealed class SaveHelper
     public Task<string?> CancelMachineAsync() =>
         CancelAsync("Start to save the machine, and cancel", _menu.ClickJsonAsync);
 
+    // The parts of these tasks, for tests that mix them.
+
+    public Task OpenMenuAsync() => DoInMenuAsync("Open Save As", _menu.OpenAsync);
+
+    public Task OpenJpgDialogAsync() => DoInMenuAsync("Choose JPG", _menu.ClickJpgAsync);
+
+    /// <summary>Only for when a filter is active. Otherwise the viewer saves at once.</summary>
+    public Task OpenJsonDialogAsync() => DoInMenuAsync("Choose State Machine (JSON)", _menu.ClickJsonAsync);
+
+    public Task SelectScaleAsync(int scale) =>
+        DoInMenuAsync($"Select the scale {scale}\u00d7", () => _menu.SelectJpgScaleAsync(scale));
+
+    public Task SelectScopeAsync(JsonScope scope) =>
+        DoInMenuAsync(scope == JsonScope.Full ? "Select the full machine" : "Select the visible states", () => _menu.SelectJsonScopeAsync(scope));
+
+    /// <summary>Chooses Save for a JPG that the viewer must refuse. The dialog stays open.</summary>
+    public Task SaveTooLargeJpgAsync() => DoInMenuAsync("Choose Save for a JPG that is too large", _menu.ClickSaveJpgAsync);
+
+    public Task CloseJpgDialogAsync() => DoInMenuAsync("Close the JPG dialog", _menu.ClickCancelJpgAsync);
+
+    /// <summary>Makes the last click of a save, in the open menu or in the dialog that it opened.</summary>
+    public Task<SavedFile> SaveInMenuAsync(SaveAttempt attempt, bool hasDialog)
+    {
+        ArgumentNullException.ThrowIfNull(attempt);
+        return SaveAsync($"Save the {attempt.Format} file", attempt, () => Task.FromResult(GetLastClick(attempt, hasDialog)));
+    }
+
+    /// <summary>Makes the same click, and cancels the save dialog. Closes the viewer's own dialog too.</summary>
+    public Task CancelInMenuAsync(SaveAttempt attempt, bool hasDialog)
+    {
+        ArgumentNullException.ThrowIfNull(attempt);
+        return DoInMenuAsync($"Start to save the {attempt.Format} file, and cancel", async () =>
+        {
+            await _menu.CancelNextSaveDialogAsync();
+            await GetLastClick(attempt, hasDialog)();
+            await _graph.WaitUntilIdleAsync();
+            await _log.DetailAsync($"The dialog suggested {await _menu.GetCanceledNameAsync() ?? "nothing, because it did not open"}");
+            if (hasDialog)
+                await (attempt.Format == SaveFormat.Jpg ? _menu.ClickCancelJpgAsync() : _menu.ClickCancelJsonAsync());
+        });
+    }
+
+    private Func<Task> GetLastClick(SaveAttempt attempt, bool hasDialog) => attempt.Format switch
+    {
+        SaveFormat.Mermaid => _menu.ClickMermaidAsync,
+        SaveFormat.Jpg => _menu.ClickSaveJpgAsync,
+        _ => hasDialog ? _menu.ClickSaveJsonAsync : _menu.ClickJsonAsync,
+    };
+
+    private Task DoInMenuAsync(string purpose, Func<Task> body) =>
+        _steps.DoAsync(purpose, UserAction.SaveMenu, async () =>
+        {
+            await body();
+            await _graph.WaitUntilIdleAsync();
+        });
+
     private async Task<string?> CancelAsync(string purpose, Func<Task> chooseFormatAsync)
     {
         string? suggestedName = null;
-        await _steps.DoAsync(purpose, UserAction.Other, async () =>
+        await _steps.DoAsync(purpose, UserAction.SaveMenu, async () =>
         {
             await _menu.CancelNextSaveDialogAsync();
             await _menu.OpenAsync();
@@ -94,10 +151,10 @@ public sealed class SaveHelper
     }
 
     // The preparation returns the click that saves, because the download can start right after it.
-    private async Task<SavedFile> SaveAsync(string purpose, Func<Task<Func<Task>>> prepareAsync)
+    private async Task<SavedFile> SaveAsync(string purpose, SaveAttempt attempt, Func<Task<Func<Task>>> prepareAsync)
     {
         SavedFile? saved = null;
-        await _steps.DoAsync(purpose, UserAction.Other, async () =>
+        await _steps.DoAsync(purpose, UserAction.Save(attempt), async () =>
         {
             var save = await prepareAsync();
             var download = await _menu.WaitForDownloadAsync(save);
@@ -106,6 +163,7 @@ public sealed class SaveHelper
             await _graph.WaitUntilIdleAsync();
             await _log.DetailAsync($"Saved as {download.SuggestedFilename}");
             saved = new SavedFile(download.SuggestedFilename, path);
+            attempt.File = saved;
         });
         return saved!;
     }

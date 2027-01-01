@@ -9,19 +9,26 @@ public sealed class EndContext
 {
     private readonly OracleRunner _runner;
 
-    public EndContext(OracleRunner runner, ViewerHelper viewer, FilterHelper filter, SaveHelper save)
+    public EndContext(OracleRunner runner, ViewerHelper viewer, FilterHelper filter, SaveHelper save,
+        SavedFiles files)
     {
         ArgumentNullException.ThrowIfNull(runner);
         _runner = runner;
         Viewer = viewer;
         Filter = filter;
         Save = save;
+        Files = files;
+        SavedJpgs = runner.SavedJpgs.ToList();
         Original = runner.Session;
     }
 
     public ViewerHelper Viewer { get; }
     public FilterHelper Filter { get; }
     public SaveHelper Save { get; }
+    public SavedFiles Files { get; }
+
+    /// <summary>The JPG files that the steps of the test saved.</summary>
+    public IReadOnlyList<SavedFile> SavedJpgs { get; }
 
     /// <summary>What was loaded when the steps of the test were done.</summary>
     public SessionRecord Original { get; }
@@ -40,7 +47,10 @@ public sealed class EndContext
     }
 }
 
-/// <summary>Oracles that run once at the end of every test: E-01 to E-06.</summary>
+/// <summary>
+/// Oracles that run once at the end of every test: E-01 to E-06, and S-09 and S-14, which apply
+/// only to some tests but need the page for themselves.
+/// </summary>
 public static class EndOracles
 {
     private const string NoMachine = "no machine is loaded";
@@ -85,6 +95,78 @@ public static class EndOracles
             return Compare.ToViolations("The same drawing as before",
                 Compare.Drawings(before, c.Now.Page.Drawn, withSelection: false));
         });
+
+    public static EndOracle ModeAndBack { get; } = new("S-09", FindingLevel.Fail,
+        "Changing the display mode and changing it back shows the same graph.",
+        c => c.Session.HasMachine && c.Session.Filter is not null ? null : "no filter is loaded",
+        async c =>
+        {
+            await c.ShowMachineAsync();
+            var mode = c.Session.Mode;
+            var before = c.Now;
+            // A mode that hides states, so that the graph is drawn again both times.
+            await c.Filter.SetModeAsync(mode == ViewMode.Hide ? ViewMode.ShowOnlyAllPaths : ViewMode.Hide);
+            await c.Filter.SetModeAsync(mode);
+            return Compare.ToViolations("The same graph as before",
+            [
+                .. Compare.Drawings(before.Page.Drawn, c.Now.Page.Drawn, withSelection: false),
+                .. Compare.Machines(Compare.VisibleMachine(before.Server), Compare.VisibleMachine(c.Now.Server)),
+            ]);
+        });
+
+    public static EndOracle JpgImages { get; } = new("S-14", FindingLevel.Investigate,
+        "A JPG opens as an image, is not blank, and is about twice as wide and high at 2\u00d7 as at 1\u00d7.",
+        c => c.SavedJpgs.Count == 0 ? "no JPG was saved" : null,
+        async c =>
+        {
+            var violations = new List<Violation>();
+            foreach (var file in c.SavedJpgs)
+                await ReadJpgAsync(c, file, violations);
+
+            // The saved images can be read without a machine, but a new one cannot be saved. That
+            // is so when a build file was loaded after the last JPG, and not built.
+            if (!c.Session.HasMachine)
+                return violations;
+
+            // Drawing a large machine as an image takes long, and 2\u00d7 can be too large.
+            await c.ShowMachineAsync();
+            var drawn = c.Now.Page.Drawn;
+            if (drawn.Nodes.Count is > 0 and <= MachineFile.LargestSmallMachine && JpgSize.IsTooLarge(drawn, 2) == false)
+            {
+                var single = await ReadJpgAsync(c, await c.Save.SaveJpgAsync(1), violations);
+                var twice = await ReadJpgAsync(c, await c.Save.SaveJpgAsync(2), violations);
+                if (single is not null && twice is not null)
+                    violations.AddRange(CompareScales(single, twice));
+            }
+            return violations;
+        });
+
+    private static async Task<ImageFacts?> ReadJpgAsync(EndContext c, SavedFile file, List<Violation> violations)
+    {
+        try
+        {
+            var image = await c.Files.ReadJpgAsync(file);
+            if (image.IsBlank)
+                violations.Add(new("An image with the graph", $"{file.SuggestedName} has the same color everywhere"));
+            return image;
+        }
+        catch (Microsoft.Playwright.PlaywrightException ex)
+        {
+            violations.Add(new("A file that opens as an image", $"{file.SuggestedName}: {ex.Message}"));
+            return null;
+        }
+    }
+
+    /// <summary>Compares the same graph at 1x and 2x. The sides are rounded to whole pixels.</summary>
+    public static IEnumerable<Violation> CompareScales(ImageFacts once, ImageFacts twice)
+    {
+        ArgumentNullException.ThrowIfNull(once);
+        ArgumentNullException.ThrowIfNull(twice);
+        return IsTwice(once.Width, twice.Width) && IsTwice(once.Height, twice.Height) ? []
+            : [new Violation($"About {once.Width * 2} by {once.Height * 2} pixels", $"{twice.Width} by {twice.Height} pixels")];
+
+        static bool IsTwice(int one, int two) => Math.Abs(two - 2 * one) <= 4 + one / 50;
+    }
 
     public static EndOracle FilterOff { get; } = new("E-03", FindingLevel.Fail,
         "Show all items shows the machine as it was loaded or built, with no emphasis and no attributes from the filter.",

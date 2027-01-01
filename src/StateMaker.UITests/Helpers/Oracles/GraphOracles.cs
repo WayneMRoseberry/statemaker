@@ -9,6 +9,26 @@ namespace StateMaker.UITests.Helpers.Oracles;
 /// <summary>Oracles about the drawing and the status line: A-05 to A-07, A-10, A-15 and A-16.</summary>
 public static partial class GraphOracles
 {
+    public static StepOracle RulesAsInFile { get; } = new("S-17", FindingLevel.Fail,
+        "The Rules view has one rectangle per rule, in file order, with the text exactly as in the file.",
+        // The user can move the rectangles later.
+        c => c.IsRulesView && c.IsArranged,
+        c =>
+        {
+            var expected = c.Session.BuildFile!.Content!.Rules.Select(Describe).ToList();
+            // In reading order: row by row, and from left to right.
+            var actual = c.Drawn.Nodes.OrderBy(n => Math.Round(n.Y)).ThenBy(n => n.X).Select(n => n.Label).ToList();
+            var different = Enumerable.Range(0, Math.Max(expected.Count, actual.Count))
+                .Where(i => expected.ElementAtOrDefault(i) != actual.ElementAtOrDefault(i))
+                .Select(i => $"rule {i + 1} is {Quote(actual.ElementAtOrDefault(i))} and not {Quote(expected.ElementAtOrDefault(i))}");
+            return Compare.ToViolations("The rules of the file, in its order", different.ToList());
+
+            static string Describe(BuildRuleData rule) => string.Join('\n', [rule.Name, "", $"When: {rule.Condition}",
+                .. rule.Transformations.Select(t => $"{t.Key} = {t.Value}").DefaultIfEmpty("No transformations")]);
+
+            static string Quote(string? text) => text is null ? "missing" : $"\"{text.Replace("\n", " / ", StringComparison.Ordinal)}\"";
+        });
+
     private const int LargestBuiltMachine = 1000;
 
     public static StepOracle DrawnAsServerSays { get; } = new("A-05", FindingLevel.Fail,

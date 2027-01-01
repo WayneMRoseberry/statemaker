@@ -100,13 +100,28 @@ public sealed class ViewerPage
         await button.ClickAsync();
     }
 
-    private async Task ChooseFileAsync(ILocator button, string name, string path)
+    /// <summary>Clicks Load Model, and leaves the file picker that it opens without an answer.</summary>
+    public Task<IFileChooser> OpenModelPickerAsync() => OpenPickerAsync(LoadModelButton, "Load Model");
+
+    /// <summary>Clicks Load Build, as <see cref="OpenModelPickerAsync"/> does for Load Model.</summary>
+    public Task<IFileChooser> OpenBuildPickerAsync() => OpenPickerAsync(LoadBuildButton, "Load Build");
+
+    /// <summary>Picks a file in an open file picker. Does not wait for the file to be loaded.</summary>
+    public async Task AnswerPickerAsync(IFileChooser picker, string path)
+    {
+        ArgumentNullException.ThrowIfNull(picker);
+        await _log.DetailAsync($"Choose {path}");
+        await picker.SetFilesAsync(path);
+    }
+
+    private async Task<IFileChooser> OpenPickerAsync(ILocator button, string name)
     {
         await _log.DetailAsync($"Click {name}");
-        var chooser = await _page.RunAndWaitForFileChooserAsync(() => button.ClickAsync());
-        await _log.DetailAsync($"Choose {path}");
-        await chooser.SetFilesAsync(path);
+        return await _page.RunAndWaitForFileChooserAsync(() => button.ClickAsync());
     }
+
+    private async Task ChooseFileAsync(ILocator button, string name, string path) =>
+        await AnswerPickerAsync(await OpenPickerAsync(button, name), path);
 
     /// <summary>
     /// Reads everything that the oracles look at. It is one call, so that all of it is from the

@@ -43,16 +43,17 @@ Source PRD: [prd-rich-ui-tests.md](prd-rich-ui-tests.md)
 - `Helpers/BuildFileData.cs`, `FilterFileData.cs`, `TestFiles.cs` - New. Test data, the facts about it, and temporary files.
 - `Helpers/ViewerHelper.cs`, `FilterHelper.cs`, `GraphHelper.cs`, `SaveHelper.cs` - What a user does. All but the first are new.
 - `Helpers/UserSteps.cs` - New. What a user did, and the one place through which all helpers do it, so that the oracles can run after each step.
+- `Helpers/JpgSize.cs` - New. Works out whether the viewer must refuse a JPG because of its size.
 - `Helpers/ConsoleCommand.cs` - New. Runs `statemaker.console` on a file that the viewer saved.
 - `Helpers/SavedFiles.cs` - New. Reads saved machine, Mermaid and JPG files.
-- `Helpers/Oracles/` - New. The oracle type, the list of all oracles (`OracleList.cs`), the runner, the session record, and the oracles of PRD 5.1, 5.2 and 5.3.
-- `Helpers/Walks/` - New. The flowchart descriptions (`Flowcharts.cs`), the reader of the stories document, the walker, and a guide for each flowchart, which connects it to the helpers. Coverage comes with 7.11.
+- `Helpers/Oracles/` - New. The oracle type, the list of all oracles (`OracleList.cs`), the runner, the session record, and the oracles of PRD 5.1, 5.2 and 5.3. `OtherViewer.cs` is the second viewer, for oracles that must not change the one under test.
+- `Helpers/Walks/` - New. The flowchart descriptions (`Flowcharts.cs`), the reader of the stories document, the walker, and a guide for each flowchart, which connects it to the helpers. `WalkTools.cs` is what the guides work with, `WalkFiles.cs` chooses the files of a walk, and `SideSteps.cs` holds what a user does on the way.
 - `Tests/RichStories/RichUITest.cs` - New. Base class of the suite.
 - `Tests/RichStories/SuiteSetupTests.cs` - New. Shows that the parts of the suite work together.
 - `Tests/Support/` - New. Tests of the settings, the test data, the oracles and the reports. They need no browser and always run.
 - `Tests/RichStories/LoadingStoriesTests.cs`, `ExploringStoriesTests.cs`, `FilteringStoriesTests.cs`, `BuildingStoriesTests.cs`, `SavingStoriesTests.cs` - New. Simple tests for `VM-01` to `VM-09` and `LB-01` to `LB-08`, one class for each of the tasks 4.1 to 4.5.
-- `Tests/Support/FlowchartTests.cs`, `WalkerTests.cs` - New. Compare the flowcharts in code with the stories document, and test the walker. They need no browser and always run. The first compares the flowcharts in `Flowcharts.All`: `C3` now, and the others when 7.1 to 7.4 add them.
-- `Tests/RichStories/WalkTests.cs` - New. The walk tests: `C3` now, and the others with 7.0.
+- `Tests/Support/FlowchartTests.cs`, `WalkerTests.cs` - New. Compare the flowcharts in code with the stories document, and test the walker. They need no browser and always run. The first compares all flowcharts in `Flowcharts.All`.
+- `Tests/RichStories/WalkTests.cs` - New. The walk tests: one for each of `C1` to `C5`, and the session walk.
 
 ### Documentation
 
@@ -187,19 +188,19 @@ Update the file after completing each sub-task, not just after completing an ent
   - [x] 6.11 Test the walker without a browser on a small made-up flowchart: the same seed gives the same path; impossible arrows are never taken; optional steps are both taken and skipped over many seeds; and a flowchart that repeats forever stops at the limit.
   - [x] 6.12 Run the Filter walk with at least 20 seeds. Replay two of them, and compare the paths and inputs in the logs.
 
-- [ ] 7.0 Add the other walks, the session walk, the oracles for specific situations, and flowchart coverage (PRD 4.3, 4.7, 5.3)
-  - [ ] 7.1 Describe flowchart `C1` and add the Load walk. The path that gives a file on the command line must choose the file before the viewer starts. The Cancel path opens the file picker and picks nothing.
-  - [ ] 7.2 Describe flowchart `C2` and add the Explore walk.
-  - [ ] 7.3 Describe flowchart `C4` and add the Build walk, with the build files and limits from the pools.
-  - [ ] 7.4 Describe flowchart `C5` and add the Save walk. The path where the JPG is too large needs a large machine. A download cannot be cancelled, so use the stand-in from 4.6 for the paths where the save dialog is cancelled.
-  - [ ] 7.5 Add the session walk. It starts with `C1`, then goes from cluster to cluster as the session allows, and shares the step limit between them.
-  - [ ] 7.6 Limit each walk to one step with a large machine (PRD 24).
-  - [ ] 7.7 Write the oracles for builds: S-01 to S-04. S-02 uses the library with the limits that the viewer used. S-04 does not apply to the viewer's maximum of 1000 states.
-  - [ ] 7.8 Write the oracles for filters: S-05 to S-10. S-08 uses the library's `PathFilter`.
-  - [ ] 7.9 Write the oracles for saving and rules: S-11 to S-17. Images can be rounded, so allow a small difference in S-14.
-  - [ ] 7.10 Run each of these oracles in the simple tests and walks that create its situation (PRD 33). An oracle that changes what is loaded, or the mode, must put it back, or run in a second viewer, so that the walk can continue and replay is not affected.
-  - [ ] 7.11 Record the arrows that all walks take, and show for each flowchart in the summary how many were taken and which were not (PRD 43). Leave out arrows that no test can take, and say why.
-  - [ ] 7.12 Test each new oracle with a good and a bad example, as in 5.14.
+- [x] 7.0 Add the other walks, the session walk, the oracles for specific situations, and flowchart coverage (PRD 4.3, 4.7, 5.3)
+  - [x] 7.1 Describe flowchart `C1` and add the Load walk. The path that gives a file on the command line must choose the file before the viewer starts. The Cancel path opens the file picker and picks nothing.
+  - [x] 7.2 Describe flowchart `C2` and add the Explore walk.
+  - [x] 7.3 Describe flowchart `C4` and add the Build walk, with the build files and limits from the pools.
+  - [x] 7.4 Describe flowchart `C5` and add the Save walk. The path where the JPG is too large needs a large machine. A download cannot be cancelled, so use the stand-in from 4.6 for the paths where the save dialog is cancelled.
+  - [x] 7.5 Add the session walk. It starts with `C1`, then goes from cluster to cluster as the session allows, and shares the step limit between them.
+  - [x] 7.6 Limit each walk to one step with a large machine (PRD 24).
+  - [x] 7.7 Write the oracles for builds: S-01 to S-04. S-02 uses the library with the limits that the viewer used. S-04 does not apply to the viewer's maximum of 1000 states.
+  - [x] 7.8 Write the oracles for filters: S-05 to S-10. S-08 uses the library's `PathFilter`.
+  - [x] 7.9 Write the oracles for saving and rules: S-11 to S-17. Images can be rounded, so allow a small difference in S-14.
+  - [x] 7.10 Run each of these oracles in the simple tests and walks that create its situation (PRD 33). An oracle that changes what is loaded, or the mode, must put it back, or run in a second viewer, so that the walk can continue and replay is not affected.
+  - [x] 7.11 Record the arrows that all walks take, and show for each flowchart in the summary how many were taken and which were not (PRD 43). Leave out arrows that no test can take, and say why. *Result: none had to be left out. Each arrow of `C1` to `C5` was taken in at least one run.*
+  - [x] 7.12 Test each new oracle with a good and a bad example, as in 5.14.
 
 - [ ] 8.0 Prove that the suite finds faults and is reliable, and update the documentation (PRD 4.10, 9)
   - [ ] 8.1 Put at least five faults into the viewer, one at a time, and check that the expected oracle reports each one. For example: one transition is not drawn (A-05); the filter is kept after a load (A-23); a variable is missing from a saved file (E-04); matches are not red (A-10); an exception is thrown in an endpoint (A-01 and A-04). **Undo each fault, and commit none of them.**

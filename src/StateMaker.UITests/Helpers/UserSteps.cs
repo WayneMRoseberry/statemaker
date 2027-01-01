@@ -1,4 +1,5 @@
 using StateMaker.UITests.Infrastructure;
+using StateMaker.UITests.PageObjects;
 
 namespace StateMaker.UITests.Helpers;
 
@@ -17,8 +18,28 @@ public enum UserActionKind
     SetMode,
     ClearFilter,
     Fit,
-    /// <summary>Anything that changes neither what is loaded nor how it is shown, such as zooming or saving.</summary>
+    /// <summary>A step on the way to a saved file: opening the menu, choosing, saving or cancelling.</summary>
+    Save,
+    /// <summary>Anything else that changes neither what is loaded nor how it is shown, such as zooming.</summary>
     Other,
+}
+
+public enum SaveFormat
+{
+    Mermaid,
+    Jpg,
+    Json,
+}
+
+/// <summary>What a user saves. A scale counts only for a JPG, and a scope only for JSON.</summary>
+public sealed class SaveAttempt(SaveFormat format, int scale = 1, JsonScope scope = JsonScope.Full)
+{
+    public SaveFormat Format { get; } = format;
+    public int Scale { get; } = scale;
+    public JsonScope Scope { get; } = scope;
+
+    /// <summary>The file, which is there when the step is done. Null when the user cancelled.</summary>
+    public SavedFile? File { get; set; }
 }
 
 /// <summary>What a user did, with the input that was used.</summary>
@@ -28,6 +49,7 @@ public sealed record UserAction(UserActionKind Kind)
     public BuildFileData? BuildFile { get; private init; }
     public FilterFileData? Filter { get; private init; }
     public ViewMode Mode { get; private init; }
+    public SaveAttempt? SaveAttempt { get; private init; }
 
     public static UserAction Open { get; } = new(UserActionKind.Open);
     public static UserAction Refresh { get; } = new(UserActionKind.Refresh);
@@ -36,12 +58,14 @@ public sealed record UserAction(UserActionKind Kind)
     public static UserAction ShowMachine { get; } = new(UserActionKind.ShowMachine);
     public static UserAction ClearFilter { get; } = new(UserActionKind.ClearFilter);
     public static UserAction Fit { get; } = new(UserActionKind.Fit);
+    public static UserAction SaveMenu { get; } = new(UserActionKind.Save);
     public static UserAction Other { get; } = new(UserActionKind.Other);
 
     public static UserAction Start(MachineFile? file) => new(UserActionKind.Start) { Machine = file };
     public static UserAction LoadMachine(MachineFile file) => new(UserActionKind.LoadMachine) { Machine = file };
     public static UserAction LoadBuildFile(BuildFileData file) => new(UserActionKind.LoadBuildFile) { BuildFile = file };
     public static UserAction LoadFilter(FilterFileData file) => new(UserActionKind.LoadFilter) { Filter = file };
+    public static UserAction Save(SaveAttempt attempt) => new(UserActionKind.Save) { SaveAttempt = attempt };
     public static UserAction SetMode(ViewMode mode) => new(UserActionKind.SetMode) { Mode = mode };
 }
 

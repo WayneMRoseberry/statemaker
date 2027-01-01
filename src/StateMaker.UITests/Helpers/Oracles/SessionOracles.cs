@@ -56,7 +56,7 @@ public static class SessionOracles
     /// Describes what is different on the page. The message does not count, and neither do places
     /// on the page, because a message moves the drawing down.
     /// </summary>
-    private static List<string> FindChanges(PageSnapshot before, PageSnapshot now)
+    internal static IReadOnlyList<string> FindChanges(PageSnapshot before, PageSnapshot now)
     {
         var changes = new List<string>(Compare.Drawings(before.Drawn, now.Drawn, withSelection: true));
         Check("the file name", before.ModelFileName, now.ModelFileName);

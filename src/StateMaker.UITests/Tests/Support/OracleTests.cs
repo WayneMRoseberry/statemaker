@@ -301,10 +301,126 @@ public sealed class OracleTests : IDisposable
         ("A-23", "the other view", () => WithPage(Built, p => p with { IsRulesViewActive = true, IsMachineViewActive = false })),
     ];
 
+    // ---- Oracles for a build, a filter, a save or the rules ----
+
+    private static StepContext Hidden => After(UserAction.Open, UserAction.LoadMachine(Cart), UserAction.LoadFilter(Fish),
+        UserAction.SetMode(ViewMode.Hide));
+
+    private static StepContext AllPaths => After(UserAction.Open, UserAction.LoadMachine(Cart), UserAction.LoadFilter(Fish),
+        UserAction.SetMode(ViewMode.ShowOnlyAllPaths));
+
+    private static StepContext ShownAll => After(UserAction.Open, UserAction.LoadMachine(Cart), UserAction.LoadFilter(Fish),
+        UserAction.SetMode(ViewMode.ShowAll));
+
+    private StepContext BuiltWithLimits(int maxStates, int maxDepth)
+    {
+        var built = After(UserAction.Open, UserAction.LoadBuildFile(_files.BuildWithLimits(maxStates, maxDepth)), UserAction.Build);
+        return WithPage(built, p => p with { Message = built.Now.Server.BuildNotice });
+    }
+
+    /// <summary>Saves what the actions show, as the viewer should, and lets a test change the file.</summary>
+    private StepContext Saved(SaveFormat format, JsonScope scope, Func<string, string>? change = null, string? name = null,
+        params UserAction[] actions)
+    {
+        var attempt = new SaveAttempt(format, scope: scope);
+        var before = After(actions);
+        var content = format == SaveFormat.Mermaid ? before.Other.ExportMermaid(before.Session)
+            : before.Other.ExportJson(before.Session, scope == JsonScope.Visible);
+        var suggested = name ?? "saved.json";
+        attempt.File = new SavedFile(suggested, _files.Write($"saved-{format}-{scope}.txt", change is null ? content : change(content)));
+        return before with { Action = UserAction.Save(attempt), SessionBefore = before.Session, Before = before.Now };
+    }
+
+    private static readonly UserAction[] HideFish =
+        [UserAction.Open, UserAction.LoadMachine(Cart), UserAction.LoadFilter(Fish), UserAction.SetMode(ViewMode.Hide)];
+
+    private static readonly UserAction[] EmphasizeFish =
+        [UserAction.Open, UserAction.LoadMachine(Cart), UserAction.LoadFilter(Fish)];
+
+    private static readonly UserAction[] BuildSimple =
+        [UserAction.Open, UserAction.LoadBuildFile(BuildFileData.Simple), UserAction.Build];
+
+    private static StepContext WithServer(StepContext c, Func<GraphDto, GraphDto> change) =>
+        c with { Now = c.Now with { Server = change(c.Now.Server) } };
+
+    private static StepContext WithMachine(StepContext c, Func<MachineContent, MachineContent> change) =>
+        c with { Now = c.Now with { Machine = change(c.Now.Machine!) } };
+
+    private static MachineContent WithoutTransitions(MachineContent machine) => machine with { Transitions = [] };
+
+    private static readonly (string Id, string Fault, Func<OracleTests, StepContext> Create)[] FaultsInSituations =
+    [
+        ("S-01", "a build that gives another machine", _ => WithMachine(Built, WithoutTransitions)),
+        ("S-02", "a build without its variables", _ => WithMachine(Built, WithoutVariables)),
+        ("S-03", "a machine that is cut short without a message", t => WithPage(t.BuiltWithLimits(5, 50), p => p with { Message = null })),
+        ("S-04", "a message about a limit for a complete machine", _ => WithPage(Built, p => p with
+        {
+            Message = "The build stopped at the build file's limit of 20 states.",
+        })),
+        ("S-05", "a state missing in All paths", _ => WithServer(AllPaths, g => g with { States = g.States.Skip(1).ToList() })),
+        ("S-06", "a state missing in Hide", _ => WithServer(Hidden, g => g with { States = g.States.Skip(1).ToList() })),
+        ("S-06", "a match that is not hidden", _ => WithServer(Hidden, g => g with { States = [.. g.States, g.States[0] with { Id = "S5" }] })),
+        ("S-07", "another count in one mode", _ => WithServer(Hidden, g => g with { MatchedCount = 2 })),
+        ("S-08", "a state too many in All paths", _ => WithServer(AllPaths, g => g with { States = [.. g.States, g.States[0] with { Id = "S8" }] })),
+        ("S-10", "an attribute that stays in Show all items", _ => WithServer(ShownAll, g => g with
+        {
+            States = g.States.Select(s => s with { Attributes = new Dictionary<string, object?> { ["item"] = "fish" } }).ToList(),
+        })),
+        ("S-11", "a state missing in a Mermaid file", t => t.Saved(SaveFormat.Mermaid, JsonScope.Full,
+            text => text.Replace("S8([\"S8\"])", "", StringComparison.Ordinal), null, EmphasizeFish)),
+        ("S-11", "a Mermaid file without emphasis", t => t.Saved(SaveFormat.Mermaid, JsonScope.Full,
+            text => text.Replace("class S5 emphasized", "", StringComparison.Ordinal), null, EmphasizeFish)),
+        ("S-12", "a full machine instead of the visible states", t => t.Saved(SaveFormat.Json, JsonScope.Visible,
+            _ => File.ReadAllText(Cart.FullPath), null, HideFish)),
+        ("S-13", "a saved file with another variable", t => t.Saved(SaveFormat.Json, JsonScope.Full,
+            text => text.Replace("\"step\"", "\"stop\"", StringComparison.Ordinal), null, EmphasizeFish)),
+        ("S-13", "a Mermaid file with another rule name", t => t.Saved(SaveFormat.Mermaid, JsonScope.Full,
+            text => text.Replace("present options", "present", StringComparison.Ordinal), null, EmphasizeFish)),
+        ("S-15", "a save that changes the zoom level", t => WithDrawn(t.Saved(SaveFormat.Json, JsonScope.Full, null, null, EmphasizeFish),
+            d => d with { View = d.View with { Zoom = 2 } })),
+        ("S-16", "the name of the build file", t => t.Saved(SaveFormat.Json, JsonScope.Full, null, "simple-build.json", BuildSimple)),
+        ("S-17", "a rule that is cut off", _ => WithDrawn(ManyRules, d => WithNode(d, "r1", n => n with { Label = n.Label[..^3] }))),
+        ("S-17", "two rules in the wrong order", _ => WithDrawn(ManyRules, d => WithNode(WithNode(d, "r0", n => n with { X = 150 }), "r1", n => n with { X = 50 }))),
+    ];
+
+    [Fact]
+    public void GoodBuildsFiltersAndSaves_HaveNoFindings()
+    {
+        // The chain never ends, so each limit cuts it short, and a raised limit gives more.
+        AssertNone(BuiltWithLimits(5, 50));
+        AssertNone(BuiltWithLimits(50, 5));
+        AssertNone(After(UserAction.Open, UserAction.LoadBuildFile(_files.BuildOfExactly100States()), UserAction.Build));
+        AssertNone(ManyRules);
+        foreach (var actions in new[] { HideFish, EmphasizeFish, BuildSimple })
+        {
+            AssertNone(Saved(SaveFormat.Mermaid, JsonScope.Full, null, null, actions));
+            AssertNone(Saved(SaveFormat.Json, JsonScope.Full, null, null, actions));
+            AssertNone(Saved(SaveFormat.Json, JsonScope.Visible, null, null, actions));
+        }
+    }
+
+    [Fact]
+    public void FilterOracles_AgreeWithTheViewer_ForEveryFilter()
+    {
+        foreach (var filter in FilterFileData.CreatePool().Where(f => f.FindMatches(Cart.Content!) is not null))
+        {
+            foreach (var mode in Enum.GetValues<ViewMode>())
+                AssertNone(After(UserAction.Open, UserAction.LoadMachine(Cart), UserAction.LoadFilter(filter), UserAction.SetMode(mode)));
+        }
+    }
+
+    [Theory]
+    [InlineData(300, 200, 600, 400, true)]
+    [InlineData(300, 200, 601, 399, true)]
+    [InlineData(300, 200, 300, 200, false)]
+    [InlineData(300, 200, 600, 200, false)]
+    public void JpgAtTwoScales_MustBeTwiceAsLarge(int width, int height, int width2, int height2, bool isGood) =>
+        Assert.Equal(isGood, !EndOracles.CompareScales(new(width, height, false, true), new(width2, height2, false, true)).Any());
+
     public static TheoryData<string, string> FaultNames()
     {
         var names = new TheoryData<string, string>();
-        foreach (var (id, fault, _) in Faults)
+        foreach (var (id, fault) in Faults.Select(f => (f.Id, f.Fault)).Concat(FaultsInSituations.Select(f => (f.Id, f.Fault))))
             names.Add(id, fault);
         return names;
     }
@@ -313,7 +429,8 @@ public sealed class OracleTests : IDisposable
     [MemberData(nameof(FaultNames))]
     public void Fault_IsFoundByItsOracle(string id, string fault)
     {
-        var context = Faults.Single(f => f.Id == id && f.Fault == fault).Create();
+        var context = Faults.Where(f => f.Id == id && f.Fault == fault).Select(f => f.Create())
+            .Concat(FaultsInSituations.Where(f => f.Id == id && f.Fault == fault).Select(f => f.Create(this))).Single();
 
         Assert.Contains(Find(context), f => f.Id == id && !f.Text.Contains("could not be made", StringComparison.Ordinal));
     }
@@ -322,9 +439,10 @@ public sealed class OracleTests : IDisposable
     public void EveryOracle_IsInTheListOnce_AndHasAFault()
     {
         Assert.Equal(
-            [.. Enumerable.Range(1, 23).Select(i => $"A-{i:00}"), .. Enumerable.Range(1, 6).Select(i => $"E-{i:00}")],
+            [.. Enumerable.Range(1, 23).Select(i => $"A-{i:00}"), .. Enumerable.Range(1, 6).Select(i => $"E-{i:00}"),
+                .. Enumerable.Range(1, 17).Select(i => $"S-{i:00}")],
             OracleList.All.Select(o => o.Id).Order());
-        Assert.Equal(OracleList.All.OfType<StepOracle>().Select(o => o.Id).Order(), Faults.Select(f => f.Id).Distinct().Order());
+        Assert.Equal(OracleList.All.OfType<StepOracle>().Select(o => o.Id).Order(), Faults.Select(f => f.Id).Concat(FaultsInSituations.Select(f => f.Id)).Distinct().Order());
     }
 
     // ---- When the oracles about layout and words apply ----

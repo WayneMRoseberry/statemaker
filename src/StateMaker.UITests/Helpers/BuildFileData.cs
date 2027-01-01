@@ -104,7 +104,8 @@ public sealed record BuildFileData(string FullPath, BuildContent? Content, Build
             // Files that load and cannot be built.
             files.BuildWithBadExpression(),
             files.BuildWithConditionThatIsNotTrueOrFalse(),
-            // Files that must be refused.
+            // Files that must be refused. The first one is a machine.
+            Invalid(MachineFile.SamplePath("machine_20deep_linear.json"), "The file is not a valid build file."),
             files.BuildWithCustomRule(),
             .. Enum.GetValues<BuildFault>().Select(files.BuildWithFault),
         ];

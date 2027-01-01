@@ -1,4 +1,5 @@
 using System.Text;
+using StateMaker.UITests.Helpers.Walks;
 using static System.FormattableString;
 
 namespace StateMaker.UITests.Infrastructure;
@@ -11,6 +12,9 @@ namespace StateMaker.UITests.Infrastructure;
 public sealed record TestReport(string Name, string Purpose, int? Seed, string ReplayCommand, string TracePath,
     IReadOnlyList<Finding> Findings, IReadOnlyList<string> Skipped, string? Error)
 {
+    /// <summary>The arrows of the flowcharts that a walk took. Empty for other tests.</summary>
+    public IReadOnlyCollection<(string FlowchartId, FlowchartArrow Arrow)> ArrowsTaken { get; init; } = [];
+
     /// <summary>Says how the test ended, in the words that the output of the test uses.</summary>
     public string Result => (Error, Findings.Count) switch
     {
@@ -141,6 +145,26 @@ public sealed class FindingsReport
             foreach (var test in withoutFinding)
                 text.AppendLine(Invariant($"- [{test.Name}]({test.Name}.md): {TestReport.OneLine(test.Error!)}"));
         }
+        AppendCoverage(text);
         return text.ToString();
+    }
+
+    // Low coverage is no fault, because walks are random. It shows what this run has not tried.
+    private void AppendCoverage(StringBuilder text)
+    {
+        var taken = _tests.SelectMany(t => t.ArrowsTaken).ToHashSet();
+        if (taken.Count == 0)
+            return;
+
+        text.AppendLine().AppendLine("## Coverage of the flowcharts");
+        foreach (var flowchart in Flowcharts.All)
+        {
+            var missed = flowchart.Arrows.Where(a => !taken.Contains((flowchart.Id, a))).ToList();
+            text.AppendLine().AppendLine(Invariant($"### {flowchart.Id}: {flowchart.Arrows.Count - missed.Count} of {flowchart.Arrows.Count} arrows taken"));
+            if (missed.Count > 0)
+                text.AppendLine().AppendLine("Not taken:").AppendLine();
+            foreach (var arrow in missed)
+                text.AppendLine(Invariant($"- {arrow.From} to {arrow.To}{(arrow.Label.Length > 0 ? $" ({arrow.Label})" : "")}"));
+        }
     }
 }

@@ -1,6 +1,7 @@
 using System.Diagnostics.CodeAnalysis;
 using StateMaker.UITests.Helpers;
 using StateMaker.UITests.Helpers.Oracles;
+using StateMaker.UITests.Helpers.Walks;
 using StateMaker.UITests.Infrastructure;
 using StateMaker.UITests.PageObjects;
 using Xunit.Abstractions;
@@ -108,6 +109,12 @@ public abstract class RichUITest : ViewerUITest
     /// <summary>What should be loaded and shown now, worked out from the actions so far.</summary>
     protected SessionRecord Session => Oracles.Session;
 
+    /// <summary>The page after the last step, or null when it has not been opened since the viewer started.</summary>
+    protected PageSnapshot? LastPage => Oracles.Now?.Page;
+
+    /// <summary>The walk that the test takes, for the coverage of the flowcharts.</summary>
+    protected Walker? Walk { get; set; }
+
     /// <summary>The seed of a random test, for its report and the command that replays it.</summary>
     protected int? Seed { get; set; }
 
@@ -120,8 +127,14 @@ public abstract class RichUITest : ViewerUITest
     protected Task StartViewerAsync(MachineFile file)
     {
         ArgumentNullException.ThrowIfNull(file);
+        return RestartViewerAsync(file);
+    }
+
+    /// <summary>Starts the viewer again, with a machine file on its command line or without a file.</summary>
+    protected Task RestartViewerAsync(MachineFile? file)
+    {
         _startupFile = file;
-        return StartViewerAsync(file.FullPath);
+        return StartViewerAsync(file?.FullPath);
     }
 
     protected override async Task WatchStepAsync(string purpose, UserAction action, Func<Task> body)
@@ -163,7 +176,7 @@ public abstract class RichUITest : ViewerUITest
         try
         {
             await Viewer.CloseDialogAsync();
-            await Oracles.RunEndAsync(new EndContext(Oracles, Viewer, Filter, Save));
+            await Oracles.RunEndAsync(new EndContext(Oracles, Viewer, Filter, Save, SavedFiles));
             StopAfterFailFinding();
         }
         catch (Exception ex)
@@ -178,7 +191,7 @@ public abstract class RichUITest : ViewerUITest
         var replay = Settings.GetReplayCommand($"{GetType().Name}.{testName}", Seed);
         // The trace has a number when the test has several cases, and so has the report.
         var report = new TestReport(Path.GetFileNameWithoutExtension(tracePath), purpose, Seed, replay, tracePath,
-            Oracles.Findings, Oracles.Skipped, _error?.Message);
+            Oracles.Findings, Oracles.Skipped, _error?.Message) { ArrowsTaken = Walk?.Taken ?? [] };
         var path = FindingsReport.Current.Add(report);
         if (report.Findings.Count > 0 || report.Error is not null)
             WriteOutput(report.ToMarkdown());
