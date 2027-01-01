@@ -79,6 +79,18 @@ public static class ExpressionReader
         return parsed.HasErrors() ? null : parsed.LogicalExpression;
     }
 
+    /// <summary>The variables an expression uses, or none if its syntax is invalid.</summary>
+    internal static IEnumerable<string> GetVariableNames(string expression)
+    {
+        var parsed = new Expression(expression, ExpressionOptions.NoCache);
+        if (parsed.HasErrors())
+            return [];
+
+        // NCalc has no null literal and reports null as a variable. It works as a value in
+        // rules, because a build gives every unknown name the value null.
+        return parsed.GetParameterNames().Where(name => name != "null");
+    }
+
     private static bool IsExact(LogicalExpression original, Func<string> write)
     {
         try

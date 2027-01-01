@@ -97,23 +97,23 @@ Update the file after completing each sub-task, not just after completing an ent
   - [x] 1.14 Write `ExpressionDescriber` (PRD 35, 48). Nested groups must read without doubt, as in "ui equals alerts, and either step is less than 5 or vha is true".
   - [x] 1.15 Test over every valid sample file: each condition that uses only comparisons, AND, OR and NOT opens as rows (PRD 8, metric 4). Reading and writing it gives the same parsed structure.
 
-- [ ] 2.0 Edit build files and filters in memory and write them as JSON, without losing anything the user did not edit (PRD 4.2, 4.3, 4.4, 4.8, 73, 7.2)
-  - [ ] 2.1 Tests for reading and writing without edits: every valid sample build file and filter gives the same JSON content. Add files with unknown properties at every level, `5.0`, `null`, lists, objects, no `config`, and the same property twice.
-  - [ ] 2.2 Write the common part of `BuildDocument` and `FilterDocument`: keep a `JsonNode`, and write indented UTF-8 without a byte order mark. Use `JavaScriptEncoder.UnsafeRelaxedJsonEscaping`; otherwise `'` is saved as `\u0027`. `JsonNode` fails on a property that occurs twice, while the loaders use the last one, so keep the last one.
-  - [ ] 2.3 Make edits return a new document and leave the old one unchanged, so that a refused edit cannot leave a half-changed file.
-  - [ ] 2.4 Tests for rules: add, change, delete, duplicate, move up and down; first, last and only rule; a position that does not exist; an empty name; two rules with the same name.
-  - [ ] 2.5 Edit rules in `BuildDocument`. If the submitted rows or change equal what the original text reads as, keep the original text (PRD 73, answer 3). Keep unknown properties of a changed rule, and copy them to a duplicate.
-  - [ ] 2.6 Tests for variables: add, change value and type, rename, delete; order kept after a rename; a rename that updates conditions, changes and copied variables; a rename refused because of advanced text; a delete refused because a rule uses the variable; a delete allowed because a rule sets it; text that contains the variable's name must not change.
-  - [ ] 2.7 Edit variables in `BuildDocument` (PRD 12–14). Refusals list the rules by name.
-  - [ ] 2.8 Tests and code for known variables: those in the initial state, then those that rules set, each with its type if known, and whether it has a starting value (PRD 18, 44).
-  - [ ] 2.9 Tests and code for checking new names (PRD 23): empty, in use, contains `]`, and different only in upper and lower case (a warning). Write the name and read it back, and refuse it if the result differs. Also refuse `null`, `_stateId` and `attributes`, which have a special meaning in expressions, filters and machine files.
-  - [ ] 2.10 Tests for a rule with new variables: none, one and several; with and without a starting value; a refused rule must add no variables.
-  - [ ] 2.11 Add a rule and its new variables in one edit (PRD 19–22).
-  - [ ] 2.12 Tests and code for the configuration: set and clear each setting, both strategies, 0, 1, negative, not a whole number, above 1000, and no `config` at all. Never write a default. Leave out `config` if it becomes empty, unless the file had it (PRD 15–17).
-  - [ ] 2.13 Refuse an edit that leaves a variable used but defined nowhere, for example deleting the only rule that sets it. Name the variable and the rules that use it.
-  - [ ] 2.14 Tests for filters: add, change, delete, duplicate and move rules; add, change, rename and delete attributes; keep attribute values that are `null`, a list or an object; an empty or repeated attribute name.
-  - [ ] 2.15 Create a filter document from a list of edited rules. Each rule has its position in the original document, or none if it is new, so that unknown properties and unedited text can be kept.
-  - [ ] 2.16 Add the two empty documents: a build file with an empty `initialState` and no rules, and a filter with no rules (PRD 1, 49, 71).
+- [x] 2.0 Edit build files and filters in memory and write them as JSON, without losing anything the user did not edit (PRD 4.2, 4.3, 4.4, 4.8, 73, 7.2)
+  - [x] 2.1 Tests for reading and writing without edits: every valid sample build file and filter gives the same JSON content. Add files with unknown properties at every level, `5.0`, `null`, lists, objects, no `config`, and the same property twice.
+  - [x] 2.2 Write the common part of `BuildDocument` and `FilterDocument`: keep a `JsonNode`, and write indented UTF-8 without a byte order mark. Use `JavaScriptEncoder.UnsafeRelaxedJsonEscaping`; otherwise `'` is saved as `\u0027`. `JsonNode` fails on a property that occurs twice, while the loaders use the last one, so keep the last one.
+  - [x] 2.3 Make edits return a new document and leave the old one unchanged, so that a refused edit cannot leave a half-changed file.
+  - [x] 2.4 Tests for rules: add, change, delete, duplicate, move up and down; first, last and only rule; a position that does not exist; an empty name; two rules with the same name.
+  - [x] 2.5 Edit rules in `BuildDocument`. If the submitted rows or change equal what the original text reads as, keep the original text (PRD 73, answer 3). Keep unknown properties of a changed rule, and copy them to a duplicate.
+  - [x] 2.6 Tests for variables: add, change value and type, rename, delete; order kept after a rename; a rename that updates conditions, changes and copied variables; a rename refused because of advanced text; a delete refused because a rule uses the variable; a delete allowed because a rule sets it; text that contains the variable's name must not change.
+  - [x] 2.7 Edit variables in `BuildDocument` (PRD 12–14). Refusals list the rules by name.
+  - [x] 2.8 Tests and code for known variables: those in the initial state, then those that rules set, each with its type if known, and whether it has a starting value (PRD 18, 44).
+  - [x] 2.9 Tests and code for checking new names (PRD 23): empty, in use, contains `]`, and different only in upper and lower case (a warning). Write the name and read it back, and refuse it if the result differs. Also refuse `null`, `_stateId` and `attributes`, which have a special meaning in expressions, filters and machine files.
+  - [x] 2.10 Tests for a rule with new variables: none, one and several; with and without a starting value; a refused rule must add no variables.
+  - [x] 2.11 Add a rule and its new variables in one edit (PRD 19–22).
+  - [x] 2.12 Tests and code for the configuration: set and clear each setting, both strategies, 0, 1, negative, not a whole number, above 1000, and no `config` at all. Never write a default. Leave out `config` if it becomes empty, unless the file had it (PRD 15–17).
+  - [x] 2.13 Refuse an edit that leaves a variable used but defined nowhere, for example deleting the only rule that sets it. Name the variable and the rules that use it.
+  - [x] 2.14 Tests for filters: add, change, delete, duplicate and move rules; add, change, rename and delete attributes; keep attribute values that are `null`, a list or an object; an empty or repeated attribute name.
+  - [x] 2.15 Create a filter document from a list of edited rules. Each rule has its position in the original document, or none if it is new, so that unknown properties and unedited text can be kept.
+  - [x] 2.16 Add the two empty documents: a build file with an empty `initialState` and no rules, and a filter with no rules (PRD 1, 49, 71).
 
 - [ ] 3.0 Add build file editing to the server: new file, rules, variables, configuration, checks, building and the out-of-date mark (PRD 4.1 to 4.4, 4.9, 4.10)
   - [ ] 3.1 Let `BuildFile` keep its `BuildDocument`, and create the edited `BuildFile` by passing the new JSON to `BuildFile.Parse`. Every edit then gets the same checks as a loaded file (PRD 62).
@@ -227,3 +227,9 @@ Update the file after completing each sub-task, not just after completing an ent
     - [ ] 11.2.2 Find the cause. An idea that has not been checked: Cytoscape draws unchanged states from saved pictures, and may use one that was made for a smaller zoom, while S0 is drawn again because its style changed.
     - [ ] 11.2.3 Write a UI test that fails because of it, if the steps can be repeated reliably. The existing checks read places and styles, which are correct here, so the test probably has to look at a picture of the page.
     - [ ] 11.2.4 Fix it, and check that panning and zooming `samples/large-build.json` stay smooth.
+  - [ ] 11.3 Tests in `TestBatteryTests` fail now and then, also without the changes of this feature. This can make a CI run fail at random.
+    - Seen several times: `RunAll_AllGeneratedDefinitions_PassOracleChecks`, with "Performance: 119.27ms/state exceeds threshold of 100ms/state" for a definition that builds very few states. It also failed on a clean checkout of commit `00c17dc`.
+    - Seen once: `ReverseGenerator_Cycle_SplitRules_ProduceSameShape(length: 2)`. The reason was not recorded. It uses the same time checks, so timing is likely but not proven.
+    - [ ] 11.3.1 Find the cause. Run the whole unit test project repeatedly with `--logger "console;verbosity=normal"`, so that the reason is in the output. An idea that has not been checked: `TestBatteryExecutor.Run` also measures the time that `Task.Run` waits for a free thread while other tests run, and with few states that wait alone can exceed the limit.
+    - [ ] 11.3.2 Propose a fix, and agree on it before changing the check. Do not just raise the limit or remove the check. Possible fixes: measure only the build itself, or do not run these tests at the same time as others.
+    - [ ] 11.3.3 Fix it, show that the check still fails for a build that is really too slow, and run the whole unit test project at least 20 times without a failure.

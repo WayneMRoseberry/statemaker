@@ -1,5 +1,5 @@
 using System.Text.Json;
-using NCalc;
+using StateMaker.Viewer.Editing;
 
 namespace StateMaker.Viewer;
 
@@ -170,7 +170,8 @@ public sealed class BuildFile
         {
             foreach (var expression in rule.Transformations.Values.Prepend(rule.Condition))
             {
-                var undefined = GetVariableNames(expression).FirstOrDefault(name => !defined.Contains(name));
+                // An expression with invalid syntax gives no names; the build reports it.
+                var undefined = ExpressionReader.GetVariableNames(expression).FirstOrDefault(name => !defined.Contains(name));
                 if (undefined is not null)
                 {
                     throw new BuildFileLoadException(
@@ -179,18 +180,6 @@ public sealed class BuildFile
                 }
             }
         }
-    }
-
-    // Returns no names for an expression with invalid syntax; the build reports those.
-    private static IEnumerable<string> GetVariableNames(string expression)
-    {
-        var parsed = new Expression(expression, ExpressionOptions.NoCache);
-        if (parsed.HasErrors())
-            return [];
-
-        // NCalc has no null literal and reports null as a variable. It works as a value in
-        // rules, because a build gives every unknown name the value null.
-        return parsed.GetParameterNames().Where(name => name != "null");
     }
 
     // The loader does not say whether the strategy came from the file. Call only with content
