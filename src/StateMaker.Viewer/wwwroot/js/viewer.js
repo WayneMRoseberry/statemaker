@@ -47,6 +47,8 @@
   let running = 0;
   // The rules in the build panel, with the buttons to edit them.
   let ruleList = null;
+  // The same for the rules on the Filter screen.
+  let filterRuleList = null;
 
   // Styles. Classes such as "emphasized" and "selected" are added by later features,
   // so all node styling lives here in one place.
@@ -315,9 +317,16 @@
     showMessage(text, true);
   }
 
-  // A filter is active when one is loaded and the mode uses it.
+  // A filter is active when one is loaded, works on this machine, and the mode uses it.
   function isFilterActive(graph) {
-    return Boolean(graph.filterFileName) && graph.mode !== 'ShowAll';
+    return Boolean(graph.filterFileName) && !graph.filterNotAppliedReason && graph.mode !== 'ShowAll';
+  }
+
+  function filterMark(graph) {
+    if (graph.filterNotAppliedReason) {
+      return ' (not applied)';
+    }
+    return isFilterActive(graph) ? '' : ' (off)';
   }
 
   function isShowOnlyMode(mode) {
@@ -351,6 +360,7 @@
       const notice = isRulesView(graph) ? '' : filterNotice(graph);
       const pageNotices = [
         isRulesView(graph) ? '' : graph.buildNotice,
+        isRulesView(graph) ? '' : graph.filterNotAppliedReason,
         // The empty graph area shows this one (see renderGraph); do not repeat it above.
         graph.states.length === 0 ? '' : notice
       ];
@@ -456,7 +466,7 @@
     const filterName = document.getElementById('active-filter-name');
     filterName.hidden = rulesView || !graph.filterFileName;
     filterName.textContent = graph.filterFileName
-      ? `Filter: ${graph.filterFileName}${isFilterActive(graph) ? '' : ' (off)'}`
+      ? `Filter: ${graph.filterFileName}${filterMark(graph)}`
       : '';
     document.getElementById('out-of-date-mark').hidden = !graph.isOutOfDate;
     document.getElementById('status-line').textContent = formatStatus(graph);
@@ -877,6 +887,8 @@
   }
 
   const checkVariable = (variable) => ask('/api/build-file/variables/check', variable);
+  const writeExpression = (condition) => ask('/api/expressions/write', { condition });
+  const readExpression = (text) => ask('/api/expressions/read', { text });
 
   // A position of null is a new rule.
   function openRuleEditor(position) {
@@ -890,8 +902,8 @@
         checkVariable,
         checkRule: (request) => whileBusy(() => ask('/api/build-file/rules/check', { position, ...request })),
         saveRule: (request) => sendEdit(position === null ? 'rules/add' : 'rules/change', { position, ...request }),
-        writeExpression: (condition) => ask('/api/expressions/write', { condition }),
-        readExpression: (text) => ask('/api/expressions/read', { text }),
+        writeExpression,
+        readExpression,
         writeAsText: (text, name) => ask('/api/expressions/write-variable-as-text', { text, name }),
         onClosed: () => position !== null && ruleList.focusRule(position)
       });
@@ -958,49 +970,81 @@
 
   // ---- Filter dialog ----
 
-  // Lists the loaded filter's rules. Everything is inserted as text, never as HTML.
-  function showFilterRules(rules) {
+  // The filter on the Filter screen, or null without one. It starts as the filter in use, and
+  // edits change only this copy until the user applies them.
+  //   isNew     whether it starts from an empty filter, and not from the one in use
+  //   isEdited  whether the user changed its rules
+  //   rules     each has its model for the server, and what the list shows. The count is null if
+  //             it is not known
+  let filterDraft = null;
+
+  function toDraftRule(rule) {
+    return {
+      model: rule.editing.rule,
+      condition: rule.condition,
+      attributes: Object.entries(rule.attributes).map(([name, value]) => [name, formatValue(value).text]),
+      count: currentGraph.filterNotAppliedReason ? null : rule.matchCount
+    };
+  }
+
+  // What the list shows for an attribute that was just edited.
+  function formatAttribute({ name, value, otherJson }) {
+    const text = value && value.kind === 'Text' ? JSON.stringify(value.content) : (value && value.content) || otherJson;
+    return [name, text];
+  }
+
+  // The content of a rule in the list. Everything is inserted as text, never as HTML.
+  function createFilterRuleContent(rule) {
+    const condition = document.createElement('code');
+    condition.textContent = rule.condition;
+    const count = document.createElement('span');
+    count.className = 'rule-count';
+    count.textContent = rule.count === null ? 'count unknown'
+      : rule.count === 1 ? '1 state' : `${rule.count} states`;
+    const main = document.createElement('div');
+    main.className = 'rule-main';
+    main.append(condition, count);
+    if (rule.attributes.length === 0) {
+      return [main];
+    }
+    const line = document.createElement('div');
+    line.className = 'rule-attributes';
+    line.textContent = rule.attributes.map(([name, text]) => `${name}=${text}`).join(', ');
+    return [main, line];
+  }
+
+  function showFilterRules() {
+    const rules = filterDraft && filterDraft.rules;
     document.getElementById('filter-rules-section').hidden = !rules;
     document.getElementById('filter-no-rules').hidden = !rules || rules.length > 0;
-
-    const items = (rules || []).map((rule) => {
-      const condition = document.createElement('code');
-      condition.textContent = rule.condition;
-      const count = document.createElement('span');
-      count.className = 'rule-count';
-      count.textContent = rule.matchCount === 1 ? '1 state' : `${rule.matchCount} states`;
-      const main = document.createElement('div');
-      main.className = 'rule-main';
-      main.append(condition, count);
-
-      const item = document.createElement('li');
-      item.append(main);
-      const attributes = Object.entries(rule.attributes);
-      if (attributes.length > 0) {
-        const line = document.createElement('div');
-        line.className = 'rule-attributes';
-        line.textContent = attributes
-          .map(([name, value]) => `${name}=${formatValue(value).text}`)
-          .join(', ');
-        item.append(line);
-      }
-      return item;
-    });
-    document.getElementById('filter-rules').replaceChildren(...items);
+    filterRuleList.update(rules || []);
   }
 
   // Makes the dialog show the filter file, rules and display mode that are in use now.
   function syncFilterDialog() {
-    const hasFilter = Boolean(currentGraph.filterFileName);
+    filterDraft = currentGraph.filterFileName
+      ? {
+        fileName: currentGraph.filterFileName,
+        isNew: false,
+        isEdited: false,
+        rules: currentGraph.filterRules.map(toDraftRule)
+      }
+      : null;
+    showFilterDraft(currentGraph.mode);
+  }
+
+  function showFilterDraft(mode) {
+    const hasFilter = filterDraft !== null;
     document.getElementById('filter-file-name').textContent =
-      currentGraph.filterFileName || 'No filter loaded';
+      hasFilter ? filterDraft.fileName : 'No filter loaded';
     document.getElementById('filter-clear').disabled = !hasFilter;
-    showFilterRules(currentGraph.filterRules);
+    document.getElementById('filter-keep').checked = currentGraph.keepFilter;
+    showFilterRules();
 
     // 'ShowOnly' is the dialog's choice that has sub-options, not a mode of its own.
-    const showOnly = isShowOnlyMode(currentGraph.mode);
-    const choice = showOnly ? 'ShowOnly' : currentGraph.mode;
-    const subChoice = showOnly ? currentGraph.mode : 'ShowOnlyAllPaths';
+    const showOnly = isShowOnlyMode(mode);
+    const choice = showOnly ? 'ShowOnly' : mode;
+    const subChoice = showOnly ? mode : 'ShowOnlyAllPaths';
     for (const radio of document.querySelectorAll('#filter-modes input[name="mode"]')) {
       radio.disabled = !hasFilter;
       radio.checked = radio.value === choice;
@@ -1017,21 +1061,62 @@
 
   // The sub-options can be used only while "Show only filtered items" is selected.
   function updateShowOnlyOptions() {
-    const enabled = Boolean(currentGraph.filterFileName) && checkedValue('mode') === 'ShowOnly';
+    const enabled = filterDraft !== null && checkedValue('mode') === 'ShowOnly';
     for (const radio of document.querySelectorAll('#filter-modes input[name="show-only"]')) {
       radio.disabled = !enabled;
     }
   }
 
+  // Removes an older message, for example from loading a model, but still says why the filter in
+  // use is not applied.
+  function resetFilterMessage() {
+    const message = document.getElementById('filter-message');
+    message.textContent = currentGraph.filterNotAppliedReason || '';
+    message.hidden = !currentGraph.filterNotAppliedReason;
+    message.classList.add('info');
+  }
+
   function openFilterDialog() {
     syncFilterDialog();
-    // Do not repeat an older message, for example from loading a model.
-    document.getElementById('filter-message').hidden = true;
+    resetFilterMessage();
     document.getElementById('filter-dialog').showModal();
   }
 
   function closeFilterDialog() {
     document.getElementById('filter-dialog').close();
+  }
+
+  // Returns whether the edits on the screen may be lost. Asks only if there are any.
+  function mayDiscardFilterEdits() {
+    if (filterDraft === null || !filterDraft.isEdited) {
+      return Promise.resolve(true);
+    }
+    return new Promise((resolve) => {
+      let isConfirmed = false;
+      editors.confirm({
+        title: 'Discard changes',
+        question: `Discard the changes to the filter '${filterDraft.fileName}'?`,
+        okText: 'Discard',
+        cancelText: 'Keep editing',
+        onConfirm: async () => {
+          isConfirmed = true;
+          return {};
+        },
+        onClosed: () => resolve(isConfirmed)
+      });
+    });
+  }
+
+  async function cancelFilterDialog() {
+    if (await mayDiscardFilterEdits()) {
+      closeFilterDialog();
+    }
+  }
+
+  async function chooseFilterFile() {
+    if (await mayDiscardFilterEdits()) {
+      document.getElementById('filter-file-input').click();
+    }
   }
 
   async function loadFilterFile(file) {
@@ -1041,19 +1126,109 @@
   }
 
   async function clearFilter() {
-    if (await updateGraph(() => postJson('/api/filter/clear', {}))) {
+    if (!await mayDiscardFilterEdits()) {
+      return;
+    }
+    // A new filter that was never applied is only on the screen.
+    if (!currentGraph.filterFileName || await updateGraph(() => postJson('/api/filter/clear', {}))) {
       syncFilterDialog();
     }
   }
 
-  async function applyFilterMode() {
+  async function startNewFilter() {
+    if (!await mayDiscardFilterEdits()) {
+      return;
+    }
+    filterDraft = { fileName: 'new-filter.json', isNew: true, isEdited: false, rules: [] };
+    resetFilterMessage();
+    // A first filter starts as Emphasize, as a loaded one does.
+    showFilterDraft(currentGraph.filterFileName ? currentGraph.mode : 'Emphasize');
+    document.getElementById('filter-add-rule').focus();
+  }
+
+  // Changes the rules on the screen only.
+  function editFilterRules(edit) {
+    edit(filterDraft.rules);
+    filterDraft.isEdited = true;
+    resetFilterMessage();
+    showFilterRules();
+  }
+
+  // A position of null is a new rule.
+  function openFilterRuleEditor(position) {
+    const { isNew, rules } = filterDraft;
+    const forRule = (errors) => errors && [
+      ...editors.tools.errorsAt(errors, 'rules[0]'), ...editors.tools.errorsOutside(errors, ['rules[0]'])];
+    editors.openFilterRuleEditor({
+      title: position === null ? 'Add filter rule' : 'Edit filter rule',
+      rule: position === null ? null : rules[position].model,
+      variables: currentGraph.filterVariables,
+      writeExpression,
+      readExpression,
+      checkRule: async (rule) => {
+        const { errors, warnings } = await whileBusy(() => ask('/api/filter/check', { isNew, rules: [rule] }));
+        return { errors: forRule(errors), warnings: forRule(warnings) };
+      },
+      saveRule: async (rule, isEdited) => {
+        if (!isEdited) {
+          return {};
+        }
+        const { errors, expression } = await writeExpression(rule.condition);
+        if (errors) {
+          return { errors };
+        }
+        const edited = { model: rule, condition: expression, attributes: rule.attributes.map(formatAttribute), count: null };
+        editFilterRules((list) => list.splice(position === null ? list.length : position, 1, edited));
+        return {};
+      },
+      onClosed: () => position !== null && filterRuleList.focusRule(position)
+    });
+  }
+
+  function deleteFilterRule(position) {
+    editFilterRules((rules) => rules.splice(position, 1));
+    if (!filterRuleList.focusRule(position)) {
+      document.getElementById('filter-add-rule').focus();
+    }
+  }
+
+  async function applyFilterRules(mode) {
+    const { isNew, rules } = filterDraft;
+    try {
+      return await postJson('/api/filter/apply', { isNew, rules: rules.map((rule) => rule.model), mode });
+    } catch (err) {
+      // Says which rule each error belongs to.
+      if (err.errors) {
+        err.message = err.errors.map(({ message, input }) => {
+          const rule = /^rules\[(\d+)\]/.exec(input || '');
+          return rule ? `Rule ${Number(rule[1]) + 1}: ${message}` : message;
+        }).join(' ');
+      }
+      throw err;
+    }
+  }
+
+  async function applyFilter() {
     const choice = checkedValue('mode');
     const mode = choice === 'ShowOnly' ? checkedValue('show-only') : choice;
     // A filter that is still loading can change the current mode.
     await lastUpdate;
-    if (mode === currentGraph.mode || await updateGraph(() => postJson('/api/mode', { mode }))) {
+    const hasNewRules = filterDraft !== null && (filterDraft.isNew || filterDraft.isEdited);
+    const isDone = hasNewRules
+      ? await updateGraph(() => applyFilterRules(mode))
+      : mode === currentGraph.mode || await updateGraph(() => postJson('/api/mode', { mode }));
+    if (isDone) {
       closeFilterDialog();
     }
+  }
+
+  // Used at once, and not with Apply, because it is about later builds and not about this filter.
+  async function changeKeepFilter() {
+    const box = document.getElementById('filter-keep');
+    if (await updateGraph(() => postJson('/api/filter/keep', { keep: box.checked }))) {
+      resetFilterMessage();
+    }
+    box.checked = currentGraph.keepFilter;
   }
 
   // ---- Save As ----
@@ -1340,11 +1515,31 @@
     onClick('build-edit-config', openConfigurationEditor);
 
     onClick('menu-filter', openFilterDialog);
-    onClick('filter-choose', () => document.getElementById('filter-file-input').click());
+    filterRuleList = editors.ruleList({
+      list: document.getElementById('filter-rules'),
+      hasIcons: true,
+      createContent: createFilterRuleContent,
+      getLabel: (_, index) => `rule ${index + 1}`,
+      onEdit: openFilterRuleEditor,
+      onDuplicate: (position) => editFilterRules((rules) => rules.splice(position + 1, 0, rules[position])),
+      onDelete: deleteFilterRule,
+      onMove: (from, to) => editFilterRules((rules) => rules.splice(to, 0, ...rules.splice(from, 1)))
+    });
+    onClick('filter-new', startNewFilter);
+    onClick('filter-choose', chooseFilterFile);
+    onClick('filter-add-rule', () => openFilterRuleEditor(null));
     onFilePicked('filter-file-input', loadFilterFile);
     onClick('filter-clear', clearFilter);
-    onClick('filter-cancel', closeFilterDialog);
-    onClick('filter-apply', applyFilterMode);
+    onClick('filter-cancel', cancelFilterDialog);
+    onClick('filter-apply', applyFilter);
+    document.getElementById('filter-keep').addEventListener('change', changeKeepFilter);
+    // Escape does the same as Cancel. Closing the file picker sends this event too, from its input.
+    document.getElementById('filter-dialog').addEventListener('cancel', (event) => {
+      if (event.target === event.currentTarget) {
+        event.preventDefault();
+        cancelFilterDialog();
+      }
+    });
     document.getElementById('filter-modes').addEventListener('change', updateShowOnlyOptions);
 
     onClick('menu-save-as', toggleSaveMenu);

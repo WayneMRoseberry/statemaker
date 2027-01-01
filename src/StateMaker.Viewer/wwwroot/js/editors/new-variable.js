@@ -14,13 +14,15 @@
   //   allowNoStartingValue  only for the variable that a change sets
   //   store                 to refuse the name of a variable that was added before the rule was saved
   //   check(variable)       asks the server. Returns { errors } or { warnings }
-  //   onDone(variable)      gets { name, value }. The value is null without a starting value
+  //   onDone(variable)      gets { name, value }. The value is null without a starting value.
+  //                         Can return false, or a promise of it, if the variable was refused
   //   onCancel()
   editors.newVariable = function newVariable(options) {
     const { create, button, field, checkbox, errorsAt, errorsOutside, errorList, latestQuestion } = editors.tools;
     const { title = 'New variable', verb = 'Add' } = options;
     const question = latestQuestion();
     let isWarned = false;
+    let settle = () => {}; // Answers the last submit.
 
     const nameInput = create('input', { type: 'text', value: options.name ?? '', spellcheck: false, autocomplete: 'off' });
     const nameErrors = errorList({ getInput: () => nameInput });
@@ -65,6 +67,7 @@
     // An answer about the previous input no longer counts.
     function changed() {
       question.cancel();
+      settle(false);
       otherErrors.clear();
       showWarnings([]);
     }
@@ -90,31 +93,57 @@
       else if (valueProblems.length) value.focusInput();
     }
 
+    // Returns whether the variable was accepted. Then the form is done.
     function submit() {
+      settle(false);
+      return new Promise((resolve) => {
+        settle = resolve;
+        check();
+      });
+    }
+
+    async function finish(variable) {
+      const answer = settle;
+      answer(await options.onDone(variable) !== false);
+    }
+
+    function check() {
       const variable = read();
       // The name the form starts with can be one that was added, but that no change sets any more.
       const isTaken = variable.name !== options.name && options.store?.added().some(({ name }) => name === variable.name);
       if (isTaken) {
         showErrors([{ message: `There is already a variable named '${variable.name}'. Choose another name.`, input: 'name' }]);
+        settle(false);
         return;
       }
       if (isWarned) {
-        options.onDone(variable);
+        finish(variable);
         return;
       }
       question.ask(() => options.check(variable), ({ errors = [], warnings = [] }) => {
         showErrors(errors);
-        if (errors.length) return;
-        if (warnings.length) showWarnings(warnings);
-        else options.onDone(variable);
+        if (warnings.length && !errors.length) showWarnings(warnings);
+        if (errors.length || warnings.length) settle(false);
+        else finish(variable);
       });
     }
 
     function close() {
       question.cancel();
+      settle(false);
       options.onCancel?.();
     }
 
-    return { element, read, showErrors, focus: () => nameInput.focus() };
+    const start = JSON.stringify(read());
+    const form = {
+      element,
+      read,
+      showErrors,
+      focus: () => nameInput.focus(),
+      hasEdits: () => JSON.stringify(read()) !== start,
+      submit,
+    };
+    options.store?.addForm(form);
+    return form;
   };
 })();

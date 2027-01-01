@@ -110,6 +110,31 @@ public class RuleListTests : ComponentTest
     }
 
     [Fact]
+    public async Task ListWithIcons_HasNoTextInItsButtons()
+    {
+        await MountAsync("""
+            (() => {
+              const ol = document.createElement('ol');
+              const list = editors.ruleList({ list: ol, hasIcons: true, getLabel: (rule, index) => `rule ${index + 1}`,
+                createContent: (rule) => [document.createTextNode(rule.text)],
+                onEdit: (index) => window.calls.push(index), onDuplicate() {}, onDelete() {}, onMove() {} });
+              list.update([{ text: 'a == 1' }, { text: 'b' }]);
+              return { ...list, element: ol };
+            })()
+            """);
+
+        await Expect(Items).ToHaveTextAsync(["a == 1", "b"]);
+        await Button("Edit rule 2").ClickAsync();
+        await AssertCallsAsync("[1]");
+        await Expect(Button("Move rule 1 up")).ToBeDisabledAsync();
+        foreach (var name in new[] { "Edit", "Duplicate", "Delete" })
+        {
+            var size = await Button($"{name} rule 1").BoundingBoxAsync();
+            Assert.True(size!.Width >= 20, $"{name} is {size.Width} wide");
+        }
+    }
+
+    [Fact]
     public async Task Duplicate_MovesTheFocusToTheCopy()
     {
         await MountListAsync("['A', 'B']");

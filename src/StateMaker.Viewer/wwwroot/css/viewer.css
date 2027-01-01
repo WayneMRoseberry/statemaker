@@ -779,3 +779,28 @@ body {
   overflow-wrap: anywhere;
   white-space: pre-wrap;
 }
+
+/* The buttons of a filter rule. Their icons are not text, so that an item has only its rule. */
+#filter-rules .rule-buttons button {
+  min-width: 26px;
+  padding: 1px 6px;
+}
+
+.icon-edit::before { content: "\270E"; }
+.icon-duplicate::before { content: "\29C9"; }
+.icon-delete::before { content: "\2715"; }
+.icon-up::before { content: "\2191"; }
+.icon-down::before { content: "\2193"; }
+
+#filter-add-rule {
+  margin: 8px 0;
+}
+
+.keep-filter {
+  display: block;
+  margin-bottom: 12px;
+}
+
+#filter-new {
+  margin-left: auto;
+}

@@ -49,6 +49,25 @@ public sealed class BuildEditor
         await ClickInDialogAsync("Close");
     }
 
+    /// <summary>Opens the form of a variable of the initial state.</summary>
+    public async Task StartChangingVariableAsync(string name)
+    {
+        await ClickAsync(ById(UiElementIds.BuildEditInitialState), "Edit initial state");
+        await ClickInDialogAsync($"Change '{name}'");
+    }
+
+    /// <summary>Chooses true or false in the form that is open.</summary>
+    public Task ChooseValueAsync(string value) => Dialog.GetByLabel("Value").SelectOptionAsync(value);
+
+    /// <summary>Renames a variable of the initial state, and closes the dialog.</summary>
+    public async Task RenameVariableAsync(string name, string newName)
+    {
+        await StartChangingVariableAsync(name);
+        await Input("Change variable", "Name").FillAsync(newName);
+        await ClickInDialogAsync("Close");
+        await Dialog.WaitForAsync(new() { State = WaitForSelectorState.Detached });
+    }
+
     public async Task SetLimitsAsync(string maxStates, string maxDepth)
     {
         await ClickAsync(ById(UiElementIds.BuildEditConfig), "Edit configuration");

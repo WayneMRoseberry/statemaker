@@ -222,6 +222,74 @@ public class RuleEditorTests : ComponentTest
             "() => JSON.stringify(window.calls.find(([name]) => name === 'save')[1].newVariables)"));
     }
 
+    private async Task<ILocator> StartNewVariableAsync(string group, string name)
+    {
+        await Page.GetByRole(AriaRole.Group, new() { Name = group }).GetByLabel("Variable").SelectOptionAsync("New variable…");
+        var form = Page.GetByRole(AriaRole.Group, new() { Name = "New variable" });
+        await form.GetByLabel("Name").FillAsync(name);
+        return form;
+    }
+
+    [Fact]
+    public async Task Ok_AddsAVariableWhoseFormIsStillOpen()
+    {
+        await OpenAsync();
+        await StartNewVariableAsync("Condition 1", "fresh");
+
+        await Button("OK").ClickAsync();
+
+        await Expect(Dialog).ToHaveCountAsync(0);
+        await AssertSavedAsync($$"""
+            {"rule":{{RuleJson.Replace("\"variable\":\"ui\",\"comparison\"", "\"variable\":\"fresh\",\"comparison\"", StringComparison.Ordinal)}},
+             "newVariables":[{"name":"fresh","value":{"kind":"Text","content":""} }]}
+            """);
+    }
+
+    [Fact]
+    public async Task Ok_WithARefusedNewVariable_KeepsItOpen()
+    {
+        await OpenAsync(more: ", checkVariable: async () => ({ errors: [{ message: 'Bad name.', input: 'name' }] })");
+        var form = await StartNewVariableAsync("Condition 1", "fresh");
+
+        await Button("OK").ClickAsync();
+
+        await Expect(form.GetByLabel("Name")).ToHaveAccessibleDescriptionAsync("Bad name.");
+        Assert.Equal("", await CallsAsync());
+
+        // It is not stuck: without the form, OK works.
+        await form.GetByRole(AriaRole.Button, new() { Name = "Cancel" }).ClickAsync();
+        await Button("OK").ClickAsync();
+        await Expect(Dialog).ToHaveCountAsync(0);
+    }
+
+    [Fact]
+    public async Task Ok_IgnoresAFormThatIsNoLongerShown()
+    {
+        await OpenAsync();
+        await Button("Add change").ClickAsync();
+        await StartNewVariableAsync("Change 2", "fresh");
+        await Button("Delete change 2").ClickAsync();
+
+        await Button("OK").ClickAsync();
+
+        await Expect(Dialog).ToHaveCountAsync(0);
+        await AssertSavedAsync($$"""{"rule":{{RuleJson}},"newVariables":[]}""");
+    }
+
+    [Fact]
+    public async Task EditWhileANewVariableIsChecked_DoesNotBlockOk()
+    {
+        await OpenAsync(more: ", checkVariable: () => window.answered ? { warnings: [] } : new Promise(() => {})");
+        var form = await StartNewVariableAsync("Condition 1", "fresh");
+        await Button("OK").ClickAsync();
+        await form.GetByLabel("Name").FillAsync("other");
+        await Page.EvaluateAsync("() => { window.answered = true; }");
+
+        await Button("OK").ClickAsync();
+
+        await Expect(Dialog).ToHaveCountAsync(0);
+    }
+
     [Fact]
     public async Task SecondOk_WhileTheFirstIsRunning_IsIgnored()
     {

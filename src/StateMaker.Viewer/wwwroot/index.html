@@ -130,6 +130,7 @@
     <h2 id="filter-title">Filter</h2>
     <div class="filter-file">
       <span>Filter file: <strong id="filter-file-name">No filter loaded</strong></span>
+      <button type="button" id="filter-new">New filter</button>
       <button type="button" id="filter-choose">Choose file&hellip;</button>
       <input type="file" id="filter-file-input" accept=".json" hidden>
     </div>
@@ -138,6 +139,8 @@
       <h3 id="filter-rules-title">Rules <small>(a state matches if any rule is true)</small></h3>
       <ol id="filter-rules"></ol>
       <p id="filter-no-rules" class="detail-empty" hidden>This filter has no rules.</p>
+      <button type="button" id="filter-add-rule">Add rule</button>
+      <p class="editor-hint">If rules set the same attribute, the later rule replaces the value of the earlier one.</p>
     </section>
     <!-- Radio values are ViewMode names, except ShowOnly, whose sub-option gives the mode. -->
     <fieldset id="filter-modes">
@@ -149,6 +152,7 @@
       <label><input type="radio" name="mode" value="Emphasize"> Emphasize filtered items (red, bold)</label>
       <label><input type="radio" name="mode" value="ShowAll"> Show all items (no filter)</label>
     </fieldset>
+    <label class="keep-filter"><input type="checkbox" id="filter-keep"> Keep the filter after a build</label>
     <div class="dialog-buttons">
       <button type="button" id="filter-clear">Clear filter</button>
       <span class="spacer"></span>
@@ -171,6 +175,8 @@
   <script src="js/editors/rule-list.js"></script>
   <script src="js/editors/initial-state-editor.js"></script>
   <script src="js/editors/configuration-editor.js"></script>
+  <script src="js/editors/attribute-list.js"></script>
+  <script src="js/editors/filter-rule-editor.js"></script>
   <script src="js/viewer.js"></script>
 </body>
 </html>

@@ -128,11 +128,21 @@
     const known = [...variables];
     const added = [];
     const listeners = [];
+    const forms = [];
     return {
       list: () => known,
       find: (name) => known.find((variable) => variable.name === name),
       added: () => added,
       onAdd: (listener) => listeners.push(listener),
+      addForm: (form) => forms.push(form),
+      // Adds the variables of the forms that are still open, as the user expects from OK. False
+      // if one was refused. A form that was deleted with its row, or has no input, does not count.
+      async finishForms() {
+        for (const form of forms) {
+          if (form.element.checkVisibility() && form.hasEdits() && !await form.submit()) return false;
+        }
+        return true;
+      },
       // A variable that was added before is replaced, for example to give it a starting value.
       add(variable) {
         replaceOrPush(added, variable);

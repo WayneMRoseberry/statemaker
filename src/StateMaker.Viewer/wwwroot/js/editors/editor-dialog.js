@@ -6,7 +6,10 @@
 
   // Options:
   //   title
-  //   createContent(onChange)  returns the component to show
+  //   createContent(onChange)  returns the component to show. It can also have
+  //                            finish(), which accepts input that is still open before the dialog
+  //                            saves or closes, and returns a promise, which is false if it was refused, and
+  //                            discardForm(), which drops that input and returns whether there was any
   //   warnings                 messages to show from the start
   //   check()                  before saving. Returns { errors } or { warnings }. Optional
   //   save()                   returns { errors } to keep the dialog open. Without it, there is no OK
@@ -18,6 +21,7 @@
     const { warnings = [], check = () => ({}), save, okText = 'OK', cancelText = 'Cancel', onClosed = () => {} } = options;
     const question = latestQuestion();
     const seenWarnings = new Set();
+    let isFinishing = false;
     let isChecking = false;
     let isSaving = false;
     let isClosed = false;
@@ -32,7 +36,7 @@
     const warning = create('div', { className: 'editor-warning', hidden: true });
     warning.setAttribute('role', 'status');
     const buttons = create('div', { className: 'dialog-buttons' },
-      create('span', { className: 'spacer' }), button(cancelText, cancel));
+      create('span', { className: 'spacer' }), button(cancelText, save ? cancel : finishAndClose));
     if (save) buttons.append(button(okText, confirm));
     const dialog = create('dialog', { className: 'dialog editor-dialog' }, title, content.element, warning, buttons);
     dialog.setAttribute('aria-labelledby', giveId(title));
@@ -43,8 +47,22 @@
       warning.hidden = messages.length === 0;
     }
 
-    function confirm() {
-      if (isChecking || isSaving) return;
+    // Whether the dialog can go on.
+    async function finish() {
+      if (!content.finish) return true;
+      if (isFinishing) return false;
+      isFinishing = true;
+      const isDone = await content.finish();
+      isFinishing = false;
+      return isDone && !isClosed;
+    }
+
+    async function finishAndClose() {
+      if (await finish()) close();
+    }
+
+    async function confirm() {
+      if (isChecking || isSaving || !await finish()) return;
       isChecking = true;
       question.ask(check, ({ errors = [], warnings: found = [] }) => {
         isChecking = false;
@@ -87,6 +105,7 @@
 
     dialog.addEventListener('cancel', (event) => {
       event.preventDefault();
+      if (!save && content.discardForm?.()) return;
       cancel();
     });
     // The browser can also close it by itself, for example when Escape is pressed repeatedly.
@@ -98,12 +117,13 @@
   };
 
   // Asks a question before something that cannot be undone. Options: title, question, okText,
-  // onConfirm(), which returns { errors } if it was refused, and onClosed().
-  editors.confirm = function confirm({ title, question, okText, onConfirm, onClosed }) {
+  // cancelText, onConfirm(), which returns { errors } if it was refused, and onClosed().
+  editors.confirm = function confirm({ title, question, okText, cancelText, onConfirm, onClosed }) {
     const { create, errorList } = editors.tools;
     return editors.openDialog({
       title,
       okText,
+      cancelText,
       save: onConfirm,
       onClosed,
       createContent() {

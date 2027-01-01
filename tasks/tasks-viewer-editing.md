@@ -24,7 +24,7 @@ New file names are suggestions.
 
 - `js/editors/value-editor.js`, `variable-list.js`, `new-variable.js`, `condition-editor.js`, `change-list.js`, `attribute-list.js` - New. Page components, one per file.
 - `js/editors/editor-tools.js` - New. What the components share, with a description of their common shape. Must be loaded before the other files in `js/editors`.
-- `js/editors/editor-dialog.js`, `rule-editor.js`, `rule-list.js`, `initial-state-editor.js`, `configuration-editor.js` - New. The dialog around an editor, and the editors of the build file.
+- `js/editors/editor-dialog.js`, `rule-editor.js`, `rule-list.js`, `initial-state-editor.js`, `configuration-editor.js`, `filter-rule-editor.js` - New. The dialog around an editor, and the editors of the build file and the filter.
 - `js/viewer.js`, `index.html`, `css/viewer.css` - Use the components in the Rules view and the Filter screen.
 
 ### Tests
@@ -174,16 +174,16 @@ Update the file after completing each sub-task, not just after completing an ent
   - [x] 6.10 Send every edit through `updateGraph`, so that requests stay in order. Keep the zoom and position of the Rules view after an edit.
   - [x] 6.11 Add the page objects, and simple end-to-end tests: make a new build file with one variable and one rule, and build it; edit a rule of `samples/simple-build.json`; add a new variable while editing a rule; see the out-of-date mark come and go.
 
-- [ ] 7.0 Add filter editing and the keep-filter setting to the Filter screen (PRD 4.8, 4.9, answers 1 and 2)
-  - [ ] 7.1 Component tests and code for the attribute list: add, change, rename and delete; each type; read-only values; empty and repeated names (PRD 51).
-  - [ ] 7.2 Component tests and code for the filter rule editor: a condition and the attribute list, without **New variable…**.
-  - [ ] 7.3 Keep the edited rules in the page until **Apply**. Show the count of an edited rule as unknown (PRD 53, 55).
-  - [ ] 7.4 Add **New filter**, **Add rule** and buttons to edit, duplicate, delete and move each rule (PRD 49, 50). Existing tests compare the exact text of each item in `filter-rules` and count its list items. Draw the buttons' icons with CSS, give them an `aria-label`, and do not put lists inside the items.
-  - [ ] 7.5 Make **Apply** send the edited rules and the display mode together. Without edits, it must do exactly what it does now. Enable the display modes for a new filter.
-  - [ ] 7.6 Make **Cancel** and Escape discard the edits, and ask first if there are any (PRD 54). If applying fails, keep the screen and the edits open, with the reason (PRD 56).
-  - [ ] 7.7 Add the note that later rules replace attributes of earlier ones (PRD 52), and the setting "Keep the filter after a build" (PRD 77).
-  - [ ] 7.8 Show why a kept filter is not applied, in the Machine view and on the Filter screen.
-  - [ ] 7.9 Add the page objects, and simple end-to-end tests: make a new filter with one rule and apply it; edit a loaded filter; cancel an edit; build with the setting on and off; write a filter for a variable that is not in the machine yet, and see why it cannot be applied.
+- [x] 7.0 Add filter editing and the keep-filter setting to the Filter screen (PRD 4.8, 4.9, answers 1 and 2)
+  - [x] 7.1 Component tests and code for the attribute list: add, change, rename and delete; each type; read-only values; empty and repeated names (PRD 51).
+  - [x] 7.2 Component tests and code for the filter rule editor: a condition and the attribute list, without **New variable…**.
+  - [x] 7.3 Keep the edited rules in the page until **Apply**. Show the count of an edited rule as unknown (PRD 53, 55).
+  - [x] 7.4 Add **New filter**, **Add rule** and buttons to edit, duplicate, delete and move each rule (PRD 49, 50). Existing tests compare the exact text of each item in `filter-rules` and count its list items. Draw the buttons' icons with CSS, give them an `aria-label`, and do not put lists inside the items.
+  - [x] 7.5 Make **Apply** send the edited rules and the display mode together. Without edits, it must do exactly what it does now. Enable the display modes for a new filter.
+  - [x] 7.6 Make **Cancel** and Escape discard the edits, and ask first if there are any (PRD 54). If applying fails, keep the screen and the edits open, with the reason (PRD 56).
+  - [x] 7.7 Add the note that later rules replace attributes of earlier ones (PRD 52), and the setting "Keep the filter after a build" (PRD 77).
+  - [x] 7.8 Show why a kept filter is not applied, in the Machine view and on the Filter screen.
+  - [x] 7.9 Add the page objects, and simple end-to-end tests: make a new filter with one rule and apply it; edit a loaded filter; cancel an edit; build with the setting on and off; write a filter for a variable that is not in the machine yet, and see why it cannot be applied.
 
 - [ ] 8.0 Save build files and filters, and protect unsaved changes (PRD 4.11)
   - [ ] 8.1 Tests for unsaved changes on the server: none after loading, creating or saving; some after an edit; none after an edit that is changed back. Compare the current JSON with the JSON that was loaded, created or last saved.
@@ -251,13 +251,13 @@ Update the file after completing each sub-task, not just after completing an ent
     - [ ] 11.4.2 Find the cause. An idea that has not been checked: when two states have more than one transition between them, `viewer.js` does not use the route of the dagre layout but bends the lines by a fixed amount (`control-point-step-size`), so dagre's spacing does not keep these lines and labels apart from the others.
     - [ ] 11.4.3 Write a UI test that loads this machine and checks that no two labels overlap. See it fail for the expected reason. `getDrawnGraph()` gives the text of labels but not their place, so it needs to return that too.
     - [ ] 11.4.4 Fix it, and check the sample machines, self-transitions, and saved JPG files, which use the same drawing.
-  - [ ] 11.5 A change to a variable of the initial state is lost when the user chooses **Close**. The user saw no way to change a variable, except to delete it and add it again. Expected: the change persists.
+  - [x] 11.5 A change to a variable of the initial state is lost when the user chooses **Close**. The user saw no way to change a variable, except to delete it and add it again. Expected: the change persists.
 
     Steps: choose **New Build** and **Add rule**. Add a condition with **New variable…**: "Var1", True/False, `false`. Complete the rule and choose **OK**. At "Initial state", choose **Edit…**, then **Change** for Var1, set the value to `true`, and choose **Close**. Var1 is still `false`.
 
     Cause, confirmed by running these steps: the form is saved only by its own button, **Change variable**. **Close** closes the dialog without looking at an open form (`editor-dialog.js`, `initial-state-editor.js`), and gives no warning. **Add variable…** has the same problem, and so does opening the form of another variable.
 
-    - [ ] 11.5.1 Reproduce it with the steps above, in an end-to-end test that fails for the expected reason. **Change variable** itself does save the change in the real page; keep that in the test.
-    - [ ] 11.5.2 Component tests and code: **Close** first saves an open form that was edited, both for changing and for adding a variable. If the server refuses it or gives a warning, the dialog stays open and shows it. A form without edits just closes. Opening the form of another variable must not lose edits either.
-    - [ ] 11.5.3 Keep what Escape does now: in an open form it discards only that form, like its **Cancel**, and the dialog stays open. A second Escape closes the dialog. Add a component test for it.
-    - [ ] 11.5.4 Check the same mistake in the rule editor: **OK** while a **New variable…** form is still open drops that variable without a message.
+    - [x] 11.5.1 Reproduce it with the steps above, in an end-to-end test that fails for the expected reason. **Change variable** itself does save the change in the real page; keep that in the test.
+    - [x] 11.5.2 Component tests and code: **Close** first saves an open form that was edited, both for changing and for adding a variable. If the server refuses it or gives a warning, the dialog stays open and shows it. A form without edits just closes. Opening the form of another variable must not lose edits either.
+    - [x] 11.5.3 Keep what Escape does now: in an open form it discards only that form, like its **Cancel**, and the dialog stays open. A second Escape closes the dialog. Add a component test for it.
+    - [x] 11.5.4 Check the same mistake in the rule editor: **OK** while a **New variable…** form is still open drops that variable without a message.

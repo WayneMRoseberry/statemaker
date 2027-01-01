@@ -191,6 +191,105 @@ public class InitialStateEditorTests : ComponentTest
         await Expect(Page.GetByText("The initial state has no variables.")).ToBeVisibleAsync();
     }
 
+    private Task<bool> FinishAsync() => Page.EvaluateAsync<bool>("() => component.finish()");
+
+    [Fact]
+    public async Task Finish_SavesAnOpenFormWithEdits()
+    {
+        await MountEditorAsync(Three);
+        await Button("Change 'step'").ClickAsync();
+        await Label("Value").FillAsync("6");
+
+        Assert.True(await FinishAsync());
+
+        await AssertLastCallAsync("""["change",{"name":"step","newName":"step","value":{"kind":"Number","content":"6"}}]""");
+        await Expect(Label("Name")).ToHaveCountAsync(0);
+
+        await Button("Add variable…").ClickAsync();
+        await Label("Name").FillAsync("more");
+        Assert.True(await FinishAsync());
+        await AssertLastCallAsync("""["add",{"name":"more","value":{"kind":"Text","content":""}}]""");
+    }
+
+    [Fact]
+    public async Task Finish_WithoutEdits_SavesNothing()
+    {
+        await MountEditorAsync(Three);
+        Assert.True(await FinishAsync());
+        await Button("Add variable…").ClickAsync();
+        Assert.True(await FinishAsync());
+        await Button("Change 'list'").ClickAsync();
+        Assert.True(await FinishAsync());
+
+        await AssertLastCallAsync("null");
+    }
+
+    [Fact]
+    public async Task Finish_ThatIsRefusedOrWarned_KeepsTheForm()
+    {
+        await MountEditorAsync(Three);
+        await Button("Change 'step'").ClickAsync();
+        await Label("Value").FillAsync("x");
+        Assert.False(await FinishAsync());
+        await Expect(Label("Value")).ToHaveAccessibleDescriptionAsync("Bad value.");
+
+        await Button("Cancel").ClickAsync();
+        await Button("Add variable…").ClickAsync();
+        await Label("Name").FillAsync("Step");
+        Assert.False(await FinishAsync());
+        await Expect(Page.GetByText("There is also step.")).ToBeVisibleAsync();
+        Assert.True(await FinishAsync()); // The user saw the warning.
+        await Expect(Items).ToHaveCountAsync(4);
+    }
+
+    [Fact]
+    public async Task OpeningAnotherForm_SavesTheEditsOfTheFirst()
+    {
+        await MountEditorAsync(Three);
+        await Button("Change 'step'").ClickAsync();
+        await Label("Value").FillAsync("6");
+        await Button("Change 'used'").ClickAsync();
+
+        await Expect(Label("Name")).ToHaveValueAsync("used");
+        await Expect(Items.First).ToContainTextAsync("step: 6");
+        await Label("Name").FillAsync("bad");
+        await Button("Add variable…").ClickAsync();
+        await Expect(Label("Name")).ToHaveAccessibleDescriptionAsync("Bad name.");
+        await Expect(Label("Name")).ToHaveValueAsync("bad");
+    }
+
+    [Fact]
+    public async Task Delete_SavesTheEditsOfAnotherVariableButNotItsOwn()
+    {
+        await MountEditorAsync(Three);
+        await Button("Change 'step'").ClickAsync();
+        await Label("Value").FillAsync("6");
+        await Button("Delete 'list'").ClickAsync();
+        await Expect(Items).ToHaveCountAsync(2);
+        await Expect(Items.First).ToContainTextAsync("step: 6");
+
+        await Button("Change 'step'").ClickAsync();
+        await Label("Value").FillAsync("7");
+        await Button("Delete 'step'").ClickAsync();
+        await Expect(Items).ToHaveCountAsync(1);
+        Assert.DoesNotContain("\"7\"", await Page.EvaluateAsync<string>("() => JSON.stringify(window.calls)"), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task DiscardForm_LosesOnlyTheForm()
+    {
+        await MountEditorAsync(Three);
+        Assert.False(await Page.EvaluateAsync<bool>("() => component.discardForm()"));
+        await Button("Change 'step'").ClickAsync();
+        await Label("Value").FillAsync("6");
+
+        Assert.True(await Page.EvaluateAsync<bool>("() => component.discardForm()"));
+
+        await Expect(Label("Name")).ToHaveCountAsync(0);
+        await Expect(Button("Change 'step'")).ToBeFocusedAsync();
+        await AssertLastCallAsync("null");
+    }
+
     [Fact]
     public async Task OpeningAnotherForm_ClosesTheFirst()
     {

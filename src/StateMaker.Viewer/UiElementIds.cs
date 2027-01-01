@@ -68,6 +68,7 @@ public static class UiElementIds
     public const string FilterDialog = "filter-dialog";
     public const string FilterTitle = "filter-title";
     public const string FilterFileName = "filter-file-name";
+    public const string FilterNew = "filter-new";
     public const string FilterChoose = "filter-choose";
     public const string FilterFileInput = "filter-file-input";
     public const string FilterMessage = "filter-message";
@@ -75,7 +76,9 @@ public static class UiElementIds
     public const string FilterRulesTitle = "filter-rules-title";
     public const string FilterRules = "filter-rules";
     public const string FilterNoRules = "filter-no-rules";
+    public const string FilterAddRule = "filter-add-rule";
     public const string FilterModes = "filter-modes";
+    public const string FilterKeep = "filter-keep";
     public const string FilterClear = "filter-clear";
     public const string FilterCancel = "filter-cancel";
     public const string FilterApply = "filter-apply";

@@ -103,6 +103,22 @@ public class BuildEditingTests : ViewerUITest
         });
 
     [Fact]
+    public Task InitialState_ChangeIsKeptWhenTheDialogIsClosed() =>
+        RunAsync("A user can change a starting value and close the dialog", async () =>
+        {
+            await Viewer.OpenAsync();
+            await Viewer.LoadBuildFileAsync(SimpleBuild);
+            await Expect(Editor.InitialState).ToContainTextAsync("true");
+
+            await Editor.StartChangingVariableAsync("vha");
+            await Editor.ChooseValueAsync("false");
+            await Editor.ClickInDialogAsync("Close");
+
+            await Expect(Editor.Dialog).ToHaveCountAsync(0);
+            await Expect(Editor.InitialState).ToContainTextAsync("false");
+        });
+
+    [Fact]
     public Task OutOfDateMark_ComesAndGoes() =>
         RunAsync("A user can see that the machine no longer fits its build file", async () =>
         {

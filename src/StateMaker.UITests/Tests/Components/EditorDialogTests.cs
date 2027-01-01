@@ -50,6 +50,40 @@ public class EditorDialogTests : ComponentTest
         await Expect(Dialog).ToBeVisibleAsync();
     }
 
+    private Task OpenWithFinishAsync(string finish) => MountlessAsync($$"""
+        () => { editors.openDialog({ title: 'Look', cancelText: 'Close', onClosed: () => window.calls.push('closed'),
+          createContent: () => ({ element: document.createElement('input'), showErrors() {}, finish: {{finish}},
+            discardForm: () => window.calls.push('discard') === 1 }) }); }
+        """);
+
+    private async Task MountlessAsync(string script) => await Page.EvaluateAsync(script);
+
+    [Theory]
+    [InlineData("async () => true", 0)]
+    [InlineData("async () => false", 1)]
+    public async Task Close_FinishesTheContentFirst(string finish, int openDialogs)
+    {
+        await OpenWithFinishAsync(finish);
+
+        await Button("Close").ClickAsync();
+        await Page.WaitForTimeoutAsync(50);
+
+        await Expect(Dialog).ToHaveCountAsync(openDialogs);
+    }
+
+    [Fact]
+    public async Task Escape_DiscardsAnOpenFormBeforeItCloses()
+    {
+        await OpenWithFinishAsync("async () => false");
+
+        await Page.Keyboard.PressAsync("Escape");
+        await Expect(Dialog).ToBeVisibleAsync();
+        await Page.Keyboard.PressAsync("Escape");
+        await Expect(Dialog).ToHaveCountAsync(0);
+
+        Assert.Equal("discard,discard,closed", await CallsAsync());
+    }
+
     [Fact]
     public async Task DialogWithoutOk_HasOnlyClose()
     {

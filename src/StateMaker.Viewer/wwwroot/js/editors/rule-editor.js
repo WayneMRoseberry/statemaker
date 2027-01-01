@@ -43,6 +43,7 @@
         rule: { name: name.value, condition: condition.read(), changes: changes.read() },
         newVariables: store.added(),
       }),
+      finish: store.finishForms,
       showErrors(errors) {
         nameErrors.show(errorsAt(errors, 'name'));
         condition.showErrors(errorsAt(errors, 'condition'));
