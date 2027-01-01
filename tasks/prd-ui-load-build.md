@@ -51,6 +51,13 @@ This PRD extends [prd-viewmachine-ui.md](./prd-viewmachine-ui.md), called "the v
    - a missing `initialState` or `rules`
    - a rule without a `name` or `condition`
    - an invalid `config` value, such as an unknown `explorationStrategy` or a `maxStates` that is not a whole number
+   - a `maxStates` or `maxDepth` that is less than 1 (requirement 4a)
+   - a rule that uses an undefined variable (requirement 4b)
+4a. `maxStates` and `maxDepth` must each be 1 or more when the file sets them. The message must name the setting and its value, for example: "Could not load 'my-build.json': 'maxDepth' must be 1 or more, but is 0."
+4b. A variable is **undefined** when it is used in the condition or a transformation of a rule, but is not in `initialState` and is not set by a transformation of any rule in the file. The message must name the rule, the expression and the variable. Because a common cause is text without quotes, it must also suggest single quotes. For example: "Could not load 'my-build.json': Rule 'Go' uses the undefined variable 'done' in 'done'. If you meant text, write it in single quotes: 'done'."
+    - A variable that another rule sets is **not** an error, even if it has no value at the start. Rules may depend on each other in this way.
+    - An expression with invalid syntax cannot be checked for variables. It is still reported when the machine is built (requirement 28).
+4c. Requirements 4a and 4b apply only in the viewer. `statemaker.console` must not change. This makes the two inconsistent; see open question 4.
 5. A build file that contains any rule of type `custom` must be refused with a message such as: "Could not load 'my-build.json': custom rules are not supported in the viewer. Use statemaker.console to build this file." The viewer must refuse the file **before** any DLL named in it is loaded.
 6. The menu bar must show the name of the loaded build file.
 7. Loading a file with **Load Model** must remove the loaded build file, because the new machine does not come from it. If **Load Model** fails, the build file must be kept.
@@ -67,7 +74,7 @@ This PRD extends [prd-viewmachine-ui.md](./prd-viewmachine-ui.md), called "the v
 12. No arrows or lines may be drawn between rule nodes.
 13. Long text must wrap inside the node. Text must not be cut off, and nodes must not overlap.
 14. Two rules with the same name must still be shown as two separate nodes.
-15. Zoom, pan and **Fit** must work as they do in the Machine view. The view must fit all nodes on screen when the build file is loaded.
+15. Zoom, pan and **Fit** must work as they do in the Machine view. The view must fit all nodes on screen when the build file is loaded. If they are too large for that, requirements 26a and 26b of the viewer PRD (`prd-viewmachine-ui.md`) apply, with the first rule in place of the start state.
 16. Clicking a rule node must not open the state detail panel. The node already shows everything about the rule.
 17. In the Rules view, the status line must show the number of rules and the limits the build will use, marking each limit that comes from a viewer default or from the absolute maximum (requirement 22a). For example: "2 rules · max states 1000 · max depth 50 (default)".
 17a. The Rules view must show the build file's **initial state** and **configuration** in a side panel to the right of the rules. The panel must be open whenever the Rules view is shown, and must not be shown in the Machine view.
@@ -95,7 +102,7 @@ This PRD extends [prd-viewmachine-ui.md](./prd-viewmachine-ui.md), called "the v
     - **Absolute maximum:** the message must say that the machine may be incomplete, and that the console can build more states. For example: "The build stopped at the viewer's maximum of 1000 states. The machine may be incomplete. Use statemaker.console to build more states."
 25. The message in requirement 24 must **not** appear when the machine is complete, even if its size happens to equal a limit (for example, a machine that has exactly 100 states and no more to find). See "Detecting that a limit was reached" in section 7.
 26. While the build runs, the page must show that it is working (for example, "Building…"), and the user must not be able to start a second build.
-27. If the build succeeds, the viewer must switch to the Machine view and show the new machine, fitted to the screen.
+27. If the build succeeds, the viewer must switch to the Machine view and show the new machine, fitted to the screen as in requirements 26 to 26b of the viewer PRD.
 28. If the build fails (for example, because a condition is not a valid expression), the viewer must show the error message, stay in the current view, and keep the previous machine and filter, if any.
 29. Building again must replace the previous machine and remove any filter, in the same way as loading a new model does.
 30. A built machine must support everything a loaded machine supports: state details, filters, display modes, and saving.
@@ -113,7 +120,7 @@ This PRD extends [prd-viewmachine-ui.md](./prd-viewmachine-ui.md), called "the v
     | Machine from **Load Model** | Disabled | Enabled |
 
 33. Switching views must not rebuild the machine, and must not change the machine, the filter or the display mode. Going from Machine to Rules and back must show the same states and transitions, with the same emphasis.
-34. Switching views must fit the shown graph to the screen and close the state detail panel.
+34. Switching views must fit the shown graph to the screen, as in requirements 15 and 27, and close the state detail panel.
 35. **Filter** and **Save As** must be disabled in the Rules view, because both work on the machine.
 36. Refreshing the browser page must keep the loaded build file, the machine, the filter and the active view.
 
@@ -217,6 +224,7 @@ Read [viewer-architecture.md](../docs/architecture/viewer-architecture.md) first
 - A build file with a rule that never stops applying (for example, `count = count + 1` with the condition `true`) and no limits finishes, and shows the message from requirement 24.
 - A machine saved with **Full Machine** and loaded again with **Load Model** has the same states and transitions, whichever filter was active when it was saved.
 - A build file with a custom rule is refused, and a test confirms that its DLL was not loaded.
+- A build file with a limit below 1, or with an undefined variable, is refused on load, and what was loaded before is kept.
 - All existing StateMaker tests continue to pass.
 
 ## 9. Open Questions
@@ -225,3 +233,15 @@ Read [viewer-architecture.md](../docs/architecture/viewer-architecture.md) first
 ANSWER: requirement 22 stays. A limit in the build file wins over the default, and an absolute maximum of 1000 states wins over both (requirement 22a).
 2. **Should the Rules view show the initial state?**
 ANSWER: yes, and the configuration too (requirement 17a).
+3. **What should limits below 1 and undefined variables do?** Found while designing the rich UI tests ([prd-rich-ui-tests.md](./prd-rich-ui-tests.md)). The viewer accepted both without a message.
+ANSWER: both are errors when the build file is loaded (requirements 4a to 4c). `samples/simple-build.json` has an undefined variable (`blueai`, which was meant as text) and must be corrected.
+4. **Should the console refuse the same build files as the viewer?** With requirements 4a and 4b, a build file can be refused by the viewer and still build in the console:
+
+    | Build file | Viewer | `statemaker.console build` today |
+    |---|---|---|
+    | `maxStates` or `maxDepth` below 1 | Refused | Builds only the starting state. No message, exit code 0 |
+    | Undefined variable in a condition | Refused | The variable counts as `null`, so the rule may never apply. No message, exit code 0 |
+    | Undefined variable in a transformation | Refused | The variable is set to `null`, or to what the expression gives with `null`. No message, exit code 0 |
+
+    The console also differs from its own guide: `docs/statemaker-console-usage.md` says that an undefined variable is an error with exit code 1. When this is addressed, use the definition of "undefined" in requirement 4b for both, and consider moving the checks into the library so that they exist only once. Existing library tests build with limits of 0, so they would need to be considered too.
+ANSWER: deferred. The inconsistency is accepted for now and will be addressed later.

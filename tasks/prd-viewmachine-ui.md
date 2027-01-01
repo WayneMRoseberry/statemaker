@@ -69,8 +69,11 @@ This feature adds a **web-based viewer** for generated state machines. The user 
 
 23. The user must be able to zoom in and out using the mouse wheel.
 24. The user must be able to pan the view by clicking and dragging on an empty part of the graph area.
-25. There must be on-screen controls for **Zoom In**, **Zoom Out**, and **Fit to Screen**. Fit to Screen must size and center the view so the whole visible graph fits in the window.
-26. After a model is loaded or a filter mode is changed, the view must automatically fit the visible graph to the screen.
+25. There must be on-screen controls for **Zoom In**, **Zoom Out**, and **Fit to Screen**. Fit to Screen must size and center the view so the whole visible graph fits in the window, however small the graph then becomes.
+25a. Every state and transition must stay visible at a zoom below 0.05, where it would otherwise be too thin to see. It must then be drawn at least a few pixels thick. This must not change the fit or saved images.
+26. After a model is loaded or a filter mode is changed, the view must automatically fit the visible graph to the screen, unless the graph is too large (26a).
+26a. A graph is too large when it would fit only at a zoom below 0.25. The automatic fit must then use a zoom of 0.25 and place the start state at the top of the graph area, centered from left to right. If the start state is hidden, the topmost visible state takes its place.
+26b. While 26a applies, a note in the graph area must say "Graph is larger than the screen". It must disappear when the user clicks **Fit to Screen**, and when the next graph fits or is empty.
 
 ### 4.5 Filtering
 
@@ -107,7 +110,7 @@ This feature adds a **web-based viewer** for generated state machines. The user 
 38. The menu must have a **Save As** item with two choices: **JPG** and **Mermaid**.
 39. Saving must include the **whole graph as currently filtered**, regardless of the current zoom or pan position. (For example, if the user is zoomed into one corner, the saved image still contains every visible state.)
 40. **JPG:** the saved image must look the same as the graph on screen, including node shapes, edge labels, and emphasis styling (red, bold), with a white background.
-40a. Saving a JPG must offer a **Scale** setting (1×, 2× or 3×). The default is 2×, which keeps state IDs and edge labels readable. An image over 50 million pixels must be refused with a message that suggests a smaller scale, because larger ones can make the page hang.
+40a. Saving a JPG must offer a **Scale** setting (1×, 2× or 3×). The default is 2×, which keeps state IDs and edge labels readable. It is selected each time the dialog opens, whatever was chosen before. An image over 50 million pixels must be refused with a message that suggests a smaller scale, because larger ones can make the page hang.
 41. **Mermaid:** the saved file must contain a Mermaid flowchart (`flowchart TD`) of the currently visible states and transitions, produced with the existing `MermaidExporter`. It must show the same information as the screen: each node drawn as an oval (Mermaid's stadium shape, because current Mermaid versions cannot draw an ellipse) and labeled with its **state ID only** (no variables or attributes), each edge labeled with its rule name, and the starting state marked.
 42. Whenever matching states are emphasized on screen (**Emphasize filtered items** mode and both **Show only filtered items** options), the Mermaid output must also mark those states with a red, bold style (for example, using a Mermaid `classDef` and `class` statement), so the emphasis is kept when the file is rendered.
 43. Saving must open the standard save dialog, where the user chooses the file name and location. The suggested file name must be based on the model file name, for example `machine.jpg` or `machine.mmd`. Cancelling the dialog must save nothing. In browsers that do not let a page open a save dialog (Firefox and Safari), the file is downloaded under the suggested name instead.

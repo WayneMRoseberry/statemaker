@@ -313,6 +313,15 @@ body {
   inset: 0;
 }
 
+/* Over the graph: what Cytoscape would draw too thin to see. Clicks go through it. */
+#far-view {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+
 #graph-placeholder {
   position: absolute;
   inset: 0;
@@ -328,6 +337,21 @@ body {
 
 #graph-placeholder[hidden] {
   display: none;
+}
+
+/* Note that the graph is too large to show as a whole, bottom left corner of the graph area.
+   Clicks and drags go through it to the graph. */
+#graph-size-note {
+  position: absolute;
+  left: 12px;
+  bottom: 12px;
+  padding: 6px 10px;
+  border: 1px solid #d0d7de;
+  border-radius: 4px;
+  background: #ffffff;
+  color: #57606a;
+  pointer-events: none;
+  z-index: 10;
 }
 
 /* Status line */

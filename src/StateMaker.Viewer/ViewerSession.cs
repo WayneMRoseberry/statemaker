@@ -178,8 +178,8 @@ public sealed class ViewerSession
 
     /// <summary>
     /// Loads a build file and shows its rules, without building it. Unloads the current model
-    /// and filter. Throws <see cref="BuildFileLoadException"/> if the file is not valid or uses
-    /// custom rules; everything loaded is kept in that case.
+    /// and filter. Throws <see cref="BuildFileLoadException"/> if <see cref="BuildFile.Parse"/>
+    /// refuses the file; everything loaded is kept in that case.
     /// </summary>
     public void LoadBuildFile(string fileName, string content)
     {

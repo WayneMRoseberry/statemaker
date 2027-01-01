@@ -1,4 +1,5 @@
 using System.Text.Json;
+using NCalc;
 
 namespace StateMaker.Viewer;
 
@@ -107,7 +108,9 @@ public sealed class BuildFile
 
     /// <summary>
     /// Reads a build file. Throws <see cref="BuildFileLoadException"/> if the text is not a
-    /// valid build definition or uses custom rules.
+    /// valid build definition, uses custom rules, sets a limit below 1, or has a rule that uses
+    /// an undefined variable. The last two are checked here and not in the library, because the
+    /// console must keep accepting them.
     /// </summary>
     public static BuildFile Parse(string fileName, string content)
     {
@@ -143,8 +146,51 @@ public sealed class BuildFile
                 + $" no larger than {int.MaxValue}.", ex);
         }
 
-        return new BuildFile(fileName, definition.InitialState,
-            definition.Rules.Cast<DeclarativeRule>().ToList(), definition.Config, !SetsStrategy(content));
+        var rules = definition.Rules.Cast<DeclarativeRule>().ToList();
+        CheckLimit("maxStates", definition.Config.MaxStates);
+        CheckLimit("maxDepth", definition.Config.MaxDepth);
+        CheckVariables(definition.InitialState, rules);
+
+        return new BuildFile(fileName, definition.InitialState, rules, definition.Config, !SetsStrategy(content));
+    }
+
+    private static void CheckLimit(string setting, int? value)
+    {
+        if (value < 1)
+            throw new BuildFileLoadException($"'{setting}' must be 1 or more, but is {value}.");
+    }
+
+    // A variable may be set by any rule, also a later one: rules may depend on each other.
+    private static void CheckVariables(State initialState, List<DeclarativeRule> rules)
+    {
+        var defined = new HashSet<string>(initialState.Variables.Keys, StringComparer.Ordinal);
+        defined.UnionWith(rules.SelectMany(r => r.Transformations.Keys));
+
+        foreach (var rule in rules)
+        {
+            foreach (var expression in rule.Transformations.Values.Prepend(rule.Condition))
+            {
+                var undefined = GetVariableNames(expression).FirstOrDefault(name => !defined.Contains(name));
+                if (undefined is not null)
+                {
+                    throw new BuildFileLoadException(
+                        $"Rule '{rule.GetName()}' uses the undefined variable '{undefined}' in '{expression}'."
+                        + $" If you meant text, write it in single quotes: '{undefined}'.");
+                }
+            }
+        }
+    }
+
+    // Returns no names for an expression with invalid syntax; the build reports those.
+    private static IEnumerable<string> GetVariableNames(string expression)
+    {
+        var parsed = new Expression(expression, ExpressionOptions.NoCache);
+        if (parsed.HasErrors())
+            return [];
+
+        // NCalc has no null literal and reports null as a variable. It works as a value in
+        // rules, because a build gives every unknown name the value null.
+        return parsed.GetParameterNames().Where(name => name != "null");
     }
 
     // The loader does not say whether the strategy came from the file. Call only with content

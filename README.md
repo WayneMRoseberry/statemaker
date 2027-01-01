@@ -190,6 +190,26 @@ dotnet test src/StateMaker.UITests --logger "console;verbosity=detailed"
 
 To watch the browser, set the environment variable `HEADED` to `1` first (`$env:HEADED = "1"` in PowerShell).
 
+#### Rich UI tests
+
+The rich UI tests are a longer suite in the same project. They are skipped unless you ask for them:
+
+```powershell
+$env:STATEMAKER_RICH_UI = "1"
+dotnet test src/StateMaker.UITests --filter "Suite=RichStories" --logger "console;verbosity=detailed"
+```
+
+To watch them in slow motion, show the browser and add a pause, in milliseconds, to each browser action:
+
+```powershell
+$env:HEADED = "1"
+dotnet test src/StateMaker.UITests --filter "Suite=RichStories" --logger "console;verbosity=detailed" -- Playwright.LaunchOptions.SlowMo=500
+```
+
+The variables last until you close the terminal. To remove them sooner, use `Remove-Item Env:HEADED, Env:STATEMAKER_RICH_UI`. For other shells, test explorers and running one test, see [Running the Rich UI Tests](/docs/test/ui-test-design.md#running-the-rich-ui-tests).
+
+#### More about the UI tests
+
 `dotnet test` without a project runs both sets of tests, so it needs the browser too.
 
 See [UI Test Design](/docs/test/ui-test-design.md) for how the UI tests are built, how to add one, and how to open the trace of a test run.

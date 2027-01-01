@@ -23,6 +23,14 @@ public class ViewerBuildTests
     private static string WithConfig(string config) =>
         $$"""{ "initialState": {}, "rules": [], "config": {{config}} }""";
 
+    /// <summary>One rule that sets x, which starts at 0.</summary>
+    private static string WithRule(string condition, string transformation) => $$"""
+        {
+          "initialState": { "x": 0 },
+          "rules": [ { "name": "Go", "condition": "{{condition}}", "transformations": { "x": "{{transformation}}" } } ]
+        }
+        """;
+
     private static ViewerSession SessionWithModelAndFilter()
     {
         var session = new ViewerSession();
@@ -59,6 +67,8 @@ public class ViewerBuildTests
     [InlineData("""{ "maxDepth": 200 }""", 100, true, 200, false)]
     [InlineData("""{ "maxStates": 5, "maxDepth": 6 }""", 5, false, 6, false)]
     [InlineData("""{ "maxStates": 100, "maxDepth": 50 }""", 100, false, 50, false)]
+    [InlineData("""{ "maxStates": 1 }""", 1, false, 50, true)]
+    [InlineData("""{ "maxDepth": 1 }""", 100, true, 1, false)]
     public void LoadBuildFile_MissingLimits_GetViewerDefaults(
         string config, int maxStates, bool statesDefault, int maxDepth, bool depthDefault)
     {
@@ -218,6 +228,19 @@ public class ViewerBuildTests
         new object[] { WithConfig("""{ "maxStates": 1.5 }"""), "must be whole numbers" },
         new object[] { WithConfig("""{ "maxDepth": 3000000000 }"""), "must be whole numbers" },
         new object[] { WithConfig("""{ "maxStates": "many" }"""), "not a valid build file" },
+        new object[] { WithConfig("""{ "maxStates": 0 }"""), "'maxStates' must be 1 or more, but is 0." },
+        new object[] { WithConfig("""{ "maxStates": -1 }"""), "'maxStates' must be 1 or more, but is -1." },
+        new object[] { WithConfig("""{ "maxDepth": 0 }"""), "'maxDepth' must be 1 or more, but is 0." },
+        new object[] { WithConfig("""{ "maxDepth": -1 }"""), "'maxDepth' must be 1 or more, but is -1." },
+        // Undefined in a condition.
+        new object[] { WithRule("x == done", "1"), "Rule 'Go' uses the undefined variable 'done' in 'x == done'."
+            + " If you meant text, write it in single quotes: 'done'." },
+        // Undefined in a transformation.
+        new object[] { WithRule("true", "done"), "Rule 'Go' uses the undefined variable 'done' in 'done'." },
+        // Names are case-sensitive.
+        new object[] { WithRule("X == 0", "1"), "Rule 'Go' uses the undefined variable 'X' in 'X == 0'." },
+        // Inside a function.
+        new object[] { WithRule("true", "Max(x, y)"), "Rule 'Go' uses the undefined variable 'y' in 'Max(x, y)'." },
     };
 
     [Theory]
@@ -247,6 +270,84 @@ public class ViewerBuildTests
 
         Assert.Equal("build.json", session.GetGraph().BuildFile!.FileName);
         Assert.Equal("Rules", session.GetGraph().View);
+    }
+
+    public static IEnumerable<object[]> RefusedLimitsAndVariables() => new[]
+    {
+        new object[] { WithConfig("""{ "maxStates": 0 }""") },
+        new object[] { WithConfig("""{ "maxDepth": -1 }""") },
+        new object[] { WithRule("done", "1") },
+        new object[] { WithRule("true", "done") },
+    };
+
+    [Theory]
+    [MemberData(nameof(RefusedLimitsAndVariables))]
+    public void LoadBuildFile_BadLimitOrVariable_KeepsBuiltMachineFilterAndBuildFile(string content)
+    {
+        var session = Built(CountBuild("count < 3"));
+        session.LoadFilter("filter.json", """{ "filters": [ { "condition": "count == 1" } ] }""");
+        var before = System.Text.Json.JsonSerializer.Serialize(session.GetGraph());
+
+        Assert.Throws<BuildFileLoadException>(() => session.LoadBuildFile("bad.json", content));
+
+        Assert.Equal(before, System.Text.Json.JsonSerializer.Serialize(session.GetGraph()));
+        Assert.Equal("my.build.json", session.GetGraph().BuildFile!.FileName);
+        Assert.Equal("filter.json", session.GetGraph().FilterFileName);
+    }
+
+    [Fact]
+    public void LoadBuildFile_VariableSetOnlyByALaterRule_Loads()
+    {
+        var graph = Built("""
+            {
+              "initialState": { "x": 0 },
+              "rules": [
+                { "name": "Finish", "condition": "ready == true", "transformations": { "x": "2" } },
+                { "name": "Prepare", "condition": "x == 0", "transformations": { "x": "1", "ready": "true" } }
+              ]
+            }
+            """).GetGraph();
+
+        Assert.Equal(new[] { "Prepare", "Finish" }, graph.Transitions.Select(t => t.RuleName).Distinct());
+    }
+
+    [Theory]
+    [InlineData("x == 'done'", "'other'")]
+    [InlineData("Abs(x) < 1", "Max(x, 1)")]
+    [InlineData("true", "[x] + 1")]
+    public void LoadBuildFile_QuotedTextAndFunctionNames_AreNotVariables(string condition, string transformation)
+    {
+        var session = new ViewerSession();
+
+        session.LoadBuildFile("build.json", WithRule(condition, transformation));
+
+        Assert.Single(session.GetGraph().BuildFile!.Rules);
+    }
+
+    [Fact]
+    public void LoadBuildFile_Null_IsAValueAndNotAVariable()
+    {
+        var graph = Built("""
+            {
+              "initialState": { "x": null },
+              "rules": [ { "name": "Go", "condition": "x == null", "transformations": { "x": "1" } } ]
+            }
+            """).GetGraph();
+
+        Assert.Equal(new object?[] { null, 1 }, graph.States.Select(s => s.Variables["x"]));
+    }
+
+    [Theory]
+    [InlineData("done +", "1")]
+    [InlineData("true", "done +")]
+    public void LoadBuildFile_InvalidSyntax_LoadsAndFailsWhenBuilt(string condition, string transformation)
+    {
+        var session = new ViewerSession();
+        session.LoadBuildFile("build.json", WithRule(condition, transformation));
+
+        var ex = Assert.Throws<BuildFileLoadException>(session.Build);
+
+        Assert.Contains("Invalid syntax", ex.Message, StringComparison.Ordinal);
     }
 
     [Theory]

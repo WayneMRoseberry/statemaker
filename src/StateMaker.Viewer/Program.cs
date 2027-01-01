@@ -1,6 +1,10 @@
 using System.Diagnostics;
+using Microsoft.Extensions.Logging.EventLog;
 
 namespace StateMaker.Viewer;
+
+// The StateMaker library has a LogLevel of its own.
+using LogLevel = Microsoft.Extensions.Logging.LogLevel;
 
 public static class Program
 {
@@ -59,11 +63,21 @@ public static class Program
             ContentRootPath = AppContext.BaseDirectory,
             WebRootPath = Path.Combine(AppContext.BaseDirectory, "wwwroot"),
         });
-        builder.Logging.SetMinimumLevel(Microsoft.Extensions.Logging.LogLevel.Warning);
+        // Only the viewer's own messages are shown from Information; those of ASP.NET from Warning.
+        builder.Logging.SetMinimumLevel(LogLevel.Warning);
+        builder.Logging.AddFilter(ViewerLog.Category, LogLevel.Information);
+        // On Windows, warnings also go to the system's event log by default. Files that a user
+        // picked by mistake do not belong there.
+        if (OperatingSystem.IsWindows())
+            builder.Logging.AddFilter<EventLogLoggerProvider>(ViewerLog.Category, LogLevel.None);
+        // Lets HandleExceptions log requests that ASP.NET refuses. It would do so silently.
+        builder.Services.Configure<RouteHandlerOptions>(options => options.ThrowOnBadRequest = true);
         builder.WebHost.UseUrls(url);
         configure?.Invoke(builder);
 
         var app = builder.Build();
+        var logger = app.Services.GetRequiredService<ILoggerFactory>().CreateLogger(ViewerLog.Category);
+        app.Use((HttpContext context, RequestDelegate next) => HandleExceptions(context, next, logger));
         app.UseDefaultFiles();
         app.UseStaticFiles(new StaticFileOptions
         {
@@ -82,102 +96,192 @@ public static class Program
         });
 
         app.MapGet("/api/graph", () => session.GetGraph());
-        app.MapPost("/api/model", (LoadFileRequest request) => LoadFile(session, request, session.LoadModelFromJson));
-        app.MapPost("/api/build-file", (LoadFileRequest request) => LoadFile(session, request, session.LoadBuildFile));
-        app.MapPost("/api/build", () => Build(session));
-        app.MapPost("/api/view", (SetViewRequest request) => SetView(session, request));
-        app.MapPost("/api/filter", (LoadFileRequest request) => LoadFile(session, request, session.LoadFilter));
+        app.MapPost("/api/model", (LoadFileRequest request) =>
+            LoadFile(session, logger, "load machine", request, session.LoadModelFromJson,
+                graph => ViewerLog.MachineLoaded(logger, request.FileName, graph.TotalStateCount)));
+        app.MapPost("/api/build-file", (LoadFileRequest request) =>
+            LoadFile(session, logger, "load build file", request, session.LoadBuildFile,
+                graph => ViewerLog.BuildFileLoaded(logger, request.FileName, graph.BuildFile?.Rules.Count ?? 0)));
+        app.MapPost("/api/build", () => Build(session, logger));
+        app.MapPost("/api/view", (SetViewRequest request) => SetView(session, logger, request));
+        app.MapPost("/api/filter", (LoadFileRequest request) =>
+            LoadFile(session, logger, "load filter", request, session.LoadFilter,
+                graph => ViewerLog.FilterLoaded(logger, request.FileName, graph.FilterRules?.Count ?? 0)));
         app.MapPost("/api/filter/clear", () =>
         {
             session.ClearFilter();
+            ViewerLog.FilterCleared(logger, session.Mode);
             return session.GetGraph();
         });
-        app.MapPost("/api/mode", (SetModeRequest request) => SetMode(session, request));
-        app.MapGet("/api/export/mermaid", () => Export(session.ExportMermaid, "text/plain"));
-        app.MapGet("/api/export/json", (string? scope) => ExportJson(session, scope));
+        app.MapPost("/api/mode", (SetModeRequest request) => SetMode(session, logger, request));
+        app.MapGet("/api/export/mermaid", () =>
+            Export(session, logger, "Mermaid", session.ExportMermaid, visibleOnly: true, "text/plain"));
+        app.MapGet("/api/export/json", (string? scope) => ExportJson(session, logger, scope));
 
+        LogStartupFile(session, logger);
         return app;
     }
 
-    private static IResult LoadFile(ViewerSession session, LoadFileRequest request, Action<string, string> load)
+    // The command-line file is loaded before the app, and so the logger, exists.
+    private static void LogStartupFile(ViewerSession session, ILogger logger)
+    {
+        var graph = session.GetGraph();
+        if (graph.Error is not null)
+            ViewerLog.RequestRefused(logger, "load command-line file", graph.Error);
+        else if (graph.ModelFileName is not null)
+            ViewerLog.MachineLoaded(logger, graph.ModelFileName, graph.TotalStateCount);
+    }
+
+    // Every exception that no endpoint expects ends here, so that each one is logged once: when
+    // it goes on to ASP.NET, that logs it too.
+    private static async Task HandleExceptions(HttpContext context, RequestDelegate next, ILogger logger)
+    {
+        var operation = $"{context.Request.Method} {context.Request.Path}";
+        try
+        {
+            await next(context);
+        }
+        catch (BadHttpRequestException ex) when (!context.Response.HasStarted)
+        {
+            // For example a body that is not JSON. The page never sends one.
+            ViewerLog.RequestRefused(logger, operation, ex.Message);
+            context.Response.StatusCode = ex.StatusCode;
+            await context.Response.WriteAsJsonAsync(new ErrorResponse(ex.Message));
+        }
+        catch (OperationCanceledException) when (context.RequestAborted.IsCancellationRequested)
+        {
+            // The browser closed the connection, for example because the page was refreshed.
+        }
+        catch (Exception ex)
+        {
+            ViewerLog.UnexpectedError(logger, ex, operation);
+            if (context.Response.HasStarted)
+            {
+                // Too late for an error status; a cut connection tells the page something is wrong.
+                context.Abort();
+                return;
+            }
+            context.Response.Clear();
+            context.Response.StatusCode = StatusCodes.Status500InternalServerError;
+            await context.Response.WriteAsJsonAsync(new ErrorResponse(
+                "The viewer had an unexpected error. Its console shows the details."));
+        }
+    }
+
+    private static IResult Refuse(ILogger logger, string operation, string reason)
+    {
+        ViewerLog.RequestRefused(logger, operation, reason);
+        return Results.BadRequest(new ErrorResponse(reason));
+    }
+
+    private static IResult LoadFile(ViewerSession session, ILogger logger, string operation,
+        LoadFileRequest request, Action<string, string> load, Action<GraphDto> logLoaded)
     {
         if (string.IsNullOrEmpty(request.FileName) || request.Content is null)
-            return Results.BadRequest(new ErrorResponse("The request must include a file name and its content."));
+            return Refuse(logger, operation, "The request must include a file name and its content.");
 
         try
         {
             load(request.FileName, request.Content);
-            return Results.Ok(session.GetGraph());
         }
         catch (Exception ex) when (ex is ModelLoadException or FilterLoadException or BuildFileLoadException)
         {
+            ViewerLog.FileRefused(logger, operation, request.FileName, ex.Message);
             return Results.BadRequest(new ErrorResponse($"Could not load '{request.FileName}': {ex.Message}"));
         }
+
+        var graph = session.GetGraph();
+        logLoaded(graph);
+        return Results.Ok(graph);
     }
 
-    private static IResult Build(ViewerSession session)
+    private static IResult Build(ViewerSession session, ILogger logger)
     {
+        var fileName = session.BuildFileName;
+        var stopwatch = Stopwatch.StartNew();
         try
         {
             session.Build();
-            return Results.Ok(session.GetGraph());
         }
         catch (BuildFileLoadException ex)
         {
+            if (fileName is null)
+                return Refuse(logger, "build", ex.Message);
+
+            ViewerLog.FileRefused(logger, "build", fileName, ex.Message);
             return Results.BadRequest(new ErrorResponse(ex.Message));
         }
+
+        var duration = stopwatch.ElapsedMilliseconds;
+        var graph = session.GetGraph();
+        ViewerLog.BuildFinished(logger, fileName, duration, graph.TotalStateCount, graph.TotalTransitionCount,
+            graph.BuildNotice ?? "none.");
+        return Results.Ok(graph);
     }
 
-    private static IResult SetView(ViewerSession session, SetViewRequest request)
+    private static IResult SetView(ViewerSession session, ILogger logger, SetViewRequest request)
     {
+        const string Operation = "change view";
         if (!Enum.TryParse<ViewerView>(request.View, out var view) || !Enum.IsDefined(view))
-            return Results.BadRequest(new ErrorResponse($"Unknown view '{request.View}'."));
+            return Refuse(logger, Operation, $"Unknown view '{request.View}'.");
 
         try
         {
             session.SetView(view);
-            return Results.Ok(session.GetGraph());
         }
         catch (InvalidOperationException ex)
         {
-            return Results.BadRequest(new ErrorResponse(ex.Message));
+            return Refuse(logger, Operation, ex.Message);
         }
+
+        ViewerLog.ViewSet(logger, view);
+        return Results.Ok(session.GetGraph());
     }
 
-    private static IResult SetMode(ViewerSession session, SetModeRequest request)
+    private static IResult SetMode(ViewerSession session, ILogger logger, SetModeRequest request)
     {
+        const string Operation = "change display mode";
         if (!Enum.TryParse<ViewMode>(request.Mode, out var mode) || !Enum.IsDefined(mode))
-            return Results.BadRequest(new ErrorResponse($"Unknown display mode '{request.Mode}'."));
+            return Refuse(logger, Operation, $"Unknown display mode '{request.Mode}'.");
 
         try
         {
             session.SetMode(mode);
-            return Results.Ok(session.GetGraph());
         }
         catch (InvalidOperationException ex)
         {
-            return Results.BadRequest(new ErrorResponse(ex.Message));
+            return Refuse(logger, Operation, ex.Message);
         }
+
+        ViewerLog.ModeSet(logger, mode);
+        return Results.Ok(session.GetGraph());
     }
 
-    private static IResult ExportJson(ViewerSession session, string? scope) => scope switch
+    private static IResult ExportJson(ViewerSession session, ILogger logger, string? scope)
     {
-        "full" => Export(() => session.ExportJson(visibleOnly: false), "application/json"),
-        "visible" => Export(() => session.ExportJson(visibleOnly: true), "application/json"),
-        _ => Results.BadRequest(new ErrorResponse($"Unknown scope '{scope}'. Use 'full' or 'visible'.")),
-    };
+        if (scope is not ("full" or "visible"))
+            return Refuse(logger, "create JSON file", $"Unknown scope '{scope}'. Use 'full' or 'visible'.");
 
-    private static IResult Export(Func<(string FileName, string Content)> export, string mimeType)
+        var visibleOnly = scope == "visible";
+        return Export(session, logger, "JSON", () => session.ExportJson(visibleOnly), visibleOnly, "application/json");
+    }
+
+    private static IResult Export(ViewerSession session, ILogger logger, string format,
+        Func<(string FileName, string Content)> export, bool visibleOnly, string mimeType)
     {
+        string fileName, content;
         try
         {
-            var (fileName, content) = export();
-            return Results.File(System.Text.Encoding.UTF8.GetBytes(content), $"{mimeType}; charset=utf-8", fileName);
+            (fileName, content) = export();
         }
         catch (InvalidOperationException ex)
         {
-            return Results.BadRequest(new ErrorResponse(ex.Message));
+            return Refuse(logger, $"create {format} file", ex.Message);
         }
+
+        var graph = session.GetGraph();
+        ViewerLog.FileCreated(logger, format, fileName, visibleOnly ? graph.VisibleStateCount : graph.TotalStateCount);
+        return Results.File(System.Text.Encoding.UTF8.GetBytes(content), $"{mimeType}; charset=utf-8", fileName);
     }
 
     private static void OpenBrowser(string url)

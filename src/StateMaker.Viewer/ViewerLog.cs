@@ -1,0 +1,49 @@
+namespace StateMaker.Viewer;
+
+// The StateMaker library has a LogLevel of its own.
+using LogLevel = Microsoft.Extensions.Logging.LogLevel;
+
+/// <summary>
+/// Everything the viewer logs. Something a user can cause, such as a bad file, is a Warning;
+/// only a fault in the viewer is an Error. Entries never have file contents or variable values,
+/// except where the reason for a refusal quotes a part of the file, as the page does too.
+/// </summary>
+internal static partial class ViewerLog
+{
+    public const string Category = "StateMaker.Viewer";
+
+    [LoggerMessage(1, LogLevel.Information, "Loaded machine '{FileName}' with {StateCount} states.")]
+    public static partial void MachineLoaded(ILogger logger, string? fileName, int stateCount);
+
+    [LoggerMessage(2, LogLevel.Information, "Loaded build file '{FileName}' with {RuleCount} rules.")]
+    public static partial void BuildFileLoaded(ILogger logger, string? fileName, int ruleCount);
+
+    [LoggerMessage(3, LogLevel.Information, "Loaded filter '{FileName}' with {RuleCount} rules.")]
+    public static partial void FilterLoaded(ILogger logger, string? fileName, int ruleCount);
+
+    [LoggerMessage(4, LogLevel.Information, "Built '{FileName}' in {DurationMs} ms: {StateCount} states,"
+        + " {TransitionCount} transitions. Limits reached: {LimitsReached}")]
+    public static partial void BuildFinished(ILogger logger, string? fileName, long durationMs, int stateCount,
+        int transitionCount, string limitsReached);
+
+    [LoggerMessage(5, LogLevel.Information, "View set to {View}.")]
+    public static partial void ViewSet(ILogger logger, ViewerView view);
+
+    [LoggerMessage(6, LogLevel.Information, "Display mode set to {Mode}.")]
+    public static partial void ModeSet(ILogger logger, ViewMode mode);
+
+    [LoggerMessage(7, LogLevel.Information, "Filter cleared. Display mode set to {Mode}.")]
+    public static partial void FilterCleared(ILogger logger, ViewMode mode);
+
+    [LoggerMessage(8, LogLevel.Information, "Created {Format} file '{FileName}' with {StateCount} states.")]
+    public static partial void FileCreated(ILogger logger, string format, string fileName, int stateCount);
+
+    [LoggerMessage(9, LogLevel.Warning, "Refused: {Operation} '{FileName}'. {Reason}")]
+    public static partial void FileRefused(ILogger logger, string operation, string? fileName, string reason);
+
+    [LoggerMessage(10, LogLevel.Warning, "Refused: {Operation}. {Reason}")]
+    public static partial void RequestRefused(ILogger logger, string operation, string reason);
+
+    [LoggerMessage(11, LogLevel.Error, "Unexpected error in {Operation}.")]
+    public static partial void UnexpectedError(ILogger logger, Exception exception, string operation);
+}
