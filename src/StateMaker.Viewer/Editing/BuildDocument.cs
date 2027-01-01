@@ -169,6 +169,19 @@ public sealed class BuildDocument
         });
     }
 
+    /// <summary>Changes the value and the name together, or neither. Without a value, the
+    /// variable keeps the one it has.</summary>
+    public BuildDocument EditVariable(string name, string? newName, EditorValue? value)
+    {
+        CheckIsInInitialState(name);
+
+        var edited = this;
+        EditException.RunAll(
+            () => edited = value is null ? this : ChangeVariable(name, value),
+            () => RenameVariable(name, newName));
+        return edited.RenameVariable(name, newName);
+    }
+
     /// <summary>Refused if a rule uses the variable and no rule sets it.</summary>
     public BuildDocument DeleteVariable(string name) =>
         Edit(root =>

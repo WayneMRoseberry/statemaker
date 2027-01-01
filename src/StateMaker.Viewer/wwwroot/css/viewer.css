@@ -670,3 +670,112 @@ body {
 .condition-sentence::before {
   content: "In words: ";
 }
+
+#out-of-date-mark {
+  flex: none;
+  margin-left: auto;
+  padding: 2px 8px;
+  border: 1px solid #d4a72c;
+  border-radius: 4px;
+  background: #fff8c5;
+  color: #633c01;
+}
+
+/* The buttons that edit the build file, in its panel */
+.panel-button,
+.rule-buttons button {
+  padding: 2px 8px;
+  border: 1px solid #d0d7de;
+  border-radius: 4px;
+  background: #ffffff;
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.panel-button {
+  margin-top: 8px;
+}
+
+.panel-button:hover,
+.rule-buttons button:hover:not(:disabled) {
+  background: #eaeef2;
+}
+
+.rule-buttons button:disabled {
+  color: #8c959f;
+  cursor: default;
+}
+
+.rule-list {
+  margin: 0;
+  padding-left: 24px;
+}
+
+.rule-list li + li {
+  margin-top: 8px;
+}
+
+.rule-name {
+  overflow-wrap: anywhere;
+}
+
+.rule-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-top: 2px;
+}
+
+/* The dialogs of the editors */
+.editor-dialog {
+  width: min(860px, calc(100vw - 32px));
+}
+
+.editor-dialog h3 {
+  margin: 16px 0 6px;
+  font-size: 14px;
+}
+
+.editor-dialog > .dialog-buttons {
+  margin-top: 16px;
+}
+
+.change-items,
+.configuration-editor {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 8px 0;
+}
+
+.change-item,
+.change-parts {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 4px 8px;
+}
+
+.change-item > button {
+  margin-top: 18px;
+}
+
+.variable-items {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.variable-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 0;
+}
+
+.variable-text {
+  flex: 1;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}

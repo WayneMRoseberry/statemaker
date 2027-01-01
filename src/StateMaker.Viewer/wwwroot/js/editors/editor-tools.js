@@ -117,6 +117,11 @@
     };
   }
 
+  function replaceOrPush(list, variable) {
+    const index = list.findIndex(({ name }) => name === variable.name);
+    list.splice(index < 0 ? list.length : index, 1, variable);
+  }
+
   // The variables that all lists of one editor offer. Each has a name, and optionally label,
   // kind, isInMachine and isInEveryState. New ones are only added to the file with the rule.
   function variableStore(variables) {
@@ -128,9 +133,10 @@
       find: (name) => known.find((variable) => variable.name === name),
       added: () => added,
       onAdd: (listener) => listeners.push(listener),
+      // A variable that was added before is replaced, for example to give it a starting value.
       add(variable) {
-        added.push(variable);
-        known.push({ name: variable.name, kind: variable.value?.kind ?? null });
+        replaceOrPush(added, variable);
+        replaceOrPush(known, { name: variable.name, kind: variable.value?.kind ?? null });
         listeners.forEach((listener) => listener(variable.name));
       },
     };

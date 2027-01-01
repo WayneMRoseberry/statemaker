@@ -77,7 +77,9 @@ internal static class EditingEndpoints
         app.MapPost("/api/build-file/variables/change", (EditVariableRequest request) =>
             request.Name is { } name
                 ? Edit(session, logger, "change variable",
-                    () => session.EditBuildFile(d => d.ChangeVariable(name, request.Value)))
+                    () => session.EditBuildFile(d => request.NewName is null
+                        ? d.ChangeVariable(name, request.Value)
+                        : d.EditVariable(name, request.NewName, request.Value)))
                 : Missing(logger, "change variable", "a name"));
         app.MapPost("/api/build-file/variables/rename", (EditVariableRequest request) =>
             request.Name is { } name

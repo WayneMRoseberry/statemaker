@@ -15,12 +15,13 @@
   //   store          see tools.variableStore
   //   selected       the name of the variable, or null
   //   newVariable    offers "New variable…", with { check, allowNoStartingValue } for its form
+  //   isOffered(name)  leaves out variables, except the selected one. Call refresh() when it changes
   //   onWriteAsText  called with the name, where an unknown variable can become text instead
   //   onChange
   // Reads as the name, or null.
   editors.variableList = function variableList(options) {
     const { create, field, option, errorList } = editors.tools;
-    const { store, newVariable, onWriteAsText, onChange = () => {} } = options;
+    const { store, newVariable, onWriteAsText, isOffered = () => true, onChange = () => {} } = options;
     const select = create('select');
     const newOption = option('', 'New variable…');
     const formArea = create('div', { className: 'editor-new-variable-area' });
@@ -39,7 +40,9 @@
     });
 
     function render() {
-      const choices = store.list().map((variable) => option(variable.name, describe(variable)));
+      const choices = store.list()
+        .filter(({ name }) => name === selected || isOffered(name))
+        .map((variable) => option(variable.name, describe(variable)));
       if (!selected) choices.unshift(option('', 'Choose a variable…'));
       else if (!store.find(selected)) choices.push(option(selected, `${selected} (unknown)`));
       if (newVariable) choices.push(newOption);
@@ -107,6 +110,11 @@
       read: () => selected,
       showErrors: errors.show,
       focus: () => select.focus(),
+      refresh: render,
+      select(name) {
+        selected = name;
+        render();
+      },
     };
   };
 })();

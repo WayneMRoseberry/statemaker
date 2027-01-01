@@ -52,18 +52,20 @@
       selected: options.variable,
       newVariable: options.newVariable,
       onChange,
-      onWriteAsText(name) {
-        content = name;
-        setKind('Text');
-        focusInput();
-        onChange();
-      },
+      onWriteAsText: kinds.includes('Text') ? writeAsText : null,
     });
 
     kindSelect.addEventListener('change', () => {
       setKind(kindSelect.value);
       onChange();
     });
+
+    function writeAsText(name) {
+      content = name;
+      setKind('Text');
+      focusInput();
+      onChange();
+    }
 
     function changed() {
       errors.clear();

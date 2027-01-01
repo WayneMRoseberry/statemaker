@@ -24,6 +24,7 @@ New file names are suggestions.
 
 - `js/editors/value-editor.js`, `variable-list.js`, `new-variable.js`, `condition-editor.js`, `change-list.js`, `attribute-list.js` - New. Page components, one per file.
 - `js/editors/editor-tools.js` - New. What the components share, with a description of their common shape. Must be loaded before the other files in `js/editors`.
+- `js/editors/editor-dialog.js`, `rule-editor.js`, `rule-list.js`, `initial-state-editor.js`, `configuration-editor.js` - New. The dialog around an editor, and the editors of the build file.
 - `js/viewer.js`, `index.html`, `css/viewer.css` - Use the components in the Rules view and the Filter screen.
 
 ### Tests
@@ -160,18 +161,18 @@ Update the file after completing each sub-task, not just after completing an ent
   - [x] 5.15 Tests and code for errors next to the input they belong to, and for the two corrections for an unknown variable (PRD 59, 60).
   - [x] 5.16 Test every component with only the keyboard, and check that every input has a label. After a row is deleted, the focus must go to a sensible place.
 
-- [ ] 6.0 Add build file editing to the Rules view (PRD 4.1, 4.2, 4.3, 4.6, 4.9, 4.10)
-  - [ ] 6.1 Component tests and code for the change list: add, change and delete; every action; variables that are already changed are left out; the note that all changes use the values from before the rule runs (PRD 36–41).
-  - [ ] 6.2 Component tests and code for the rule editor: name, condition and changes; **OK** and **Cancel**; the warning for a repeated name; errors keep it open. Use a `<dialog>`, as the page does for its other dialogs. Escape must do the same as **Cancel**.
-  - [ ] 6.3 Keep new variables in the editor until **OK**, offer them in its other lists, and send them together with the rule (PRD 20).
-  - [ ] 6.4 Add a list of rules to the build panel, with **Add rule** and buttons to edit, duplicate, delete and move each rule. The drawing cannot be used with the keyboard, so this list is needed in any case. Clicking a rectangle comes in task 9.0. Disable moving the first rule up and the last one down.
-  - [ ] 6.5 Ask before deleting a rule, and name it in the question (PRD 8).
-  - [ ] 6.6 Component tests and code for editing the initial state: add, change, rename and delete, and refusals with their list of rules (PRD 12–14). Leave the existing `build-initial-state` list as it is, because tests read it.
-  - [ ] 6.7 Component tests and code for editing the configuration (PRD 15–17). Leave the existing `build-config` list as it is.
-  - [ ] 6.8 Add **New Build** to the menu bar (PRD 1).
-  - [ ] 6.9 Show the out-of-date mark in both views, in an element of its own, because tests read the text of `model-file-name` (PRD 64).
-  - [ ] 6.10 Send every edit through `updateGraph`, so that requests stay in order. Keep the zoom and position of the Rules view after an edit.
-  - [ ] 6.11 Add the page objects, and simple end-to-end tests: make a new build file with one variable and one rule, and build it; edit a rule of `samples/simple-build.json`; add a new variable while editing a rule; see the out-of-date mark come and go.
+- [x] 6.0 Add build file editing to the Rules view (PRD 4.1, 4.2, 4.3, 4.6, 4.9, 4.10)
+  - [x] 6.1 Component tests and code for the change list: add, change and delete; every action; variables that are already changed are left out; the note that all changes use the values from before the rule runs (PRD 36–41).
+  - [x] 6.2 Component tests and code for the rule editor: name, condition and changes; **OK** and **Cancel**; the warning for a repeated name; errors keep it open. Use a `<dialog>`, as the page does for its other dialogs. Escape must do the same as **Cancel**.
+  - [x] 6.3 Keep new variables in the editor until **OK**, offer them in its other lists, and send them together with the rule (PRD 20).
+  - [x] 6.4 Add a list of rules to the build panel, with **Add rule** and buttons to edit, duplicate, delete and move each rule. The drawing cannot be used with the keyboard, so this list is needed in any case. Clicking a rectangle comes in task 9.0. Disable moving the first rule up and the last one down.
+  - [x] 6.5 Ask before deleting a rule, and name it in the question (PRD 8).
+  - [x] 6.6 Component tests and code for editing the initial state: add, change, rename and delete, and refusals with their list of rules (PRD 12–14). Leave the existing `build-initial-state` list as it is, because tests read it.
+  - [x] 6.7 Component tests and code for editing the configuration (PRD 15–17). Leave the existing `build-config` list as it is.
+  - [x] 6.8 Add **New Build** to the menu bar (PRD 1).
+  - [x] 6.9 Show the out-of-date mark in both views, in an element of its own, because tests read the text of `model-file-name` (PRD 64).
+  - [x] 6.10 Send every edit through `updateGraph`, so that requests stay in order. Keep the zoom and position of the Rules view after an edit.
+  - [x] 6.11 Add the page objects, and simple end-to-end tests: make a new build file with one variable and one rule, and build it; edit a rule of `samples/simple-build.json`; add a new variable while editing a rule; see the out-of-date mark come and go.
 
 - [ ] 7.0 Add filter editing and the keep-filter setting to the Filter screen (PRD 4.8, 4.9, answers 1 and 2)
   - [ ] 7.1 Component tests and code for the attribute list: add, change, rename and delete; each type; read-only values; empty and repeated names (PRD 51).
@@ -217,7 +218,7 @@ Update the file after completing each sub-task, not just after completing an ent
   - [ ] 10.8 Mark the "Editing" non-goals in the two earlier PRDs as replaced.
   - [ ] 10.9 Build in Release with `--warnaserror`, and run all tests a last time, including the rich UI tests.
 
-- [ ] 11.0 Fix bugs discovered along the way. Add each bug here when it is found. Finish this task before the last full test run (10.9).
+- [ ] 11.0 Bugs found along the way. Add each bug here when it is found. Finish this task before the last full test run (10.9).
   - [ ] 11.1 After loading `src/StateMaker.Tests/sampledata/machine_cart_3options_select_buy_2loopback.json` with **Load Model**, the graph is not centered: it goes far off the right side of the screen. Expected: a graph of this size is fitted and centered (usage guide, "Large State Machines").
     - [ ] 11.1.1 Reproduce it, and find the cause. Note the browser, the window size, and whether another graph or the Rules view was shown before. Start with `renderGraph` and `fitToScreen` in `viewer.js`.
     - [ ] 11.1.2 Write a UI test that loads this file and checks that every state is inside the graph area and that the graph is centered. See it fail for the expected reason. Find out why the existing checks of the automatic fit did not report this.
@@ -236,3 +237,27 @@ Update the file after completing each sub-task, not just after completing an ent
     - [ ] 11.3.1 Find the cause. Run the whole unit test project repeatedly with `--logger "console;verbosity=normal"`, so that the reason is in the output. An idea that has not been checked: `TestBatteryExecutor.Run` also measures the time that `Task.Run` waits for a free thread while other tests run, and with few states that wait alone can exceed the limit.
     - [ ] 11.3.2 Propose a fix, and agree on it before changing the check. Do not just raise the limit or remove the check. Possible fixes: measure only the build itself, or do not run these tests at the same time as others.
     - [ ] 11.3.3 Fix it, show that the check still fails for a build that is really too slow, and run the whole unit test project at least 20 times without a failure.
+  - [ ] 11.4 The labels of transitions overlap and cannot be read. Seen with a small machine of 4 states (S0 to S3) whose rules include "Make Var1 True", "Make Var1 false", "Add food" and "remove food". Expected: every label can be read.
+
+    ![Between S0 and the states below it, "Add food" covers another label. Above S3, "remove food" covers another one.](images/bug-11.4-overlapping-labels.png)
+
+    In the picture, "Add food" covers a label that seems to be "Make Var1 false" below S0, and "remove food" covers one that seems to be "Make Var1 True" above S3. In both places, two lines between different pairs of states cross or run close together, and their labels are in the same spot.
+
+    The user made the rules in the editor (see the second picture). `images/bug-11.4-build.json` has the same rules, written from that picture, because **Save Build File** does not exist yet. Both variables start as `false`, which is worked out from the first picture.
+
+    ![The four rules. Make Var1 True and Make Var1 false have the same condition and the same change.](images/bug-11.4-rules.png)
+
+    - [ ] 11.4.1 Reproduce it in the viewer with `images/bug-11.4-build.json`.
+    - [ ] 11.4.2 Find the cause. An idea that has not been checked: when two states have more than one transition between them, `viewer.js` does not use the route of the dagre layout but bends the lines by a fixed amount (`control-point-step-size`), so dagre's spacing does not keep these lines and labels apart from the others.
+    - [ ] 11.4.3 Write a UI test that loads this machine and checks that no two labels overlap. See it fail for the expected reason. `getDrawnGraph()` gives the text of labels but not their place, so it needs to return that too.
+    - [ ] 11.4.4 Fix it, and check the sample machines, self-transitions, and saved JPG files, which use the same drawing.
+  - [ ] 11.5 A change to a variable of the initial state is lost when the user chooses **Close**. The user saw no way to change a variable, except to delete it and add it again. Expected: the change persists.
+
+    Steps: choose **New Build** and **Add rule**. Add a condition with **New variable…**: "Var1", True/False, `false`. Complete the rule and choose **OK**. At "Initial state", choose **Edit…**, then **Change** for Var1, set the value to `true`, and choose **Close**. Var1 is still `false`.
+
+    Cause, confirmed by running these steps: the form is saved only by its own button, **Change variable**. **Close** closes the dialog without looking at an open form (`editor-dialog.js`, `initial-state-editor.js`), and gives no warning. **Add variable…** has the same problem, and so does opening the form of another variable.
+
+    - [ ] 11.5.1 Reproduce it with the steps above, in an end-to-end test that fails for the expected reason. **Change variable** itself does save the change in the real page; keep that in the test.
+    - [ ] 11.5.2 Component tests and code: **Close** first saves an open form that was edited, both for changing and for adding a variable. If the server refuses it or gives a warning, the dialog stays open and shows it. A form without edits just closes. Opening the form of another variable must not lose edits either.
+    - [ ] 11.5.3 Keep what Escape does now: in an open form it discards only that form, like its **Cancel**, and the dialog stays open. A second Escape closes the dialog. Add a component test for it.
+    - [ ] 11.5.4 Check the same mistake in the rule editor: **OK** while a **New variable…** form is still open drops that variable without a message.

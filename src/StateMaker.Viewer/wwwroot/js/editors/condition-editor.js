@@ -183,112 +183,30 @@
     return self;
   }
 
-  // Options:
-  //   condition              { group, advancedText }. One of them is null
-  //   store, newVariable     see variableList
-  //   writeExpression(condition)  returns { expression, description }
-  //   readExpression(text)        returns { condition, reason }
-  //   writeAsText(text, name)     returns { expression }, with the variable written as text
-  //   delay                  how long to wait for a pause in typing, in milliseconds
-  //   onChange
-  // Reads in the form of "condition".
-  editors.conditionEditor = function conditionEditor(options) {
-    const { create, button, field, giveId, errorsAt, errorsOutside, errorList, latestQuestion } = editors.tools;
-    const { store, newVariable, writeExpression, readExpression, writeAsText, delay = 300, onChange = () => {} } = options;
-    const description = latestQuestion(); // For the sentence, or for whether rows can show the text.
-    const action = latestQuestion(); // For a button that changes the condition.
+  // An expression as the user types it. Options: text, onChange, and store, newVariable and
+  // writeAsText as for the condition editor. Reads as the text.
+  editors.advancedText = function advancedText(options) {
+    const { create, field, errorList, latestQuestion } = editors.tools;
+    const { store, newVariable, writeAsText, onChange = () => {} } = options;
+    const question = latestQuestion();
+    const text = create('textarea', { rows: 3, spellcheck: false, value: options.text ?? '' });
+    const errors = errorList({ getInput: () => text, getCorrections });
     const otherErrors = errorList();
-
-    let group = null; // Null for advanced text.
-    let rowsCondition = null; // What "Use rows" switches to.
-    const groupArea = create('div');
-    const sentence = create('p', { className: 'condition-sentence' });
-    const rowsPart = create('div', {}, groupArea, sentence,
-      create('div', { className: 'editor-buttons' }, button('Use advanced text', switchToText)));
-
-    const text = create('textarea', { rows: 3, spellcheck: false });
-    const textErrors = errorList({ getInput: () => text, getCorrections: getTextCorrections });
     const formArea = create('div');
-    const useRows = button('Use rows', () => {
-      showGroup(rowsCondition.group);
-      group.focus();
-      changed();
-    });
-    const reason = create('span', { className: 'editor-hint' });
-    useRows.setAttribute('aria-describedby', giveId(reason));
-    const textPart = create('div', {}, field('Advanced text', text), textErrors.element, formArea,
-      create('div', { className: 'editor-buttons' }, useRows, reason));
-    text.addEventListener('input', () => {
-      textErrors.clear();
-      changed();
-    });
-    store.onAdd((name) => textErrors.removeUnknown(name));
 
-    function read() {
-      return group ? { group: group.read(), advancedText: null } : { group: null, advancedText: text.value };
-    }
+    text.addEventListener('input', () => {
+      errors.clear();
+      changed();
+    });
+    store.onAdd((name) => errors.removeUnknown(name));
 
     function changed() {
-      action.cancel();
+      question.cancel();
       otherErrors.clear();
-      describe();
       onChange();
     }
 
-    function describe() {
-      if (group) {
-        description.ask(() => writeExpression(read()), showSentence, delay);
-        return;
-      }
-      rowsCondition = null;
-      useRows.disabled = true;
-      reason.textContent = '';
-      description.ask(() => readExpression(text.value), (answer) => {
-        rowsCondition = answer.condition?.group ? answer.condition : null;
-        useRows.disabled = !rowsCondition;
-        reason.textContent = answer.failure ?? answer.reason ?? '';
-      }, delay);
-    }
-
-    // Errors are only shown when the user confirms. Until then, rows can be incomplete.
-    function showSentence(answer) {
-      const ofGroup = answer.errors?.find(({ input }) => input === 'group');
-      sentence.textContent = answer.failure ?? ofGroup?.message
-        ?? (answer.errors ? 'Complete every condition to see it in words.' : answer.description);
-    }
-
-    function showGroup(newGroup) {
-      group = conditionGroup(newGroup, { store, newVariable, onChange: changed }, true);
-      groupArea.replaceChildren(group.element);
-      showPart();
-    }
-
-    function showText(newText) {
-      group = null;
-      text.value = newText;
-      textErrors.clear();
-      formArea.replaceChildren();
-      showPart();
-    }
-
-    function showPart() {
-      rowsPart.hidden = !group;
-      textPart.hidden = !!group;
-    }
-
-    function switchToText() {
-      action.ask(() => writeExpression(read()), (answer) => {
-        if (answer.errors) {
-          showErrors(answer.errors);
-          return;
-        }
-        showText(answer.expression);
-        text.focus();
-        changed();
-      });
-    }
-
-    function getTextCorrections({ unknownVariable: name }) {
+    function getCorrections({ unknownVariable: name }) {
       if (!name) return [];
       const corrections = [];
       if (newVariable) corrections.push({ text: `Add '${name}' as a new variable`, run: () => openForm(name) });
@@ -317,13 +235,124 @@
     }
 
     function replaceWithText(name) {
-      action.ask(() => writeAsText(text.value, name), (answer) => {
+      question.ask(() => writeAsText(text.value, name), (answer) => {
         if (answer.errors) {
           otherErrors.show(answer.errors);
           return;
         }
         text.value = answer.expression;
-        textErrors.removeUnknown(name);
+        errors.removeUnknown(name);
+        text.focus();
+        changed();
+      });
+    }
+
+    return {
+      element: create('div', {}, field('Advanced text', text), errors.element, otherErrors.element, formArea),
+      read: () => text.value,
+      setText(newText) {
+        question.cancel();
+        text.value = newText;
+        errors.clear();
+        otherErrors.clear();
+        formArea.replaceChildren();
+      },
+      showErrors: errors.show,
+      focus: () => text.focus(),
+    };
+  };
+
+  // Options:
+  //   condition              { group, advancedText }. One of them is null
+  //   store, newVariable     see variableList
+  //   writeExpression(condition)  returns { expression, description }
+  //   readExpression(text)        returns { condition, reason }
+  //   writeAsText(text, name)     returns { expression }, with the variable written as text
+  //   delay                  how long to wait for a pause in typing, in milliseconds
+  //   onChange
+  // Reads in the form of "condition".
+  editors.conditionEditor = function conditionEditor(options) {
+    const { create, button, giveId, errorsAt, errorsOutside, errorList, latestQuestion } = editors.tools;
+    const { store, newVariable, writeExpression, readExpression, writeAsText, delay = 300, onChange = () => {} } = options;
+    const description = latestQuestion(); // For the sentence, or for whether rows can show the text.
+    const action = latestQuestion(); // For a button that changes the condition.
+    const otherErrors = errorList();
+
+    let group = null; // Null for advanced text.
+    let rowsCondition = null; // What "Use rows" switches to.
+    const groupArea = create('div');
+    const sentence = create('p', { className: 'condition-sentence' });
+    const rowsPart = create('div', {}, groupArea, sentence,
+      create('div', { className: 'editor-buttons' }, button('Use advanced text', switchToText)));
+
+    const text = editors.advancedText({ store, newVariable, writeAsText, onChange: changed });
+    const useRows = button('Use rows', () => {
+      showGroup(rowsCondition.group);
+      group.focus();
+      changed();
+    });
+    const reason = create('span', { className: 'editor-hint' });
+    useRows.setAttribute('aria-describedby', giveId(reason));
+    const textPart = create('div', {}, text.element,
+      create('div', { className: 'editor-buttons' }, useRows, reason));
+
+    function read() {
+      return group ? { group: group.read(), advancedText: null } : { group: null, advancedText: text.read() };
+    }
+
+    function changed() {
+      action.cancel();
+      otherErrors.clear();
+      describe();
+      onChange();
+    }
+
+    function describe() {
+      if (group) {
+        description.ask(() => writeExpression(read()), showSentence, delay);
+        return;
+      }
+      rowsCondition = null;
+      useRows.disabled = true;
+      reason.textContent = '';
+      description.ask(() => readExpression(text.read()), (answer) => {
+        rowsCondition = answer.condition?.group ? answer.condition : null;
+        useRows.disabled = !rowsCondition;
+        reason.textContent = answer.failure ?? answer.reason ?? '';
+      }, delay);
+    }
+
+    // Errors are only shown when the user confirms. Until then, rows can be incomplete.
+    function showSentence(answer) {
+      const ofGroup = answer.errors?.find(({ input }) => input === 'group');
+      sentence.textContent = answer.failure ?? ofGroup?.message
+        ?? (answer.errors ? 'Complete every condition to see it in words.' : answer.description);
+    }
+
+    function showGroup(newGroup) {
+      group = conditionGroup(newGroup, { store, newVariable, onChange: changed }, true);
+      groupArea.replaceChildren(group.element);
+      showPart();
+    }
+
+    function showText(newText) {
+      group = null;
+      text.setText(newText);
+      showPart();
+    }
+
+    function showPart() {
+      rowsPart.hidden = !group;
+      textPart.hidden = !!group;
+    }
+
+    function switchToText() {
+      action.ask(() => writeExpression(read()), (answer) => {
+        if (answer.errors) {
+          showErrors(answer.errors);
+          return;
+        }
+        showText(answer.expression);
         text.focus();
         changed();
       });
@@ -332,7 +361,7 @@
     function showErrors(errors) {
       const path = group ? 'group' : 'advancedText';
       if (group) group.showErrors(errorsAt(errors, path));
-      else textErrors.show(errorsAt(errors, path));
+      else text.showErrors(errorsAt(errors, path));
       otherErrors.show(errorsOutside(errors, [path]));
     }
 

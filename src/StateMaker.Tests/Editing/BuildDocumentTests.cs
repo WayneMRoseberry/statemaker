@@ -350,6 +350,30 @@ public class BuildDocumentTests
     }
 
     [Fact]
+    public void EditVariable_ChangesNameAndValueTogether()
+    {
+        const string json = """{"initialState":{"a":5.0,"b":null},"rules":[{"name":"1","condition":"a == 1"}]}""";
+
+        Check("""{"initialState":{"c":"x","b":null},"rules":[{"name":"1","condition":"c == 1"}]}""",
+            d => d.EditVariable("a", "c", TextValue("x")), json);
+        Check("""{"initialState":{"a":"x","b":null},"rules":[{"name":"1","condition":"a == 1"}]}""",
+            d => d.EditVariable("a", "a", TextValue("x")), json);
+        // Without a value, the old one stays, also one that cannot be edited.
+        Check("""{"initialState":{"a":5.0,"n":null},"rules":[{"name":"1","condition":"a == 1"}]}""",
+            d => d.EditVariable("b", "n", null), json);
+    }
+
+    [Fact]
+    public void EditVariable_WithInvalidInput_GivesEveryError()
+    {
+        var ex = Assert.Throws<EditException>(() => Document().EditVariable("step", "", NumberValue("x")));
+        Assert.Equal(["value", "name"], ex.Errors.Select(e => e.Input));
+        AssertRefused(() => Document().EditVariable("step", "ui", NumberValue("1")), "name");
+        AssertRefused(() => Document().EditVariable("step", "x", NumberValue("1,5")), "value");
+        AssertRefused(() => Document().EditVariable("late", "x", NumberValue("1")), null, "late");
+    }
+
+    [Fact]
     public void RenameVariable_ToTheSameName_ChangesNothing()
     {
         Check(Json, d => d.RenameVariable("step", "step"));

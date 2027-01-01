@@ -9,6 +9,8 @@
 
   // Options:
   //   name, kind            what the form starts with
+  //   value, otherJson      the same, for a variable that exists. See valueEditor
+  //   title, verb           for another use of the form. Default: "New variable" and "Add"
   //   allowNoStartingValue  only for the variable that a change sets
   //   store                 to refuse the name of a variable that was added before the rule was saved
   //   check(variable)       asks the server. Returns { errors } or { warnings }
@@ -16,6 +18,7 @@
   //   onCancel()
   editors.newVariable = function newVariable(options) {
     const { create, button, field, checkbox, errorsAt, errorsOutside, errorList, latestQuestion } = editors.tools;
+    const { title = 'New variable', verb = 'Add' } = options;
     const question = latestQuestion();
     let isWarned = false;
 
@@ -24,12 +27,16 @@
     const otherErrors = errorList();
     const warning = create('div', { className: 'editor-warning', hidden: true });
     warning.setAttribute('role', 'status');
-    const value = editors.valueEditor({ value: { kind: options.kind ?? 'Text', content: '' }, onChange: changed });
+    const value = editors.valueEditor({
+      value: options.value ?? (options.otherJson ? null : { kind: options.kind ?? 'Text', content: '' }),
+      otherJson: options.otherJson,
+      onChange: changed,
+    });
     const noValue = checkbox('No starting value', () => {
       value.element.hidden = noValue.input.checked;
       changed();
     });
-    const add = button('Add variable', submit);
+    const add = button(`${verb} variable`, submit);
     const cancel = button('Cancel', close);
 
     const element = create('div', { className: 'editor-new-variable' },
@@ -39,7 +46,7 @@
     }
     element.append(warning, otherErrors.element, create('div', { className: 'editor-buttons' }, add, cancel));
     element.setAttribute('role', 'group');
-    element.setAttribute('aria-label', 'New variable');
+    element.setAttribute('aria-label', title);
 
     nameInput.addEventListener('input', () => {
       nameErrors.clear();
@@ -66,7 +73,7 @@
       isWarned = warnings.length > 0;
       warning.textContent = warnings.map(({ message }) => message).join(' ');
       warning.hidden = !isWarned;
-      add.textContent = isWarned ? 'Add anyway' : 'Add variable';
+      add.textContent = `${verb} ${isWarned ? 'anyway' : 'variable'}`;
     }
 
     function read() {
@@ -85,7 +92,9 @@
 
     function submit() {
       const variable = read();
-      if (options.store?.added().some(({ name }) => name === variable.name)) {
+      // The name the form starts with can be one that was added, but that no change sets any more.
+      const isTaken = variable.name !== options.name && options.store?.added().some(({ name }) => name === variable.name);
+      if (isTaken) {
         showErrors([{ message: `There is already a variable named '${variable.name}'. Choose another name.`, input: 'name' }]);
         return;
       }

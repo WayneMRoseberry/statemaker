@@ -10,6 +10,7 @@ public static class UiElementIds
     public const string MenuBar = "menu-bar";
     public const string MenuLoadModel = "menu-load-model";
     public const string ModelFileInput = "model-file-input";
+    public const string MenuNewBuild = "menu-new-build";
     public const string MenuLoadBuild = "menu-load-build";
     public const string BuildFileInput = "build-file-input";
     public const string MenuBuild = "menu-build";
@@ -23,6 +24,7 @@ public static class UiElementIds
     public const string ViewMachine = "view-machine";
     public const string ModelFileName = "model-file-name";
     public const string ActiveFilterName = "active-filter-name";
+    public const string OutOfDateMark = "out-of-date-mark";
     public const string MessageArea = "message-area";
     public const string MainArea = "main-area";
     public const string GraphArea = "graph-area";
@@ -39,6 +41,10 @@ public static class UiElementIds
     public const string BuildInitialState = "build-initial-state";
     public const string BuildNoInitialState = "build-no-initial-state";
     public const string BuildConfig = "build-config";
+    public const string BuildEditInitialState = "build-edit-initial-state";
+    public const string BuildEditConfig = "build-edit-config";
+    public const string BuildRules = "build-rules";
+    public const string BuildAddRule = "build-add-rule";
     public const string DetailPanel = "detail-panel";
     public const string DetailTitle = "detail-title";
     public const string DetailClose = "detail-close";

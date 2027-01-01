@@ -255,6 +255,16 @@ public sealed class ViewerEditingHttpTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task ChangeVariable_CanAlsoRenameIt()
+    {
+        var graph = await Succeeds("build-file/variables/change", """{"name":"step","newName":"count","value":{"kind":"Number","content":"7"}}""");
+        Assert.Contains(graph.BuildFile!.Editing!.InitialState, v => v is { Name: "count", Value.Content: "7" });
+
+        await IsRefused("build-file/variables/change", """{"name":"count","newName":"text","value":{"kind":"Number","content":"8"}}""");
+        Assert.Contains(_session.GetGraph().BuildFile!.Editing!.InitialState, v => v is { Name: "count", Value.Content: "7" });
+    }
+
+    [Fact]
     public async Task ConditionInTheFormOfThePage_IsAccepted()
     {
         var (status, body) = await Post("expressions/write", """

@@ -1,0 +1,12 @@
+{
+  "initialState": {
+    "Var1": false,
+    "food": false
+  },
+  "rules": [
+    { "name": "Make Var1 True", "condition": "Var1 == false", "transformations": { "Var1": "true" } },
+    { "name": "Make Var1 false", "condition": "Var1 == false", "transformations": { "Var1": "true" } },
+    { "name": "Add food", "condition": "food == false", "transformations": { "food": "true" } },
+    { "name": "remove food", "condition": "food == true", "transformations": { "food": "false" } }
+  ]
+}

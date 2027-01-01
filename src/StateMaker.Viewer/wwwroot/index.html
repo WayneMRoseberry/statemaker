@@ -12,6 +12,7 @@
     <nav class="menu">
       <button type="button" id="menu-load-model">Load Model</button>
       <input type="file" id="model-file-input" accept=".json" hidden>
+      <button type="button" id="menu-new-build">New Build</button>
       <button type="button" id="menu-load-build">Load Build</button>
       <input type="file" id="build-file-input" accept=".json" hidden>
       <button type="button" id="menu-build" disabled>Build</button>
@@ -29,6 +30,7 @@
         <button type="button" id="view-machine" aria-pressed="false" disabled>Machine</button>
       </div>
     </nav>
+    <div id="out-of-date-mark" role="status" title="The build file was changed after this machine was built. Choose Build." hidden>Machine is out of date</div>
     <div class="file-names">
       <span id="model-file-name"></span>
       <span id="active-filter-name" hidden></span>
@@ -59,10 +61,17 @@
         <h3>Initial state</h3>
         <dl id="build-initial-state" class="value-list"></dl>
         <p id="build-no-initial-state" class="detail-empty" hidden>The initial state has no variables.</p>
+        <button type="button" id="build-edit-initial-state" class="panel-button" aria-label="Edit initial state">Edit&hellip;</button>
       </section>
       <section class="detail-section">
         <h3>Configuration</h3>
         <dl id="build-config" class="value-list"></dl>
+        <button type="button" id="build-edit-config" class="panel-button" aria-label="Edit configuration">Edit&hellip;</button>
+      </section>
+      <section class="detail-section">
+        <h3>Rules</h3>
+        <div id="build-rules"></div>
+        <button type="button" id="build-add-rule" class="panel-button">Add rule</button>
       </section>
     </aside>
 
@@ -150,6 +159,18 @@
 
   <script src="lib/cytoscape.min.js"></script>
   <script src="lib/cytoscape-dagre.js"></script>
+  <!-- editor-tools.js first: the others use it. -->
+  <script src="js/editors/editor-tools.js"></script>
+  <script src="js/editors/editor-dialog.js"></script>
+  <script src="js/editors/value-editor.js"></script>
+  <script src="js/editors/variable-list.js"></script>
+  <script src="js/editors/new-variable.js"></script>
+  <script src="js/editors/condition-editor.js"></script>
+  <script src="js/editors/change-list.js"></script>
+  <script src="js/editors/rule-editor.js"></script>
+  <script src="js/editors/rule-list.js"></script>
+  <script src="js/editors/initial-state-editor.js"></script>
+  <script src="js/editors/configuration-editor.js"></script>
   <script src="js/viewer.js"></script>
 </body>
 </html>

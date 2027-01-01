@@ -33,6 +33,9 @@
   const JSON_FILE = { description: 'State machine', mime: 'application/json', extensions: ['.json'] };
   const JPG_FILE = { description: 'JPG image', mime: 'image/jpeg', extensions: ['.jpg', '.jpeg'] };
 
+  // The components of the editors, from js/editors.
+  const editors = window.StateMakerEditors;
+
   let cy = null;
   // ID of the state shown in the detail panel, or null when the panel is closed.
   let detailStateId = null;
@@ -42,6 +45,8 @@
   let lastUpdate = Promise.resolve();
   // How many requests and saves are running; see whileBusy.
   let running = 0;
+  // The rules in the build panel, with the buttons to edit them.
+  let ruleList = null;
 
   // Styles. Classes such as "emphasized" and "selected" are added by later features,
   // so all node styling lives here in one place.
@@ -431,6 +436,9 @@
     const rulesView = isRulesView(graph);
     const keepLayout = !rulesView && currentGraph !== null && !isRulesView(currentGraph)
       && hasSameShape(currentGraph, graph);
+    // After an edit, the user stays at the same place. A file that was just loaded is never
+    // compared with the one before; see replaceContent.
+    const keepViewport = rulesView && currentGraph !== null && isRulesView(currentGraph) && cy.elements().nonempty();
     currentGraph = graph;
     // Before drawing: a message or a panel changes the space the graph has to fit into.
     showGraphMessage(graph);
@@ -450,6 +458,7 @@
     filterName.textContent = graph.filterFileName
       ? `Filter: ${graph.filterFileName}${isFilterActive(graph) ? '' : ' (off)'}`
       : '';
+    document.getElementById('out-of-date-mark').hidden = !graph.isOutOfDate;
     document.getElementById('status-line').textContent = formatStatus(graph);
 
     if (keepLayout) {
@@ -474,7 +483,9 @@
       cy.layout(layoutOptions).run();
       applyEdgeRoutes();
     }
-    openView();
+    if (!keepViewport) {
+      openView();
+    }
   }
 
   // The view of a graph that was just drawn: all of it, or its beginning if it is too large.
@@ -621,6 +632,7 @@
       fillValueList(document.getElementById('build-initial-state'), initialState);
       document.getElementById('build-no-initial-state').hidden = Object.keys(initialState).length > 0;
       fillConfigList(document.getElementById('build-config'), { maxStates, maxDepth, explorationStrategy });
+      ruleList.update(graph.buildFile.rules);
     }
     setPanelVisible('build-panel', visible);
   }
@@ -729,8 +741,11 @@
     }
     if (!response.ok) {
       const result = await response.json().catch(() => null);
-      throw new Error((result && result.error)
+      const error = new Error((result && result.error)
         || `The server returned ${response.status} ${response.statusText}`);
+      // A refused edit also has its errors one by one, with their inputs.
+      error.errors = result && result.errors;
+      throw error;
     }
     return response.json();
   }
@@ -819,6 +834,125 @@
       if (file) {
         onFile(file);
       }
+    });
+  }
+
+  // ---- Editing the build file ----
+
+  // Asks the server something that changes nothing. A refusal is a result with errors.
+  async function ask(path, body) {
+    try {
+      return await postJson(path, body);
+    } catch (err) {
+      if (err.errors) {
+        return { errors: err.errors };
+      }
+      throw err;
+    }
+  }
+
+  // Sends an edit from a dialog and draws the result. The dialog shows the errors, because it
+  // knows their inputs.
+  async function sendEdit(path, body) {
+    let errors = null;
+    await updateGraph(async () => {
+      try {
+        return await postJson(`/api/build-file/${path}`, body);
+      } catch (err) {
+        errors = err.errors || [{ message: err.message, input: null }];
+        return null;
+      }
+    });
+    return errors ? { errors } : {};
+  }
+
+  // Runs an action on the build file on screen once earlier requests have finished. Does nothing
+  // if they changed it, because then the user saw other rules when choosing the action.
+  async function withBuildFile(action) {
+    const shown = currentGraph.buildFile;
+    await lastUpdate;
+    if (isRulesView(currentGraph) && currentGraph.buildFile === shown) {
+      action(shown);
+    }
+  }
+
+  const checkVariable = (variable) => ask('/api/build-file/variables/check', variable);
+
+  // A position of null is a new rule.
+  function openRuleEditor(position) {
+    return withBuildFile((buildFile) => {
+      const editing = position === null ? null : buildFile.rules[position].editing;
+      editors.openRuleEditor({
+        title: position === null ? 'Add rule' : 'Edit rule',
+        rule: editing && editing.rule,
+        warnings: editing && editing.nameWarning ? [editing.nameWarning] : [],
+        knownVariables: buildFile.editing.knownVariables,
+        checkVariable,
+        checkRule: (request) => whileBusy(() => ask('/api/build-file/rules/check', { position, ...request })),
+        saveRule: (request) => sendEdit(position === null ? 'rules/add' : 'rules/change', { position, ...request }),
+        writeExpression: (condition) => ask('/api/expressions/write', { condition }),
+        readExpression: (text) => ask('/api/expressions/read', { text }),
+        writeAsText: (text, name) => ask('/api/expressions/write-variable-as-text', { text, name }),
+        onClosed: () => position !== null && ruleList.focusRule(position)
+      });
+    });
+  }
+
+  function confirmDeletingRule(position) {
+    return withBuildFile((buildFile) => {
+      editors.confirm({
+        title: 'Delete rule',
+        question: `Delete the rule '${buildFile.rules[position].name}'?`,
+        okText: 'Delete',
+        onConfirm: () => sendEdit('rules/delete', { position }),
+        onClosed: () => ruleList.focusRule(position) || document.getElementById('build-add-rule').focus()
+      });
+    });
+  }
+
+  // Duplicates or moves a rule. Returns whether it was done.
+  async function changeRuleOrder(path, body) {
+    const shown = currentGraph.buildFile;
+    let isSent = false;
+    const worked = await updateGraph(() => {
+      // As in withBuildFile: a second quick click must not act on another rule.
+      isSent = currentGraph.buildFile === shown;
+      return isSent ? postJson(`/api/build-file/${path}`, body) : null;
+    });
+    return worked && isSent;
+  }
+
+  function openInitialStateEditor() {
+    return withBuildFile((buildFile) => {
+      const save = async (path, body) => {
+        const { errors } = await sendEdit(`variables/${path}`, body);
+        return errors ? { errors } : { variables: currentGraph.buildFile.editing.initialState };
+      };
+      editors.openDialog({
+        title: 'Initial state',
+        cancelText: 'Close',
+        createContent: () => editors.initialStateEditor({
+          variables: buildFile.editing.initialState,
+          checkVariable,
+          addVariable: (variable) => save('add', variable),
+          changeVariable: (change) => save('change', change),
+          deleteVariable: (name) => save('delete', { name })
+        })
+      });
+    });
+  }
+
+  function openConfigurationEditor() {
+    return withBuildFile((buildFile) => {
+      let editor;
+      editors.openDialog({
+        title: 'Configuration',
+        createContent: (onChange) => {
+          editor = editors.configurationEditor({ configuration: buildFile.editing.configuration, onChange });
+          return editor;
+        },
+        save: () => sendEdit('configuration', editor.read())
+      });
     });
   }
 
@@ -1187,11 +1321,23 @@
     onClick('menu-load-model', () => document.getElementById('model-file-input').click());
     onFilePicked('model-file-input', loadModelFile);
 
+    onClick('menu-new-build', () => replaceContent(() => postJson('/api/build-file/new', {})));
     onClick('menu-load-build', () => document.getElementById('build-file-input').click());
     onFilePicked('build-file-input', loadBuildFile);
     onClick('menu-build', buildMachine);
     onClick('view-rules', () => switchView('Rules'));
     onClick('view-machine', () => switchView('Machine'));
+
+    ruleList = editors.ruleList({
+      onEdit: openRuleEditor,
+      onDuplicate: (position) => changeRuleOrder('rules/duplicate', { position }),
+      onDelete: confirmDeletingRule,
+      onMove: (position, newPosition) => changeRuleOrder('rules/move', { position, newPosition })
+    });
+    document.getElementById('build-rules').append(ruleList.element);
+    onClick('build-add-rule', () => openRuleEditor(null));
+    onClick('build-edit-initial-state', openInitialStateEditor);
+    onClick('build-edit-config', openConfigurationEditor);
 
     onClick('menu-filter', openFilterDialog);
     onClick('filter-choose', () => document.getElementById('filter-file-input').click());
