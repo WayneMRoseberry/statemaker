@@ -152,4 +152,33 @@ public class BuildEditingTests : ViewerUITest
 
             Assert.Equal(before, (await GraphArea.ReadAsync()).View);
         });
+
+    [Fact]
+    public Task ClickedRule_IsSelectedAndOpensInTheEditor() =>
+        RunAsync("A user can click a rule in the drawing to edit it", async () =>
+        {
+            await Viewer.OpenAsync();
+            await Viewer.LoadBuildFileAsync(SimpleBuild);
+            await ClickRuleAsync();
+            await Expect(Editor.Dialog.GetByLabel("Name", new() { Exact = true })).ToHaveValueAsync("User_Schedules");
+            await GraphArea.WaitUntilIdleAsync();
+            Assert.True(Assert.Single((await GraphArea.ReadAsync()).Nodes).IsSelected);
+
+            await ViewerPage.PressEscapeAsync();
+            await Expect(Editor.Dialog).ToHaveCountAsync(0);
+            await GraphArea.WaitUntilIdleAsync();
+            Assert.False(Assert.Single((await GraphArea.ReadAsync()).Nodes).IsSelected);
+
+            await ClickRuleAsync();
+            await Editor.NameAsync("Renamed");
+            await Editor.OkAsync();
+            await AssertRulesAsync("Renamed");
+
+            async Task ClickRuleAsync()
+            {
+                await GraphArea.WaitUntilIdleAsync();
+                var rule = Assert.Single((await GraphArea.ReadAsync()).Nodes);
+                await GraphArea.ClickAtAsync(rule.X, rule.Y);
+            }
+        });
 }

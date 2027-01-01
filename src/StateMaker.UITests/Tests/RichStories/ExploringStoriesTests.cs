@@ -284,7 +284,7 @@ public class ExploringStoriesTests : RichUITest
             await Viewer.OpenAsync();
             await Viewer.LoadBuildFileAsync(Files.BuildWithRuleWithoutTransformations());
             await Log.StepAsync("Check the text of the rule", async () =>
-                Assert.Equal("Stay\n\nWhen: true\nNo transformations", Assert.Single((await GraphArea.ReadAsync()).Nodes).Label));
+                Assert.Equal("Stay\n\nWhen: Always\nNo transformations", Assert.Single((await GraphArea.ReadAsync()).Nodes).Label));
         });
 
     [RichFact]
@@ -304,26 +304,18 @@ public class ExploringStoriesTests : RichUITest
         });
 
     private Task CheckRulesAsync(BuildFileData file, int ruleCount) =>
-        Log.StepAsync("Check that every rule is shown as in the file, in its order, without lines or overlaps", async () =>
+        Log.StepAsync("Check that every rule is shown in plain words, in the order of the file, without lines or overlaps", async () =>
         {
             var drawn = await GraphArea.ReadAsync();
             Assert.Equal(ruleCount, drawn.Nodes.Count);
             Assert.All(drawn.Nodes, n => Assert.True(n.IsRule));
             Assert.Empty(drawn.Edges);
             // In reading order: row by row, and from left to right.
-            Assert.Equal(file.Content!.Rules.Select(ExpectedText),
+            Assert.Equal(file.Content!.Rules.Select(PlainWords.OfRule),
                 drawn.Nodes.OrderBy(n => Math.Round(n.Y)).ThenBy(n => n.X).Select(n => n.Label));
             Assert.All(drawn.Nodes, a => Assert.DoesNotContain(drawn.Nodes, b => a != b
                 && Math.Abs(a.X - b.X) < (a.Width + b.Width) / 2 && Math.Abs(a.Y - b.Y) < (a.Height + b.Height) / 2));
         });
-
-    private static string ExpectedText(BuildRuleData rule)
-    {
-        var changes = rule.Transformations.Count > 0
-            ? rule.Transformations.Select(t => $"{t.Key} = {t.Value}")
-            : ["No transformations"];
-        return string.Join('\n', [rule.Name, "", $"When: {rule.Condition}", .. changes]);
-    }
 
     [RichFact]
     public Task LB02_BuildFileWithoutRules_SaysSo() =>
@@ -333,7 +325,7 @@ public class ExploringStoriesTests : RichUITest
             await Viewer.LoadBuildFileAsync(Files.BuildWithoutRules());
             await Log.StepAsync("Check the message in the empty graph area", async () =>
             {
-                await Expect(ViewerPage.GraphPlaceholder).ToHaveTextAsync("This build file has no rules.");
+                await Expect(ViewerPage.GraphPlaceholder).ToHaveTextAsync("This build file has no rules. Choose Add rule.");
                 Assert.Empty((await GraphArea.ReadAsync()).Nodes);
             });
         });

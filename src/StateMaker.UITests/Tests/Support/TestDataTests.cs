@@ -89,6 +89,21 @@ public sealed class TestDataTests : IDisposable
                 notice.Contains(" states.", StringComparison.Ordinal) || notice.Contains("1 state.", StringComparison.Ordinal));
         });
 
+    /// <summary>The expected words are written by hand, so the viewer's own words must agree with them.</summary>
+    [Fact]
+    public void PlainWordsOfTheBuildPool_AgreeWithTheViewer() =>
+        Assert.All(BuildFileData.CreatePool(_files).Append(_files.BuildWithRulesOfTheSameName())
+            .Append(_files.BuildWithRuleWithoutTransformations()).Append(_files.BuildWithLongCondition())
+            .Append(_files.BuildThatReachesBothLimits()).Where(f => f.IsValid), file =>
+        {
+            var session = new ViewerSession();
+            session.LoadBuildFile(file.FileName, File.ReadAllText(file.FullPath));
+            Assert.Equal(
+                file.Content!.Rules.Select(PlainWords.OfRule),
+                session.GetGraph().BuildFile!.Rules.Select(r => string.Join('\n', [r.Name, "", $"When: {r.Editing!.ConditionText}",
+                    .. r.Editing.ChangeTexts.DefaultIfEmpty("No transformations")])));
+        });
+
     [Fact]
     public void Pools_HaveTheSameOrderEveryTime()
     {

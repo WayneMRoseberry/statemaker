@@ -198,14 +198,31 @@ Update the file after completing each sub-task, not just after completing an ent
   - [x] 8.10 Show the browser's own warning when the tab is closed with unsaved changes, and only then (PRD 76).
   - [x] 8.11 UI tests: save a build file and a filter and load them again; every action in PRD 75 with each of the three answers, as one test with a table of cases (PRD 8, metric 6); closing the tab.
 
-- [ ] 9.0 Change existing behavior on purpose, and update the tests that check the old behavior (PRD 5, 48, 6)
-  - [ ] 9.1 Before any change, run all tests, including the rich UI tests, and record the result. Everything must pass.
-  - [ ] 9.2 For each change below, change the tests first and see them fail. Change only the checks that the PRD makes wrong, and keep a list of them for the pull request.
-  - [ ] 9.3 Show conditions and changes in plain words in the rule rectangles and on the Filter screen (PRD 48). This affects `GraphOracles`, `LB02_EveryRule_IsShownInFileOrder`, `LB02_RuleWithoutTransformations_SaysSo`, `LB02_LongCondition_WrapsInsideItsRectangle` and `CheckDialogAsync` in `FilteringStoriesTests`. Write the expected words in the tests, and do not call `ExpressionDescriber` from them: a check that uses the product's code cannot find its faults.
-  - [ ] 9.4 Clicking a rule rectangle selects the rule and opens the editor (PRD 5). The open dialog blocks the rest of the page, so the random walks must close it after a click (`ExploreGuide.ClickRuleAsync`). Check that `LB02_ClickingARule_DoesNotOpenDetails` still passes as it is.
-  - [ ] 9.5 Change the text for a build file without rules to "This build file has no rules. Choose Add rule." This affects `LB02_BuildFileWithoutRules_SaysSo`.
-  - [ ] 9.6 Update `src/StateMaker.UITests/docs/view-build-ui-stories.md`, including the tables that say that clicking a rule "Has no effect". The walks read its flowcharts.
-  - [ ] 9.7 Run all tests again, including the rich UI tests, and compare with 9.1.
+- [x] 9.0 Change existing behavior on purpose, and update the tests that check the old behavior (PRD 5, 48, 6)
+  - [x] 9.1 Before any change, run all tests, including the rich UI tests, and record the result. Everything must pass.
+  - [x] 9.2 For each change below, change the tests first and see them fail. Change only the checks that the PRD makes wrong, and keep a list of them for the pull request.
+  - [x] 9.3 Show conditions and changes in plain words in the rule rectangles and on the Filter screen (PRD 48). This affects `GraphOracles`, `LB02_EveryRule_IsShownInFileOrder`, `LB02_RuleWithoutTransformations_SaysSo`, `LB02_LongCondition_WrapsInsideItsRectangle` and `CheckDialogAsync` in `FilteringStoriesTests`. Write the expected words in the tests, and do not call `ExpressionDescriber` from them: a check that uses the product's code cannot find its faults.
+  - [x] 9.4 Clicking a rule rectangle selects the rule and opens the editor (PRD 5). The open dialog blocks the rest of the page, so the random walks must close it after a click (`ExploreGuide.ClickRuleAsync`). Check that `LB02_ClickingARule_DoesNotOpenDetails` still passes as it is.
+  - [x] 9.5 Change the text for a build file without rules to "This build file has no rules. Choose Add rule." This affects `LB02_BuildFileWithoutRules_SaysSo`.
+  - [x] 9.6 Update `src/StateMaker.UITests/docs/view-build-ui-stories.md`, including the tables that say that clicking a rule "Has no effect". The walks read its flowcharts.
+  - [x] 9.7 Run all tests again, including the rich UI tests, and compare with 9.1.
+
+  **Results before (9.1):** unit 2,016 passed; UI 367 passed and 78 skipped; rich UI 135 passed. These are the runs at the end of 8.0, on the same code. **After (9.7):** unit 2,016 passed; UI 369 passed and 78 skipped; rich UI 135 passed. The two more are the new checks below.
+
+  **Existing checks that changed (9.2), for the pull request:**
+
+  | Check | Change | Reason |
+  |---|---|---|
+  | Oracle S-17 (`GraphOracles.RulesAsInFile`), and `CheckRulesAsync`, used by `LB02_EveryRule_IsShownInFileOrder`, `LB02_RulesOfTheSameName_AreAllShown` and `LB02_LongCondition_WrapsInsideItsRectangle` | Expect the words in `Helpers/PlainWords.cs`, written by hand, and not the text of the file | PRD 48 |
+  | Oracle A-05 (`GraphOracles.DrawnAsServerSays`), and the page that `OracleTests` draws | Compare with the plain words that the server sends | PRD 48 |
+  | `LB02_RuleWithoutTransformations_SaysSo` | `When: Always`, was `When: true` | PRD 48 |
+  | `BuildFilterAndSave_WorkTogether` | `When: ui equals alerts` and `set ui to blueai` | PRD 48 |
+  | `CheckDialogAsync` in the VM03 tests, `FilterEditingTests`, `SavingTests` | Conditions in plain words. `step % 2 == 0` is advanced text and stays | PRD 48 |
+  | `LB02_BuildFileWithoutRules_SaysSo` | The new message | PRD 6 |
+  | `ExploreGuide.ClickRuleAsync`, `ViewerPage.HasOpenDialogAsync` | The walks close the rule editor after a click, and every open dialog is recognized | PRD 5 |
+  | Flowchart C2, in the stories document and in `Flowcharts.cs` | A clicked rule opens in the editor | PRD 5 |
+
+  New checks: `PlainWordsOfTheBuildPool_AgreeWithTheViewer` and `ClickedRule_IsSelectedAndOpensInTheEditor`. `LB02_ClickingARule_DoesNotOpenDetails` is unchanged.
 
 - [ ] 10.0 Verify against the console and the success metrics, and update the documentation (PRD 7.4, 8)
   - [ ] 10.1 Add `ViewerEditingConsistencyTests`: edit sample build files, build them in the viewer, and compare with `statemaker.console build` of the saved file, with the same limits (metric 3). Do the same for edited filters and `statemaker.console filter`.

@@ -65,7 +65,7 @@ public static class Flowcharts
         new("A2", NodeKind.Action, "Close the panel", IsOptional: true),
         new("C2", NodeKind.Result, "Panel is closed"),
         new("A3", NodeKind.Action, "Read or click a rule", IsOptional: true),
-        new("C3", NodeKind.Result, "Rule text is complete, no detail panel"),
+        new("C3", NodeKind.Result, "Rule text is complete, a clicked rule opens in the editor, no detail panel"),
         new("A4", NodeKind.Action, "Read the Build file panel", IsOptional: true),
         new("C4", NodeKind.Result, "Initial state and configuration are shown"),
         new("A5", NodeKind.Action, "Zoom, pan or Fit", IsOptional: true),

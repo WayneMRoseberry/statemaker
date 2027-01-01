@@ -48,7 +48,7 @@ public class FilterEditingTests : ViewerUITest
         await BuildSimpleMachineAsync();
         await Dialog.OpenAsync();
         await Dialog.ChooseFileAsync(files.Write("two.json", TwoRules));
-        await AssertRulesAsync("ui == 'alerts'1 statecolor=\"red\"", "vha == true2 states");
+        await AssertRulesAsync("ui equals alerts1 statecolor=\"red\"", "vha is true2 states");
     }
 
     private Task AssertRulesAsync(params string[] texts) => Expect(Dialog.Rules).ToHaveTextAsync(texts);
@@ -75,7 +75,7 @@ public class FilterEditingTests : ViewerUITest
             await Editor.AddConditionAsync("ui", "blueai");
             await Editor.AddAttributeAsync("color", "blue");
             await Editor.OkAsync();
-            await AssertRulesAsync("ui == 'blueai'count unknowncolor=\"blue\"");
+            await AssertRulesAsync("ui equals blueaicount unknowncolor=\"blue\"");
             await AssertMatchesAsync();
 
             await Dialog.ClickApplyAsync();
@@ -83,7 +83,7 @@ public class FilterEditingTests : ViewerUITest
             await AssertMatchesAsync("S1");
             await Expect(ViewerPage.ActiveFilterName).ToHaveTextAsync("Filter: new-filter.json");
             await Dialog.OpenAsync();
-            await AssertRulesAsync("ui == 'blueai'1 statecolor=\"blue\"");
+            await AssertRulesAsync("ui equals blueai1 statecolor=\"blue\"");
         });
 
     [Fact]
@@ -95,11 +95,11 @@ public class FilterEditingTests : ViewerUITest
             await Editor.ClickRuleButtonAsync("Edit", 1);
             await Editor.SetValueAsync("blueai");
             await Editor.OkAsync();
-            await AssertRulesAsync("ui == 'blueai'count unknowncolor=\"red\"", "vha == true2 states");
+            await AssertRulesAsync("ui equals blueaicount unknowncolor=\"red\"", "vha is true2 states");
             await Editor.ClickRuleButtonAsync("Duplicate", 1);
             await Editor.MoveRuleAsync(3, "up");
             await Editor.ClickRuleButtonAsync("Delete", 2);
-            await AssertRulesAsync("ui == 'blueai'count unknowncolor=\"red\"", "ui == 'blueai'count unknowncolor=\"red\"");
+            await AssertRulesAsync("ui equals blueaicount unknowncolor=\"red\"", "ui equals blueaicount unknowncolor=\"red\"");
             await AssertMatchesAsync("S0", "S1"); // Nothing is applied yet.
 
             await Dialog.SelectModeAsync(ViewMode.Hide);
@@ -120,7 +120,7 @@ public class FilterEditingTests : ViewerUITest
             Task CancelAsync() => withEscape ? ViewerPage.PressEscapeAsync() : Dialog.ClickCancelAsync();
             await CancelAsync();
             await Editor.AnswerDiscardAsync("Keep editing");
-            await AssertRulesAsync("vha == true2 states");
+            await AssertRulesAsync("vha is true2 states");
             await CancelAsync();
             await Editor.AnswerDiscardAsync("Discard");
             await Expect(Dialog.Dialog).ToBeHiddenAsync();
@@ -191,6 +191,6 @@ public class FilterEditingTests : ViewerUITest
             await Expect(ViewerPage.StatusLine).ToHaveTextAsync("Showing 2 of 2 states \u00b7 1 of 1 transitions");
             await Dialog.OpenAsync();
             await Expect(Dialog.Message).ToContainTextAsync("The filter 'two.json' is not applied. Rule 2:");
-            await AssertRulesAsync("ui == 'alerts'count unknowncolor=\"red\"", "vha == truecount unknown");
+            await AssertRulesAsync("ui equals alertscount unknowncolor=\"red\"", "vha is truecount unknown");
         });
 }

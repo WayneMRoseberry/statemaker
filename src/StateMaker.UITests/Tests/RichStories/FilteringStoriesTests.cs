@@ -81,7 +81,7 @@ public class FilteringStoriesTests : RichUITest
                 await Expect(ViewerPage.StatusLine).ToHaveTextAsync(
                     "Showing 9 of 9 states \u00b7 10 of 10 transitions \u00b7 1 matched filter");
             });
-            await CheckDialogAsync(FishFilter.FileName, ViewMode.Emphasize, ("cart == 'fish'", "1 state", "item=\"fish\""));
+            await CheckDialogAsync(FishFilter.FileName, ViewMode.Emphasize, ("cart equals fish", "1 state", "item=\"fish\""));
         });
 
     [RichFact]
@@ -91,9 +91,9 @@ public class FilteringStoriesTests : RichUITest
             await OpenCartMachineAsync();
             await Filter.LoadFilterAsync(FilterFileData.FromSampleData("filter_multiple_rules.json"));
             await CheckDialogAsync("filter_multiple_rules.json", ViewMode.Emphasize,
-                ("step >= 3", "4 states", "priority=\"low\", late=true"),
-                ("step >= 5", "0 states", "priority=\"high\", review=\"needed\""),
-                ("step == 0", "1 state", "role=\"start\""));
+                ("step is at least 3", "4 states", "priority=\"low\", late=true"),
+                ("step is at least 5", "0 states", "priority=\"high\", review=\"needed\""),
+                ("step equals 0", "1 state", "role=\"start\""));
         });
 
     [RichFact]
@@ -135,7 +135,7 @@ public class FilteringStoriesTests : RichUITest
                 await Expect(ViewerPage.MessageArea).ToContainTextAsync($"Could not load '{fileName}': ");
                 await AssertUnchangedAsync(before);
             });
-            await CheckDialogAsync(FishFilter.FileName, ViewMode.Hide, ("cart == 'fish'", "1 state", "item=\"fish\""));
+            await CheckDialogAsync(FishFilter.FileName, ViewMode.Hide, ("cart equals fish", "1 state", "item=\"fish\""));
         });
 
     private Task CheckDialogAsync(string fileName, ViewMode mode, params (string Condition, string Matches, string Attributes)[] rules) =>

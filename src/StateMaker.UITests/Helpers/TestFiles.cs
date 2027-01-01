@@ -125,10 +125,9 @@ public sealed class TestFiles : IDisposable
     /// <summary>The first rule has a condition of over 500 characters, and the second a short one.</summary>
     public BuildFileData BuildWithLongCondition()
     {
-        var condition = string.Join(" && ", Enumerable.Range(1, 40).Select(n => $"count != {n + 1000}"));
         return BuildFileData.Valid(
             Write("build-long-condition.json", Build($$"""
-                { "name": "Long", "condition": "{{condition}}" },
+                { "name": "Long", "condition": "{{PlainWords.LongCondition}}" },
                 { "name": "Short", "condition": "true" },
                 { "name": "Short too", "condition": "true" }
                 """)),

@@ -244,12 +244,11 @@
       .replace(new RegExp(`[^\\u200b]{${RULE_MAX_WORD}}`, 'gu'), '$&\u200b')));
   }
 
-  // The text of a rule node: name, condition and transformations, as written in the file.
+  // The text of a rule node: name, condition and transformations, in plain words.
   function ruleLabel(rule) {
-    const changes = rule.transformations.length > 0
-      ? rule.transformations.map((t) => `${t.variable} = ${t.expression}`)
-      : ['No transformations'];
-    return addLineBreaks([rule.name, '', `When: ${rule.condition}`, ...changes].join('\n'));
+    const { conditionText, changeTexts } = rule.editing;
+    const changes = changeTexts.length > 0 ? changeTexts : ['No transformations'];
+    return addLineBreaks([rule.name, '', `When: ${conditionText}`, ...changes].join('\n'));
   }
 
   function toRuleElements(rules) {
@@ -428,7 +427,7 @@
   // Explains an empty graph area.
   function emptyText(graph) {
     if (isRulesView(graph)) {
-      return 'This build file has no rules.';
+      return 'This build file has no rules. Choose Add rule.';
     }
     if (!graph.modelFileName) {
       return 'No model loaded. Use Load Model to open a state machine file,'
@@ -930,9 +929,12 @@
   const writeExpression = (condition) => ask('/api/expressions/write', { condition });
   const readExpression = (text) => ask('/api/expressions/read', { text });
 
-  // A position of null is a new rule.
+  // A position of null is a new rule. The rectangle of the rule is selected while the editor is open.
   function openRuleEditor(position) {
     return withBuildFile((buildFile) => {
+      if (position !== null) {
+        cy.getElementById(buildFile.rules[position].id).addClass('selected');
+      }
       const editing = position === null ? null : buildFile.rules[position].editing;
       editors.openRuleEditor({
         title: position === null ? 'Add rule' : 'Edit rule',
@@ -945,7 +947,12 @@
         writeExpression,
         readExpression,
         writeAsText: (text, name) => ask('/api/expressions/write-variable-as-text', { text, name }),
-        onClosed: () => position !== null && ruleList.focusRule(position)
+        onClosed: () => {
+          cy.nodes('.selected').removeClass('selected');
+          if (position !== null) {
+            ruleList.focusRule(position);
+          }
+        }
       });
     });
   }
@@ -1030,7 +1037,7 @@
   function toDraftRule(rule) {
     return {
       model: rule.editing.rule,
-      condition: rule.condition,
+      conditionText: rule.editing.conditionText,
       attributes: Object.entries(rule.attributes).map(([name, value]) => [name, formatValue(value).text]),
       count: currentGraph.filterNotAppliedReason ? null : rule.matchCount
     };
@@ -1044,8 +1051,9 @@
 
   // The content of a rule in the list. Everything is inserted as text, never as HTML.
   function createFilterRuleContent(rule) {
-    const condition = document.createElement('code');
-    condition.textContent = rule.condition;
+    const condition = document.createElement('span');
+    condition.className = 'rule-condition';
+    condition.textContent = rule.conditionText;
     const count = document.createElement('span');
     count.className = 'rule-count';
     count.textContent = rule.count === null ? 'count unknown'
@@ -1234,11 +1242,13 @@
         if (!isEdited) {
           return {};
         }
-        const { errors, expression } = await writeExpression(rule.condition);
+        const { errors, description } = await writeExpression(rule.condition);
         if (errors) {
           return { errors };
         }
-        const edited = { model: rule, condition: expression, attributes: rule.attributes.map(formatAttribute), count: null };
+        const edited = {
+          model: rule, conditionText: description, attributes: rule.attributes.map(formatAttribute), count: null
+        };
         editFilterRules((list) => list.splice(position === null ? list.length : position, 1, edited));
         return {};
       },
@@ -1773,7 +1783,7 @@
     cy.on('tap', (event) => {
       const isNode = event.target !== cy && event.target.isNode();
       if (isNode && event.target.hasClass('rule')) {
-        // A rule node already shows everything about the rule.
+        openRuleEditor(currentGraph.buildFile.rules.findIndex((rule) => rule.id === event.target.id()));
         return;
       }
       if (isNode && event.target.id() !== detailStateId) {

@@ -112,7 +112,7 @@ public class SavingTests : ViewerUITest
             using var files = new TestFiles();
             await Dialog.ChooseFileAsync(files.Write("again.json", content));
             await Expect(Dialog.FileName).ToHaveTextAsync("again.json");
-            await Expect(Dialog.Rules).ToHaveTextAsync(["step == 21 state"]);
+            await Expect(Dialog.Rules).ToHaveTextAsync(["step equals 21 state"]);
         });
 
     [Fact]

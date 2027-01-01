@@ -186,12 +186,8 @@ public sealed class ViewerPage
     /// <summary>Whether a dialog or the Save As menu is open.</summary>
     public async Task<bool> HasOpenDialogAsync()
     {
-        foreach (var id in ClosedByEscape)
-        {
-            if (await ById(id).IsVisibleAsync())
-                return true;
-        }
-        return false;
+        // The dialogs of the editors have no IDs. A closed dialog has no role.
+        return await _page.GetByRole(AriaRole.Dialog).CountAsync() > 0 || await ById(UiElementIds.SaveAsItems).IsVisibleAsync();
     }
 
     /// <summary>Presses Escape, which closes an open dialog or the Save As menu.</summary>
@@ -200,9 +196,6 @@ public sealed class ViewerPage
         await _log.DetailAsync("Press Escape");
         await _page.Keyboard.PressAsync("Escape");
     }
-
-    private static readonly string[] ClosedByEscape =
-        [UiElementIds.FilterDialog, UiElementIds.JpgDialog, UiElementIds.JsonDialog, UiElementIds.SaveAsItems];
 
     private static readonly System.Text.RegularExpressions.Regex NotEmpty = new(@"\S");
 
