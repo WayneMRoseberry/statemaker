@@ -349,4 +349,41 @@ public class SavingTests : ViewerUITest
 
             Assert.Equal(warns ? "beforeunload" : "closed", await warning.Task.WaitAsync(TimeSpan.FromSeconds(10)));
         });
+
+    [Fact]
+    public Task FilterInUse_IsSavedWithItsRules() =>
+        RunAsync("A user who saves the filter when asked gets a file with its rules", async () =>
+        {
+            await OpenAsync();
+            await PostAsync("filter/apply", new
+            {
+                isNew = true,
+                rules = new[] { new { condition = new { advancedText = "step % 2 == 0" }, attributes = Array.Empty<object>() } },
+            });
+            await ViewerPage.RefreshAsync();
+
+            await BuildEditor.NewBuildAsync();
+            var (name, content) = await Saver.DownloadAsync(() => Saver.AnswerAsync("Save"));
+
+            Assert.Equal("new-filter.json", name);
+            using var document = JsonDocument.Parse(content);
+            var rule = Assert.Single(document.RootElement.GetProperty("filters").EnumerateArray());
+            Assert.Equal("step % 2 == 0", rule.GetProperty("condition").GetString());
+            await Expect(ViewerPage.ModelFileName).ToHaveTextAsync("new-build.json");
+        });
+
+    [Fact]
+    public Task FailedSave_IsExplained() =>
+        RunAsync("A user whose file cannot be written is told why, and the changes stay unsaved", async () =>
+        {
+            await OpenAsync(editBuild: true);
+            await Viewer.ShowRulesAsync();
+            await Saver.UseSaveDialogAsync("mine.json", problem: "The disk is full.");
+
+            await Saver.ClickSaveBuildFileAsync();
+
+            await Expect(ViewerPage.MessageArea).ToContainTextAsync("Could not save the build file: The disk is full.");
+            await Expect(ViewerPage.ModelFileName).ToHaveTextAsync("build.json");
+            await Expect(Saver.BuildMark).ToBeVisibleAsync();
+        });
 }

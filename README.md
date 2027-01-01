@@ -23,7 +23,7 @@ statemaker export machine.json --format graphml -o machine.graphml
 
 For complete command-line usage, file format reference, and input validation rules, see the **[Console Usage Guide](/docs/statemaker-console-usage.md)**.
 
-To build a state machine from a build definition file and look at it as an interactive graph in your browser, use the viewer. It can also open a state machine you already have:
+To build a state machine and look at it as an interactive graph in your browser, use the viewer. It can make and change build definition files and filters in forms, without writing JSON. It can also open a state machine you already have:
 
 ```bash
 dotnet run --project src/StateMaker.Viewer
@@ -107,7 +107,7 @@ var stateMachine = builder.Build(initialState, rules, config);
 
 ### Documentation
 - **[Console Usage Guide](/docs/statemaker-console-usage.md)** - Command-line usage, file formats, and input validation rules
-- **[Viewer Usage Guide](/docs/statemaker-viewer-usage.md)** - Building, viewing, filtering and saving state machines in the browser
+- **[Viewer Usage Guide](/docs/statemaker-viewer-usage.md)** - Editing build files and filters, and building, viewing, filtering and saving state machines in the browser
 - **[Developer Documentation](/docs/README.md)** - Architecture guides and design documents
 - **[Declarative Rules Architecture](/docs/architecture/declarative-rules.md)** - How declarative rules work
 - **[Product Requirements Document](/tasks/prd-state-machine-builder.md)** - Complete PRD with requirements, user stories, and technical specifications

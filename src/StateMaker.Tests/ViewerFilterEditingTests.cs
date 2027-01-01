@@ -287,6 +287,7 @@ public class ViewerFilterEditingTests
     public void KeepFilter_IsOffAtFirst_AndBuildingRemovesTheFilter()
     {
         var session = Built();
+        Assert.False(session.KeepFilter);
         session.ApplyFilter(true, [Equal("step", "1")], ViewMode.Hide);
 
         session.Build();

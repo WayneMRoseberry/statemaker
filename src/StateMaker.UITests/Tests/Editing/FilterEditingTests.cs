@@ -193,4 +193,28 @@ public class FilterEditingTests : ViewerUITest
             await Expect(Dialog.Message).ToContainTextAsync("The filter 'two.json' is not applied. Rule 2:");
             await AssertRulesAsync("ui equals alertscount unknowncolor=\"red\"", "vha is truecount unknown");
         });
+
+    [Fact]
+    public Task RuleThatWasOnlyLookedAt_IsNotEdited() =>
+        RunAsync("A user who opens a filter rule and changes nothing still sees its count, and keeps what cannot be edited", async () =>
+        {
+            using var files = new TestFiles();
+            await BuildSimpleMachineAsync();
+            await Dialog.OpenAsync();
+            await Dialog.ChooseFileAsync(files.Write("list.json",
+                """{ "filters": [ { "condition": "ui == 'alerts'", "attributes": { "none": null } } ] }"""));
+            await AssertRulesAsync("ui equals alerts1 statenone=null");
+
+            await Editor.ClickRuleButtonAsync("Edit", 1);
+            await Editor.OkAsync();
+            await AssertRulesAsync("ui equals alerts1 statenone=null");
+
+            await Editor.ClickRuleButtonAsync("Edit", 1);
+            await Editor.SetValueAsync("blueai");
+            await Editor.OkAsync();
+            await AssertRulesAsync("ui equals blueaicount unknownnone=null");
+
+            await Editor.ClickRuleButtonAsync("Delete", 1);
+            await Expect(Dialog.NoRulesText).ToBeVisibleAsync();
+        });
 }

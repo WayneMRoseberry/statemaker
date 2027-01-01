@@ -43,13 +43,14 @@ public sealed class FileSaver
     /// <summary>
     /// From now on, saving opens a stand-in for the system's save dialog, which Playwright cannot
     /// use. The user chooses <paramref name="name"/> in it, or cancels if it is null. As in a real
-    /// browser, the page may then not open a file picker without another click.
+    /// browser, the page may then not open a file picker without another click. With a
+    /// <paramref name="problem"/>, writing the file fails for that reason.
     /// </summary>
-    public async Task UseSaveDialogAsync(string? name)
+    public async Task UseSaveDialogAsync(string? name, string? problem = null)
     {
         await _log.DetailAsync(name is null ? "Save dialogs will be canceled" : $"Save dialogs will choose {name}");
         await _page.EvaluateAsync("""
-            (name) => {
+            ([name, problem]) => {
               window.uiTestSave = { suggestedName: null, content: null };
               window.showSaveFilePicker = async ({ suggestedName }) => {
                 window.uiTestSave.suggestedName = suggestedName;
@@ -58,13 +59,13 @@ public sealed class FileSaver
                 return {
                   name,
                   createWritable: async () => ({
-                    write: async (blob) => { window.uiTestSave.content = await blob.text(); },
+                    write: async (blob) => { if (problem) throw new Error(problem); window.uiTestSave.content = await blob.text(); },
                     close: async () => {},
                   }),
                 };
               };
             }
-            """, name);
+            """, new[] { name, problem });
     }
 
     /// <summary>The name that the stand-in was given, and what was saved with it.</summary>

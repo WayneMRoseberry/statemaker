@@ -122,8 +122,8 @@ This feature adds a **web-based viewer** for generated state machines. The user 
 - **Variables in saved Mermaid labels:** Saved Mermaid files show state IDs only, to match the screen. Including variables in viewer exports may be added later.
 - **Other input formats:** DOT, GraphML, and Mermaid files cannot be loaded.
 - **Other save formats:** Only JPG and Mermaid are supported for saving. PNG, SVG, DOT, GraphML, and JSON are not included.
-- **Editing:** The user cannot add, remove, move permanently, or change states, transitions, variables, or filter rules in the viewer.
-- **Writing filters in the UI:** Filters come only from filter files. There is no text box for typing conditions. (The filter screen shows the loaded rules read-only; see requirement 29c.)
+- **Editing:** The user cannot add, remove, move permanently, or change states, transitions, variables, or filter rules in the viewer. *(Replaced by [prd-viewer-editing.md](./prd-viewer-editing.md), which adds editing of filter rules and of the variables and rules of build files. The states and transitions of a machine still cannot be edited directly.)*
+- **Writing filters in the UI:** Filters come only from filter files. There is no text box for typing conditions. (The filter screen shows the loaded rules read-only; see requirement 29c.) *(Replaced by [prd-viewer-editing.md](./prd-viewer-editing.md), which adds this.)*
 - **Multiple filters at once:** Only one filter file can be loaded at a time.
 - **Custom styling from attributes:** Filter attributes are shown in the detail view but do not change node styling. The only emphasis style is red and bold.
 - **Remote access and multiple users:** The viewer is a local, single-user tool. It does not need authentication, and it must only listen on the local machine (`localhost`).

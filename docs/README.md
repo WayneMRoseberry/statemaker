@@ -16,13 +16,13 @@ Technical architecture documents explaining how the system is designed and how c
 - [**Expression Evaluation**](./architecture/expression-evaluation.md) - Expression evaluator integration, supported operators, variable resolution, and security sandboxing
 - [**State Immutability**](./architecture/state-immutability.md) - Why immutability matters, the Clone pattern, common mistakes, testing patterns, and correct equality implementation
 - [**Export Formats**](./architecture/export-formats.md) - JSON, DOT, and GraphML export/import specifications, state and transition representation, visualization options, and format comparison
-- [**Viewer Architecture**](./architecture/viewer-architecture.md) - The browser-based viewer: server/browser split, API endpoints, building and build limits, display modes, filter-loading rules, and performance
+- [**Viewer Architecture**](./architecture/viewer-architecture.md) - The browser-based viewer: server/browser split, API endpoints, building and build limits, editing and unsaved changes, display modes, filter-loading rules, and performance
 
 ### Console Usage
 - [**Console Usage Guide**](./statemaker-console-usage.md) - Command-line usage, build definition file format, output formats, and input validation rules
 
 ### Viewer Usage
-- [**Viewer Usage Guide**](./statemaker-viewer-usage.md) - Starting the viewer, loading models and build files, building, filtering, and saving as JSON, Mermaid or JPG
+- [**Viewer Usage Guide**](./statemaker-viewer-usage.md) - Starting the viewer, making and changing build files and filters, building, filtering, and saving
 
 ### Test Documentation (`/test`)
 
@@ -31,7 +31,7 @@ Documentation for test plans and test tooling.
 **Available Documents:**
 - [**StateMachineBuilder Test Plan**](./test/StateMachineBuilder_test_plan.md) - Test plan covering shapes, rule combinations, and oracle strategies
 - [**Test Tools Guide**](./test/test-tools-guide.md) - How to use TestCaseGenerator, TestBatteryExecutor, and ReverseRuleGenerator for automated state machine testing
-- [**UI Test Design**](./test/ui-test-design.md) - Design pattern for browser tests: page objects, helpers, tests, element IDs and step logging, and how to run them
+- [**UI Test Design**](./test/ui-test-design.md) - Design pattern for browser tests: page objects, helpers, tests, component tests, element IDs and step logging, and how to run them
 
 ### API Documentation (`/api`)
 *Coming soon* - Auto-generated API documentation from XML comments

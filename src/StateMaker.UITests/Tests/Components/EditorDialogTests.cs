@@ -96,4 +96,38 @@ public class EditorDialogTests : ComponentTest
         await Button("Close").ClickAsync();
         await Expect(Dialog).ToHaveCountAsync(0);
     }
+
+    [Fact]
+    public async Task Close_ChosenTwice_FinishesOnce()
+    {
+        await OpenWithFinishAsync("() => { window.calls.push('finish'); return new Promise((resolve) => { window.answer = resolve; }); }");
+
+        await Button("Close").ClickAsync();
+        await Button("Close").ClickAsync();
+        await Page.EvaluateAsync("() => window.answer(true)");
+
+        await Expect(Dialog).ToHaveCountAsync(0);
+        Assert.Equal("finish,closed", await CallsAsync());
+    }
+
+    [Fact]
+    public async Task ChangeDuringASave_DoesNotStopIt()
+    {
+        await MountlessAsync("""
+            () => { editors.openDialog({ title: 'Edit', onClosed: () => window.calls.push('closed'),
+              createContent: (onChange) => { window.change = onChange; return { element: document.createElement('input'), showErrors() {} }; },
+              save: () => { window.calls.push('save'); return new Promise((resolve) => { window.answer = resolve; }); } }); }
+            """);
+        await Button("OK").ClickAsync();
+        await Page.WaitForFunctionAsync("() => window.calls.length === 1");
+
+        await Page.EvaluateAsync("() => window.change()");
+        await Button("OK").ClickAsync();
+        await Button("Cancel").ClickAsync();
+        await Expect(Dialog).ToBeVisibleAsync();
+        await Page.EvaluateAsync("() => window.answer({})");
+
+        await Expect(Dialog).ToHaveCountAsync(0);
+        Assert.Equal("save,closed", await CallsAsync());
+    }
 }

@@ -69,6 +69,14 @@ public sealed class BuildEditor
         await Dialog.WaitForAsync(new() { State = WaitForSelectorState.Detached });
     }
 
+    /// <summary>Opens the initial state and deletes a variable. Does not wait for the result,
+    /// because it can be refused.</summary>
+    public async Task DeleteVariableAsync(string name)
+    {
+        await ClickAsync(ById(UiElementIds.BuildEditInitialState), "Edit initial state");
+        await ClickInDialogAsync($"Delete '{name}'");
+    }
+
     public async Task SetLimitsAsync(string maxStates, string maxDepth)
     {
         await ClickAsync(ById(UiElementIds.BuildEditConfig), "Edit configuration");
@@ -86,6 +94,16 @@ public sealed class BuildEditor
         await Input("Condition 1", "Variable").SelectOptionAsync(variable);
         await Input("Condition 1", "Comparison").SelectOptionAsync(comparison);
         await Input("Condition 1", "Value").FillAsync(value);
+    }
+
+    /// <summary>The condition as advanced text.</summary>
+    public ILocator AdvancedText => Dialog.GetByLabel("Advanced text");
+
+    /// <summary>Switches the condition to advanced text, and replaces the text.</summary>
+    public async Task WriteConditionAsync(string text)
+    {
+        await ClickInDialogAsync("Use advanced text");
+        await AdvancedText.FillAsync(text);
     }
 
     /// <summary>Adds the first change.</summary>

@@ -301,4 +301,46 @@ public class InitialStateEditorTests : ComponentTest
         await Button("Add variable…").ClickAsync();
         await Expect(Label("Name")).ToHaveValueAsync("");
     }
+
+    [Fact]
+    public async Task FailedRequest_IsShownAndKeepsTheForm()
+    {
+        await MountAsync("""
+            editors.initialStateEditor({ variables: [{ name: 'step', value: { kind: 'Number', content: '1' } }],
+              checkVariable: async () => ({ warnings: [] }),
+              changeVariable: async () => { throw new Error('No server.'); } })
+            """);
+        await Button("Change 'step'").ClickAsync();
+        await Label("Value").FillAsync("2");
+
+        await Button("Change variable").ClickAsync();
+
+        await Expect(Page.GetByText("No server.")).ToBeVisibleAsync();
+        await Expect(Label("Value")).ToHaveValueAsync("2");
+        await Expect(Items.Locator(".variable-text")).ToHaveTextAsync(["step: 1"]);
+    }
+
+    [Fact]
+    public async Task Finish_DuringAnEdit_WaitsForIt()
+    {
+        await MountAsync("""
+            editors.initialStateEditor({ variables: [],
+              checkVariable: async () => ({ warnings: [] }),
+              addVariable: (variable) => new Promise((resolve) => {
+                window.calls.push('add');
+                window.answer = () => resolve({ variables: [variable] });
+              }) })
+            """);
+        await Button("Add variable…").ClickAsync();
+        await Label("Name").FillAsync("a");
+        await Button("Add variable").ClickAsync();
+        await Page.WaitForFunctionAsync("() => window.calls.length === 1");
+
+        var finished = await Page.EvaluateAsync<bool>(
+            "async () => { const finish = window.component.finish(); window.answer(); return finish; }");
+
+        Assert.True(finished);
+        Assert.Equal(1, await Page.EvaluateAsync<int>("() => window.calls.length"));
+        await Expect(Items).ToHaveCountAsync(1);
+    }
 }

@@ -225,15 +225,24 @@ Update the file after completing each sub-task, not just after completing an ent
   New checks: `PlainWordsOfTheBuildPool_AgreeWithTheViewer` and `ClickedRule_IsSelectedAndOpensInTheEditor`. `LB02_ClickingARule_DoesNotOpenDetails` is unchanged.
 
 - [ ] 10.0 Verify against the console and the success metrics, and update the documentation (PRD 7.4, 8)
-  - [ ] 10.1 Add `ViewerEditingConsistencyTests`: edit sample build files, build them in the viewer, and compare with `statemaker.console build` of the saved file, with the same limits (metric 3). Do the same for edited filters and `statemaker.console filter`.
-  - [ ] 10.2 Check metrics 2, 4 and 5 against the tests from tasks 1.0 and 2.0, and add what is missing.
-  - [ ] 10.3 Check coverage of the new code, and add tests for branches that are not covered.
+  - [x] 10.1 Add `ViewerEditingConsistencyTests`: edit sample build files, build them in the viewer, and compare with `statemaker.console build` of the saved file, with the same limits (metric 3). Do the same for edited filters and `statemaker.console filter`.
+    - Ten kinds of edits on every sample build file, one by one and all together. Six kinds of edits on every sample filter, with five models; `ViewerConsistencyTests` already compares every model with every filter.
+  - [x] 10.2 Check metrics 2, 4 and 5 against the tests from tasks 1.0 and 2.0, and add what is missing.
+    - Metric 2: `ToJson_OfEverySampleBuildFile_HasTheSameContent` and `ToJson_OfEverySampleFilter_HasTheSameContent`. Added: the same for build files through the session, as the viewer does it.
+    - Metric 4: `Conditions_ThatUseOnlyComparisonsAndOrNot_OpenAsRows`, for build files and filters. Nothing was missing.
+    - Metric 5: the unit tests only checked single expressions and documents. Added: `TextValue_IsTheSameInMachineFilterAndSavedFiles`, with 24 texts in the initial state, a condition, a change, a filter condition and an attribute, in the machine, in the saved files and in the console.
+  - [x] 10.3 Check coverage of the new code, and add tests for branches that are not covered.
+    - Server: every line of `Editing/` is covered. What is left are fallbacks for input that is refused earlier, and the answer to a `BuildFileLoadException` during an edit, which no edit is known to cause.
+    - Page: measured once with the coverage tool of Chromium, on the UI tests without the rich suite. Every editor had at least 96% of its lines covered. Added 10 tests, mostly for refused deletes, advanced text and failed saves in the whole viewer.
   - [ ] 10.4 Try the whole feature by hand in Chrome and Firefox: metric 1 from beginning to end, and once with only the keyboard. Ask someone who does not know the file format to try metric 1.
-  - [ ] 10.5 Edit `samples/large-build.json`, and check that the editors stay quick.
-  - [ ] 10.6 Update `docs/statemaker-viewer-usage.md`: editing, new variables, saving, the setting, and new entries under Troubleshooting. Write for people who do not know JSON.
-  - [ ] 10.7 Update `docs/architecture/viewer-architecture.md` (components, endpoints, documents, unsaved changes) and `docs/test/ui-test-design.md` (component tests). Update the descriptions in `README.md` and `docs/README.md` if needed.
-  - [ ] 10.8 Mark the "Editing" non-goals in the two earlier PRDs as replaced.
-  - [ ] 10.9 Build in Release with `--warnaserror`, and run all tests a last time, including the rich UI tests.
+    - Still to do by people: Firefox, the real save dialog and file picker (also 8.9), and the person who does not know the file format.
+    - Done by a script, which does not replace the trial: metric 1 with only the keyboard, in Chromium and in the installed Chrome, and the build and filter editing tests in the installed Chrome.
+  - [x] 10.5 Edit `samples/large-build.json`, and check that the editors stay quick.
+    - Every action took at most 0.5 s. This file has only 2 rules, so a file with 200 rules was tried too: at most 1 s. The times are in `viewer-architecture.md`, under Performance.
+  - [x] 10.6 Update `docs/statemaker-viewer-usage.md`: editing, new variables, saving, the setting, and new entries under Troubleshooting. Write for people who do not know JSON.
+  - [x] 10.7 Update `docs/architecture/viewer-architecture.md` (components, endpoints, documents, unsaved changes) and `docs/test/ui-test-design.md` (component tests). Update the descriptions in `README.md` and `docs/README.md` if needed.
+  - [x] 10.8 Mark the "Editing" non-goals in the two earlier PRDs as replaced.
+  - [ ] 10.9 Build in Release with `--warnaserror`, and run all tests a last time, including the rich UI tests. (Waits for 11.1 to 11.4. The rich tests last passed after 9.0; 10.1 to 10.8 changed only tests and documents.)
 
 - [ ] 11.0 Bugs found along the way. Add each bug here when it is found. Finish this task before the last full test run (10.9).
   - [ ] 11.1 After loading `src/StateMaker.Tests/sampledata/machine_cart_3options_select_buy_2loopback.json` with **Load Model**, the graph is not centered: it goes far off the right side of the screen. Expected: a graph of this size is fitted and centered (usage guide, "Large State Machines").
@@ -278,3 +287,6 @@ Update the file after completing each sub-task, not just after completing an ent
     - [x] 11.5.2 Component tests and code: **Close** first saves an open form that was edited, both for changing and for adding a variable. If the server refuses it or gives a warning, the dialog stays open and shows it. A form without edits just closes. Opening the form of another variable must not lose edits either.
     - [x] 11.5.3 Keep what Escape does now: in an open form it discards only that form, like its **Cancel**, and the dialog stays open. A second Escape closes the dialog. Add a component test for it.
     - [x] 11.5.4 Check the same mistake in the rule editor: **OK** while a **New variable…** form is still open drops that variable without a message.
+  - [ ] 11.6 On the Filter screen, an attribute with a list or an object as its value is shown differently after its rule was edited. Loaded: `list="[1,2]"`, with quotes, because the filter loader of the library turns it into text. After **OK** in the rule editor: `list=[1,2]`. After **Apply**: with quotes again. Expected: always the same. The saved file is correct. Found while writing tests for 10.3.
+    - [ ] 11.6.1 Decide which of the two to show. The states of the machine have the text, so the quotes are what the user gets.
+    - [ ] 11.6.2 Write a UI test that fails because of it, and fix `formatAttribute` in `viewer.js`.

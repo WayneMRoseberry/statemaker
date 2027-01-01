@@ -181,4 +181,73 @@ public class BuildEditingTests : ViewerUITest
                 await GraphArea.ClickAtAsync(rule.X, rule.Y);
             }
         });
+
+    /// <summary>Only "Mark" sets "mark", and nothing sets "step" except the initial state.</summary>
+    private const string DependentRules = """
+        { "initialState": { "step": 0, "spare": 1 }, "rules": [
+          { "name": "Mark", "condition": "step == 0", "transformations": { "mark": "1" } },
+          { "name": "Show", "condition": "mark == 1" }, { "name": "Show", "condition": "mark == 2" } ] }
+        """;
+
+    private async Task OpenDependentRulesAsync()
+    {
+        using var files = new TestFiles();
+        await Viewer.OpenAsync();
+        await ViewerPage.ChooseBuildFileAsync(files.Write("dependent.json", DependentRules));
+        await AssertRulesAsync("Mark", "Show", "Show");
+    }
+
+    [Fact]
+    public Task DeletingWhatARuleNeeds_IsRefusedWithTheReason() =>
+        RunAsync("A user who deletes something that a rule needs is told which rule", async () =>
+        {
+            await OpenDependentRulesAsync();
+
+            await Editor.ClickRuleButtonAsync("Delete", "Mark");
+            await Editor.ClickInDialogAsync("Delete");
+            await Expect(Editor.Dialog).ToContainTextAsync("The variable 'mark' would not exist");
+            await Editor.ClickInDialogAsync("Cancel");
+            await AssertRulesAsync("Mark", "Show", "Show");
+
+            await Editor.DeleteVariableAsync("step");
+            await Expect(Editor.Dialog).ToContainTextAsync("but the rule 'Mark' uses it");
+            await Editor.ClickInDialogAsync("Delete 'spare'");
+            await Expect(Editor.Dialog).Not.ToContainTextAsync("spare");
+            await Editor.ClickInDialogAsync("Close");
+            await Expect(Editor.InitialState).Not.ToContainTextAsync("spare");
+            await Expect(Editor.InitialState).ToContainTextAsync("step");
+        });
+
+    [Fact]
+    public Task RuleWithTheNameOfAnother_HasAWarningWhenItIsOpened() =>
+        RunAsync("A user who opens a rule is told that another one has the same name", async () =>
+        {
+            await OpenDependentRulesAsync();
+
+            var rule = (await GraphArea.ReadAsync()).Nodes[2];
+            await GraphArea.ClickAtAsync(rule.X, rule.Y);
+
+            await Expect(Editor.Dialog).ToContainTextAsync("Another rule is also named 'Show'.");
+        });
+
+    [Fact]
+    public Task AdvancedText_CanBeCorrectedAndShownAsRows() =>
+        RunAsync("A user who forgot the quotes in advanced text can correct it with one click", async () =>
+        {
+            await Viewer.OpenAsync();
+            await Viewer.LoadBuildFileAsync(SimpleBuild);
+            await Editor.ClickRuleButtonAsync("Edit", "User_Schedules");
+
+            await Editor.WriteConditionAsync("ui == done");
+            await Editor.ClickInDialogAsync("OK");
+            await Expect(Editor.Dialog).ToContainTextAsync("There is no variable 'done'.");
+            await Editor.ClickInDialogAsync("Write 'done' as text");
+            await Expect(Editor.AdvancedText).ToHaveValueAsync("ui == 'done'");
+
+            await Editor.ClickInDialogAsync("Use rows");
+            await Expect(Editor.Dialog).ToContainTextAsync("ui equals done");
+            await Editor.OkAsync();
+            await GraphArea.WaitUntilIdleAsync();
+            Assert.Contains("When: ui equals done", Assert.Single((await GraphArea.ReadAsync()).Nodes).Label, StringComparison.Ordinal);
+        });
 }
