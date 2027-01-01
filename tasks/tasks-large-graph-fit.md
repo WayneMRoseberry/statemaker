@@ -42,12 +42,12 @@ This came from finding A-20 of the rich UI tests: after a build of 1000 states i
   - [x] 2.4 Report a graph that is treated as too large although it would fit at 0.25 or more. Work this out from the drawn positions and sizes, not from the viewer's own decision. Edge labels also take space in the fit, so allow for them close to the limit.
   - [x] 2.5 Add good and bad examples for each case to `OracleTests`.
 
-- [ ] 3.0 Test the behavior in the browser
+- [x] 3.0 Test the behavior in the browser
   - [x] 3.1 A 1000-state chain opens at the start state, with the note. **Fit** then shows all 1000 states and hides the note.
   - [x] 3.2 A small machine is fitted as before, without the note.
   - [x] 3.3 A filter that hides the start state of a large machine opens at the topmost visible state. A filter that leaves few states fits them and hides the note.
-  - [ ] 3.4 Run the rich suite. `LB06_ViewerMaximum_IsReported` must have no A-20 finding. Then close A-20 in "Findings to Inspect" of `tasks-rich-ui-tests.md`.
-  - [ ] 3.5 Run all tests in the solution without the environment variable.
+  - [x] 3.4 Run the rich suite. `LB06_ViewerMaximum_IsReported` must have no A-20 finding. Then close A-20 in "Findings to Inspect" of `tasks-rich-ui-tests.md`.
+  - [x] 3.5 Run all tests in the solution without the environment variable.
   - [x] 3.6 After **Fit** on the 1000-state chain, check in a picture of the page that the chain can be seen. This test must fail without 1.6.
 
-- [ ] 4.0 Update the viewer's usage and architecture documents: how large graphs open, what the note means, and what **Fit** does.
+- [x] 4.0 Update the viewer's usage and architecture documents: how large graphs open, what the note means, and what **Fit** does.

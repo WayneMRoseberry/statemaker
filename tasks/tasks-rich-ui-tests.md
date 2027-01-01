@@ -84,7 +84,7 @@ An oracle is believed until a person has inspected its finding. Do not relax an 
 
 | Oracle | Found by | What was seen | Status |
 |---|---|---|---|
-| A-20 (Investigate) | `LB06_ViewerMaximum_IsReported` | A machine of 1000 states in a chain does not fit on the screen after a build or a load: about 890 of the 1000 states are outside the graph area. The viewer is at its smallest zoom level, 0.05, so **Fit** cannot show the whole graph either. | Inspected: a real fault. The new behavior is decided (viewer PRD, 25 to 26b) and planned in `tasks-large-graph-fit.md`. The oracle keeps reporting it until that is done. |
+| A-20 (Investigate) | `LB06_ViewerMaximum_IsReported` | A machine of 1000 states in a chain does not fit on the screen after a build or a load: about 890 of the 1000 states are outside the graph area. The viewer is at its smallest zoom level, 0.05, so **Fit** cannot show the whole graph either. | Closed. Inspected: a real fault. The viewer was corrected (viewer PRD, 25 to 26b; `tasks-large-graph-fit.md`), and the oracle checks the new rule. No findings in the full run since. |
 | A-22 (Investigate) | Several simple tests | Steps took 5 to 11.5 seconds. The traces of two of them showed that most of the time was Playwright and its trace recording, so the oracle now measures only how long the page is busy. No findings since. | Closed. The change to the oracle was confirmed by the product owner. |
 
 ## Instructions for Completing Tasks

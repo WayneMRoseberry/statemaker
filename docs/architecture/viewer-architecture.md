@@ -128,6 +128,19 @@ Dagre lays the graph out in rows from the starting state down. Two choices keep 
 
 Rules have no connections, so the Rules view uses a plain grid in file order.
 
+### Fitting the Graph to the Screen
+
+There are two ways to fit, and both are in `viewer.js`:
+
+- **`openView`** runs after every drawing. If the whole graph fits at a zoom of `AUTO_FIT_MIN_ZOOM` (0.25) or more, it shows all of it. If not, it uses that zoom, puts the starting state at the top, and shows the note `graph-size-note`.
+- **`fitToScreen`** runs when the user clicks **Fit**. It always shows the whole graph and hides the note. Cytoscape.js does not zoom out past its `minZoom`, normally `MIN_ZOOM` (0.05), so both ways lower it when the whole graph needs less.
+
+The note is not in the message area, because a message there makes the graph area smaller.
+
+**Far view.** At a zoom below `MIN_ZOOM`, Cytoscape.js draws states and lines thinner than a pixel, and a chain of 1000 states cannot be seen at all. `drawFarView` then draws them again, a few pixels thick, on the canvas `far-view` over the graph. Making them larger with Cytoscape.js styles would also change the size of the graph, and so the fit and saved images. Lines go straight from state to state, because their routes cannot be told apart at that zoom.
+
+The test hook does not report the far view, so the test of it looks at a picture of the page.
+
 ## Logging
 
 The server uses the standard .NET logging, and shows its entries in the console. `Program.CreateApp` lets the viewer's own messages (category `StateMaker.Viewer`) through from Information, and those of ASP.NET from Warning. The viewer's messages are kept out of the Windows event log.

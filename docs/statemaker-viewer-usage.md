@@ -95,7 +95,7 @@ Use **Rules** and **Machine** in the menu bar to switch between the two. The mac
 | Close the details | Click the state again, click an empty area, or click **×** |
 | Zoom | Turn the mouse wheel, or use **+** and **−** |
 | Move around | Drag an empty area |
-| Show the whole graph | Click **Fit** |
+| Show the whole graph, whatever its size | Click **Fit** |
 | Move a state | Drag it |
 
 In the details, text is shown in quotes, so `"5"` is text and `5` is a number. States you have moved go back to their automatic positions when the graph is drawn again with different states.
@@ -144,6 +144,10 @@ You then choose the file name and location. Firefox and Safari do not let a page
 
 The viewer was tried with 528 states and 992 transitions (`samples/large-build.json`). Drawing a new graph of that size takes a second or two; panning and zooming stay smooth. See [Performance](./architecture/viewer-architecture.md#performance) for the measurements.
 
+A new graph is normally fitted to the screen. If it is so large that its states would be too small to recognize, it opens at the starting state instead, and a note in the corner says "Graph is larger than the screen". The same happens after you change the filter or display mode, or switch views. If the filter hides the starting state, the graph opens at its topmost state. The Rules view opens at the first rule.
+
+To see the rest, drag an empty area, zoom out, or click **Fit** to show the whole graph. A very large graph then shows only its shape: states are dots, and a long chain is a single line. Zoom in to see the states again.
+
 Saving a large graph as a JPG can take several seconds, and the page does not respond while it is working. Images are limited to 50 million pixels. If the graph is too large for the scale you chose, the viewer says so before asking for a file name. Choose a smaller scale, use a filter to show fewer states, or save as Mermaid.
 
 ## Troubleshooting
@@ -158,6 +162,7 @@ Saving a large graph as a JPG can take several seconds, and the page does not re
 | "uses the undefined variable" | A rule uses a name that is not in `initialState` and that no rule sets. Check the spelling, including upper and lower case. If you meant text, write it in single quotes: `"'done'"` and not `"done"`. |
 | "The build stopped at the default limit" | Set `maxStates` or `maxDepth` in the build file. See [Build Limits](#build-limits). |
 | "The build stopped at the viewer's maximum" | The viewer builds at most 1000 states. Use `statemaker.console build` for more. |
+| "Graph is larger than the screen" | Part of the graph is off the screen. Drag to move around, or click **Fit** to see all of it. See [Large State Machines](#large-state-machines). |
 | The graph is empty after filtering | Read the message in the graph area. The filter may match no states, or only states that cannot be reached. |
 
 ## Related Documentation
