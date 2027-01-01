@@ -80,22 +80,22 @@ Update the file after completing each sub-task, not just after completing an ent
 - [x] 0.0 Create feature branch
   - [x] 0.1 Create and check out a branch for this feature (`feature/editing-in-viewer` already exists)
 
-- [ ] 1.0 Translate between expressions and the rows, groups and changes of the editors, and describe them in plain words (PRD 4.5, 4.6, 4.7, 7.3)
-  - [ ] 1.1 Define the models. A value has a kind (Text, Number, True/False) and its content; keep a number as text, so that `5` and `5.0` stay different. A condition is a group or advanced text. A group has all/any, not, and a list of rows and groups. A change has a variable and an action: set, copy, calculate or advanced text.
-  - [ ] 1.2 Tests for writing values and names: empty text, `'`, `"`, `\`, line breaks, non-English letters, text that looks like a number; whole, decimal and negative numbers; `true` and `false`; plain names, and names that need brackets (spaces, `-`, a leading digit, words such as `and`, `not` and `true`). Evaluate each result with `ExpressionEvaluator` and check that the original value comes back.
-  - [ ] 1.3 Write values and names in `ExpressionWriter`. Escape `\` first and then `'`. Use the invariant culture for numbers.
-  - [ ] 1.4 Tests for number input: valid whole, decimal and negative numbers; empty, letters, `1,5`, and numbers that are too large. Run one test with a culture that uses a decimal comma.
-  - [ ] 1.5 Check number input, with a message in plain words (PRD 46).
-  - [ ] 1.6 Tests for writing conditions: no rows (`true`); one row; several rows with all and any; nested groups; not on the outer and on a nested group; every comparison; a variable as the value; an empty nested group, which must be refused.
-  - [ ] 1.7 Write conditions. Put brackets around every nested group (PRD 7.1).
-  - [ ] 1.8 Tests for reading conditions: everything that 1.6 writes; older spellings (`=`, `<>`, `and`, `or`, `not`); extra brackets; `a && b || c`; `true` as "Always". These must be refused with a reason: arithmetic, functions, a value on the left, a variable on its own, `null`, and invalid syntax.
-  - [ ] 1.9 Read conditions in `ExpressionReader` with NCalc's parser. Facts about its result: brackets leave no trace, `a && b && c` is nested to the left, `-7` is a "negate" around `7`, and `5.0` is a `Double` with the value 5, which must be written as `5.0` again.
-  - [ ] 1.10 After reading, write the rows, parse the result and compare the two parsed structures. If they differ, use advanced text (PRD 7.1). Ignore the `Id` of identifiers, which is different each time.
-  - [ ] 1.11 Tests for reading and writing changes: every action and every operation; both kinds of second operand; and expressions that must stay advanced text, such as `(a + 1) * 2`.
-  - [ ] 1.12 Read and write changes, with the simplest action that is exact (PRD 41).
-  - [ ] 1.13 Tests for the plain words: every comparison, action and operation; all, any, not and nested groups; "Always"; empty text and spaces at the ends; `_stateId` as "State ID"; advanced text as typed.
-  - [ ] 1.14 Write `ExpressionDescriber` (PRD 35, 48). Nested groups must read without doubt, as in "ui equals alerts, and either step is less than 5 or vha is true".
-  - [ ] 1.15 Test over every valid sample file: each condition that uses only comparisons, AND, OR and NOT opens as rows (PRD 8, metric 4). Reading and writing it gives the same parsed structure.
+- [x] 1.0 Translate between expressions and the rows, groups and changes of the editors, and describe them in plain words (PRD 4.5, 4.6, 4.7, 7.3)
+  - [x] 1.1 Define the models. A value has a kind (Text, Number, True/False) and its content; keep a number as text, so that `5` and `5.0` stay different. A condition is a group or advanced text. A group has all/any, not, and a list of rows and groups. A change has a variable and an action: set, copy, calculate or advanced text.
+  - [x] 1.2 Tests for writing values and names: empty text, `'`, `"`, `\`, line breaks, non-English letters, text that looks like a number; whole, decimal and negative numbers; `true` and `false`; plain names, and names that need brackets (spaces, `-`, a leading digit, words such as `and`, `not` and `true`). Evaluate each result with `ExpressionEvaluator` and check that the original value comes back.
+  - [x] 1.3 Write values and names in `ExpressionWriter`. Escape `\` first and then `'`. Use the invariant culture for numbers.
+  - [x] 1.4 Tests for number input: valid whole, decimal and negative numbers; empty, letters, `1,5`, and numbers that are too large. Run one test with a culture that uses a decimal comma.
+  - [x] 1.5 Check number input, with a message in plain words (PRD 46).
+  - [x] 1.6 Tests for writing conditions: no rows (`true`); one row; several rows with all and any; nested groups; not on the outer and on a nested group; every comparison; a variable as the value; an empty nested group, which must be refused.
+  - [x] 1.7 Write conditions. Put brackets around every nested group (PRD 7.1).
+  - [x] 1.8 Tests for reading conditions: everything that 1.6 writes; older spellings (`=`, `<>`, `and`, `or`, `not`); extra brackets; `a && b || c`; `true` as "Always". These must be refused with a reason: arithmetic, functions, a value on the left, a variable on its own, `null`, and invalid syntax.
+  - [x] 1.9 Read conditions in `ExpressionReader` with NCalc's parser. Facts about its result: brackets leave no trace, `a && b && c` is nested to the left, `-7` is a "negate" around `7`, and `5.0` is a `Double` with the value 5, which must be written as `5.0` again.
+  - [x] 1.10 After reading, write the rows, parse the result and compare the two parsed structures. If they differ, use advanced text (PRD 7.1). Ignore the `Id` of identifiers, which is different each time.
+  - [x] 1.11 Tests for reading and writing changes: every action and every operation; both kinds of second operand; and expressions that must stay advanced text, such as `(a + 1) * 2`.
+  - [x] 1.12 Read and write changes, with the simplest action that is exact (PRD 41).
+  - [x] 1.13 Tests for the plain words: every comparison, action and operation; all, any, not and nested groups; "Always"; empty text and spaces at the ends; `_stateId` as "State ID"; advanced text as typed.
+  - [x] 1.14 Write `ExpressionDescriber` (PRD 35, 48). Nested groups must read without doubt, as in "ui equals alerts, and either step is less than 5 or vha is true".
+  - [x] 1.15 Test over every valid sample file: each condition that uses only comparisons, AND, OR and NOT opens as rows (PRD 8, metric 4). Reading and writing it gives the same parsed structure.
 
 - [ ] 2.0 Edit build files and filters in memory and write them as JSON, without losing anything the user did not edit (PRD 4.2, 4.3, 4.4, 4.8, 73, 7.2)
   - [ ] 2.1 Tests for reading and writing without edits: every valid sample build file and filter gives the same JSON content. Add files with unknown properties at every level, `5.0`, `null`, lists, objects, no `config`, and the same property twice.
@@ -213,3 +213,17 @@ Update the file after completing each sub-task, not just after completing an ent
   - [ ] 10.7 Update `docs/architecture/viewer-architecture.md` (components, endpoints, documents, unsaved changes) and `docs/test/ui-test-design.md` (component tests). Update the descriptions in `README.md` and `docs/README.md` if needed.
   - [ ] 10.8 Mark the "Editing" non-goals in the two earlier PRDs as replaced.
   - [ ] 10.9 Build in Release with `--warnaserror`, and run all tests a last time, including the rich UI tests.
+
+- [ ] 11.0 Fix bugs discovered along the way. Add each bug here when it is found. Finish this task before the last full test run (10.9).
+  - [ ] 11.1 After loading `src/StateMaker.Tests/sampledata/machine_cart_3options_select_buy_2loopback.json` with **Load Model**, the graph is not centered: it goes far off the right side of the screen. Expected: a graph of this size is fitted and centered (usage guide, "Large State Machines").
+    - [ ] 11.1.1 Reproduce it, and find the cause. Note the browser, the window size, and whether another graph or the Rules view was shown before. Start with `renderGraph` and `fitToScreen` in `viewer.js`.
+    - [ ] 11.1.2 Write a UI test that loads this file and checks that every state is inside the graph area and that the graph is centered. See it fail for the expected reason. Find out why the existing checks of the automatic fit did not report this.
+    - [ ] 11.1.3 Fix it, and check that large graphs still open at the starting state.
+  - [ ] 11.2 After clicking states, the borders of the other states become blurry. Seen once, with the machine built from `src/StateMaker.Tests/sampledata/build_5actions_5deep.json` and the filter `filter_state_id_s4.json` from the same folder. Expected: every border stays sharp. In the picture, S0 was just clicked and is sharp; S1 to S5 are blurry, including the filter match S4. Lines and text look sharp.
+
+    ![S0 is selected and sharp. The borders of S1 to S5 are blurry.](images/bug-11.2-blurry-state-borders.png)
+
+    - [ ] 11.2.1 Find steps that reproduce it. The exact clicks are not known: at one point the root state (S0) was clicked. Try several orders of clicks, closing the details panel, zooming, and different zoom levels and display scaling. Note the steps here.
+    - [ ] 11.2.2 Find the cause. An idea that has not been checked: Cytoscape draws unchanged states from saved pictures, and may use one that was made for a smaller zoom, while S0 is drawn again because its style changed.
+    - [ ] 11.2.3 Write a UI test that fails because of it, if the steps can be repeated reliably. The existing checks read places and styles, which are correct here, so the test probably has to look at a picture of the page.
+    - [ ] 11.2.4 Fix it, and check that panning and zooming `samples/large-build.json` stay smooth.
