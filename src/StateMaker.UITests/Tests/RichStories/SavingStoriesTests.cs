@@ -75,6 +75,24 @@ public class SavingStoriesTests : RichUITest
         });
 
     [RichFact]
+    public Task VM08_JpgDialog_StartsAt2xEachTime() =>
+        RunAsync("VM-08: A user who chose another scale gets 2\u00d7 again for the next JPG", async () =>
+        {
+            await OpenMachineJsonAsync();
+            await Save.SaveJpgAsync(1);
+            await Save.OpenMenuAsync();
+            await Save.OpenJpgDialogAsync();
+            await Log.StepAsync("Check that 2\u00d7 is selected", () => Expect(SaveMenu.JpgScaleOption(2)).ToBeCheckedAsync());
+
+            await Save.SelectScaleAsync(3);
+            await Save.CloseJpgDialogAsync();
+            await Save.OpenMenuAsync();
+            await Save.OpenJpgDialogAsync();
+            await Log.StepAsync("Check that 2\u00d7 is selected after a cancelled save too", () => Expect(SaveMenu.JpgScaleOption(2)).ToBeCheckedAsync());
+            await Save.CloseJpgDialogAsync();
+        });
+
+    [RichFact]
     public Task VM08_JpgThatIsTooLarge_IsNotSaved() =>
         RunAsync("VM-08: A user is told to choose a smaller scale when the image would be too large", async () =>
         {

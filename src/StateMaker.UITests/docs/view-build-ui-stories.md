@@ -710,6 +710,11 @@ Feature: Save as JPG or Mermaid
       | 2×    |
       | 3×    |
 
+  Scenario: The scale starts at 2× each time
+    Given I saved a JPG at 1×
+    When I choose Save As, then JPG
+    Then the scale 2× is selected
+
   Scenario: The zoom does not matter
     Given I zoomed in so that some states are off the screen
     When I save as JPG or Mermaid

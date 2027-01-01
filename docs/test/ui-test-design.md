@@ -28,10 +28,15 @@ The point of the separation is that each kind of change has one place. If a butt
 
 | Folder in `src/StateMaker.UITests` | Contents |
 |---|---|
-| `Tests/` | Test classes |
-| `Helpers/` | `ViewerHelper`: what a user does with the viewer. `MachineFile`: a test data file and the facts about it |
-| `PageObjects/` | `ViewerPage`: the main page |
-| `Infrastructure/` | `ViewerUITest`: base class for tests. `StepLog`: step logging. `ViewerHost`: runs the viewer |
+| `Tests/` | Test classes that always run |
+| `Tests/RichStories/` | The [rich UI suite](#the-rich-ui-suite), which runs only when asked for: simple tests for each story, and `WalkTests` |
+| `Tests/Support/` | Tests of the suite's own parts: test data, oracles, walker and reports. They need no browser and always run |
+| `Helpers/` | What a user does (`ViewerHelper`, `FilterHelper`, `GraphHelper`, `SaveHelper`), and test data with the facts about it (`MachineFile`, `BuildFileData`, `FilterFileData`) |
+| `Helpers/Oracles/` | The oracles, and what runs them |
+| `Helpers/Walks/` | The flowcharts, the walker, and a guide for each flowchart |
+| `PageObjects/` | `ViewerPage`: the main page. One class for each other part of the page, such as `FilterDialog` and `GraphArea` |
+| `Infrastructure/` | `ViewerUITest`: base class for tests. `StepLog`: step logging. `ViewerHost`: runs the viewer. Settings, logs and reports of the suite |
+| `docs/` | The [stories document](../../src/StateMaker.UITests/docs/view-build-ui-stories.md), with the stories and flowcharts that the suite tests |
 
 The IDs are in `src/StateMaker.Viewer/UiElementIds.cs`.
 
@@ -196,7 +201,15 @@ dotnet test src/StateMaker.UITests --filter "Suite=RichStories" --logger "consol
 
 The variable lasts until you close the terminal. To remove it sooner in PowerShell, use `Remove-Item Env:STATEMAKER_RICH_UI`.
 
-The tests in `Tests/Support/` check the settings and test data of the suite. They need no browser and always run.
+These variables change the walks. They are optional:
+
+| Variable | Meaning | Default |
+|---|---|---|
+| `STATEMAKER_RICH_UI_WALKS` | How many walks each of the 6 walk tests does | 5 |
+| `STATEMAKER_RICH_UI_STEPS` | The most steps in one walk | 30 |
+| `STATEMAKER_RICH_UI_SEED` | Does one walk with this seed instead. See [Replaying a walk](#replaying-a-walk) | not set |
+
+With the defaults, the suite takes about 13 minutes on a computer with 4 cores and 16 GB of memory, and up to 15 when the computer is busy. Do not start two runs at once: each one uses several browsers, and a computer that is short of memory makes them crash or time out.
 
 ### Watching the browser
 
@@ -230,6 +243,103 @@ powershell -ExecutionPolicy Bypass -File src/StateMaker.UITests/bin/Debug/net9.0
 ```
 
 In CI, the traces are in the `ui-test-results` artifact.
+
+## The Rich UI Suite
+
+The suite has two kinds of test:
+
+- **Simple tests** check one story each, with exact values. Their names start with the ID of the story, such as `VM03` or `LB06`.
+- **Walks** go through the flowcharts of the stories document at random, and choose their files at random too. They have no checks of their own.
+
+In both, **oracles** look for problems after every step and at the end of the test. An oracle is a rule that must hold whatever the user did, such as "the drawn graph has the same states as the server's graph". The [PRD](../../tasks/prd-rich-ui-tests.md#5-proposed-oracles) lists them: `A-` oracles run after each step, `E-` oracles at the end, and `S-` oracles only in some situations, such as a save.
+
+```mermaid
+flowchart TD
+    W["Walk or simple test"] -->|does a step| H["Helper"]
+    H --> S["UserSteps"]
+    S -->|after each step| R["OracleRunner"]
+    R -->|one snapshot of page, server and logs| O["Oracles"]
+    O -->|findings| B["RichUITest<br/>decides the result"]
+```
+
+### Oracles and the rule about assertions
+
+Helpers contain no assertions, and oracles are helpers. An oracle only *returns* what it finds. The base class `RichUITest` decides what a finding does to the test:
+
+| Level | Meaning | Result of the test |
+|---|---|---|
+| Fail | The viewer is wrong | The test stops and fails |
+| Investigate | Something looks wrong, and a person must decide | The test goes on, and passes with a message such as `PASSED WITH 2 FINDINGS TO INVESTIGATE` |
+
+**Believe an oracle until a person has looked at its finding.** Do not change an oracle to make a finding go away.
+
+### Reading the reports
+
+Each run writes a folder `ui-findings`, next to the test DLL, and replaces the one from the run before. Start with `summary.md`. It has:
+
+- How many tests finished and failed
+- All findings, by oracle, with Fail before Investigate
+- Tests that failed because of their own checks, without a Fail finding
+- The coverage of each flowchart: how many of its arrows the walks took, and which they did not. Walks are random, so low coverage is not a fault
+
+The summary links to one file for each test, such as `WalkTests.SaveWalk-3.md`. For each finding, it gives what was expected and seen, the steps that led to it, and the log entries of the viewer and the browser. It also has the path of the [trace](#looking-at-a-trace), the seed, and the commands that replay the test. The number in the file name counts the order in which the walks ran. It can differ from the number in the name of the test.
+
+### Replaying a walk
+
+Every walk logs its seed. The same seed gives the same steps with the same files:
+
+```powershell
+$env:STATEMAKER_RICH_UI = "1"
+$env:STATEMAKER_RICH_UI_SEED = "1894295477"
+dotnet test src/StateMaker.UITests --filter "FullyQualifiedName~WalkTests.SessionWalk"
+```
+
+- Use the same walk test as before. The seed means something else in another one.
+- If the run used another number of steps, set `STATEMAKER_RICH_UI_STEPS` too. The command in the report includes it.
+- A seed is valid only for the same version of the tests. A change to the walks, the flowcharts or the test files can change what it does.
+- Remove the variable afterwards, with `Remove-Item Env:STATEMAKER_RICH_UI_SEED`. While it is set, each walk test does only this one walk.
+
+In the log, each step of a walk starts with its place in the flowcharts. `C3/A6` is node `A6` of flowchart `C3`.
+
+### Adding an oracle
+
+1. Choose when it runs. A `StepOracle` runs after each step and only looks at what was read. An `EndOracle` runs once, and may use the viewer.
+2. Add it to the class for its subject in `Helpers/Oracles/`, with an ID, a level, and the rule in one sentence. Start with the level Investigate if you are not sure that the rule always holds.
+3. Say when it applies. For a step oracle, this is a condition on the step. For an end oracle, it is the reason why it is skipped, or `null`.
+4. Return a `Violation` with what was expected and seen for each problem. Do not assert.
+5. Add it to `OracleList.All`. No test has to change. End oracles run in the order of the list.
+6. Add a good and a bad example to `OracleTests`, and the rule to the table in the PRD.
+
+A step oracle must not change the viewer that is being tested, or the walk would go on from another place. If it needs another mode or another build, use the second viewer, `c.Other`. An end oracle that changes what is loaded must come after those that need it.
+
+Work out expected values without the product code where you can. An oracle that gets both sides from the product cannot see a fault that is in both.
+
+```csharp
+public static StepOracle OneStart { get; } = new("A-07", FindingLevel.Fail,
+    "At most one state is drawn as the start, and it is the machine's starting state.",
+    _ => true,
+    c =>
+    {
+        // A filter can hide the starting state. Then nothing is drawn as the start.
+        var start = c.IsRulesView ? null : c.Session.Machine?.StartingStateId;
+        string[] expected = start is not null && c.Drawn.FindState(start) is not null ? [start] : [];
+        return Compare.ToViolations(expected.Length == 0 ? "No state is drawn as the start" : $"Only {start} is drawn as the start",
+            Compare.Items("start", expected, c.Drawn.Nodes.Where(n => n.IsStart).Select(n => n.Id)));
+    });
+```
+
+### Changing a flowchart
+
+The flowcharts are in the stories document, as Mermaid, and in `Helpers/Walks/Flowcharts.cs`. `FlowchartTests` fails when they differ.
+
+1. Change the flowchart in the stories document.
+2. Make the same change in `Flowcharts.cs`.
+3. Change the guide of the flowchart, such as `FilterGuide`:
+   - `GetAction` and `GetArrowAction` say what the user does at a node, or on an arrow.
+   - `IsPossible` says whether an arrow can be taken now. For a decision that the viewer makes, work out the outcome from the session record and the test data. Do not read it from the page, or a fault would send the walk down the wrong path without a finding.
+4. Run `Tests/Support/`, and then the walk several times. Look at the coverage for arrows that are never taken.
+
+Take every random choice from `Tools.Random`, and put the choices in a fixed order first. Otherwise a seed does not give the same walk again.
 
 ## Adding a Test
 

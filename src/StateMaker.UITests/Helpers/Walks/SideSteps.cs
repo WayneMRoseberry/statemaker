@@ -46,8 +46,7 @@ public sealed class SideSteps
     public Task HideAllStatesAsync()
     {
         var machine = _tools.Session.Machine ?? throw new InvalidOperationException("There is no machine to filter.");
-        var modes = _tools.Session.Filter is null ? []
-            : Enum.GetValues<ViewMode>().Where(m => !FilterGuide.HasVisibleStates(_tools.Session.After(UserAction.SetMode(m)))).ToList();
+        var modes = FilterGuide.FindModesWithoutStates(_tools.Session);
         return modes.Count > 0 ? _tools.Filter.SetModeAsync(Pick(modes))
             : _tools.Filter.LoadFilterAsync(_tools.Files.PickFilterWithoutMatches(machine));
     }

@@ -114,7 +114,7 @@ public static class EndOracles
             ]);
         });
 
-    public static EndOracle JpgImages { get; } = new("S-14", FindingLevel.Investigate,
+    public static EndOracle JpgImages { get; } = new("S-14", FindingLevel.Fail,
         "A JPG opens as an image, is not blank, and is about twice as wide and high at 2\u00d7 as at 1\u00d7.",
         c => c.SavedJpgs.Count == 0 ? "no JPG was saved" : null,
         async c =>

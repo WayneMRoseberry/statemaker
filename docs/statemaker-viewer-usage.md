@@ -134,7 +134,7 @@ Good to know:
   - **Full Machine** ignores the filter and leaves out the attributes it added.
   - **Visible states only** saves what is on screen, with those attributes. `-filtered` is added to the suggested file name.
 - **Mermaid** saves a Mermaid flowchart (`.mmd`) with the state IDs, the rule names, and the matching states in red and bold. States have rounded ends, because Mermaid cannot draw true ovals.
-- **JPG** first asks for a scale. A larger scale gives a sharper and larger image. States you have moved are saved where you put them.
+- **JPG** first asks for a scale, which is 2× each time unless you choose another. A larger scale gives a sharper and larger image. States you have moved are saved where you put them.
 
 Mermaid and JPG save the whole visible graph, whatever the zoom. When the filter hides every state, only the full machine can be saved. A machine built from `my-build.json` is saved as `my-build-machine`, so that it does not replace the build file.
 

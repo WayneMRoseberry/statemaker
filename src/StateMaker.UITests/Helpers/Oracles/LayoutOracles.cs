@@ -38,7 +38,7 @@ public static partial class LayoutOracles
                 .Select(found => new Violation($"No \"{found.Value}\" on the page", $"\"{found.Around}\""));
         });
 
-    public static StepOracle GraphFitsOrOpensAtStart { get; } = new("A-20", FindingLevel.Investigate,
+    public static StepOracle GraphFitsOrOpensAtStart { get; } = new("A-20", FindingLevel.Fail,
         "After Fit, the whole graph is on screen. After a step that shows a new graph or look, it is too, unless it is"
             + " too large for that. Then the view is at its beginning, with a note.",
         c => c.IsFitted,
@@ -111,7 +111,7 @@ public static partial class LayoutOracles
         n.X - n.Width / 2 >= area.X - Tolerance && n.X + n.Width / 2 <= area.X + area.Width + Tolerance
         && n.Y - n.Height / 2 >= area.Y - Tolerance && n.Y + n.Height / 2 <= area.Y + area.Height + Tolerance;
 
-    public static StepOracle NoOverlaps { get; } = new("A-21", FindingLevel.Investigate,
+    public static StepOracle NoOverlaps { get; } = new("A-21", FindingLevel.Fail,
         "After an automatic layout, no two states or rules overlap.",
         c => c.IsArranged,
         c =>

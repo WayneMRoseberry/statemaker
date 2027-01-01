@@ -5,8 +5,14 @@ namespace StateMaker.UITests.Helpers.Walks;
 /// <summary>Walks flowchart C3: loads, replaces and clears filters, and changes the display mode.</summary>
 public sealed class FilterGuide : WalkGuide
 {
+    private const int HidesAllOneIn = 4;
+
     // What is selected in the open dialog. It counts only after Apply.
     private ViewMode _selectedMode;
+
+    // Whether the walk is hiding all states, to see what the viewer says then. That takes a few
+    // particular choices, which would rarely follow each other by chance.
+    private bool _isHidingAll;
 
     public FilterGuide(IWalkTools tools) : base(tools)
     {
@@ -17,6 +23,8 @@ public sealed class FilterGuide : WalkGuide
     public override bool IsPossible(FlowchartArrow arrow)
     {
         ArgumentNullException.ThrowIfNull(arrow);
+        if (_isHidingAll && !LeadsToHidingAll(arrow))
+            return false;
         return (arrow.From, arrow.To) switch
         {
             ("D1", "A2") => Session.Filter is null,
@@ -25,6 +33,25 @@ public sealed class FilterGuide : WalkGuide
             ("D3", _) => !Session.MustBeRefused,
             ("D7", "C5") => HasVisibleStates(Session),
             ("D7", _) => !HasVisibleStates(Session),
+            _ => true,
+        };
+    }
+
+    public override void OnTaken(FlowchartArrow arrow) => _isHidingAll &= arrow?.From != "D7";
+
+    private bool LeadsToHidingAll(FlowchartArrow arrow)
+    {
+        var modes = FindModesWithoutStates(Session);
+        return (arrow.From, arrow.To) switch
+        {
+            ("D1", "D2") => modes.Count == 0,
+            ("D1", "D4") => modes.Count > 0,
+            ("D2", _) => arrow.To == "A2",
+            ("C3", _) => arrow.To == "D4",
+            ("D4", "A5") => modes.Contains(ViewMode.ShowOnlyAllPaths),
+            ("D4", "A6") => modes.Contains(ViewMode.Hide),
+            ("D4", _) => false,
+            ("D6", _) => arrow.To == "D7",
             _ => true,
         };
     }
@@ -53,12 +80,14 @@ public sealed class FilterGuide : WalkGuide
     {
         await Tools.Filter.OpenAsync();
         _selectedMode = Session.Mode;
+        _isHidingAll = HasVisibleStates(Session) && Tools.Random.Next(HidesAllOneIn) == 0;
     }
 
     private async Task ChooseFileAsync()
     {
         var machine = Session.Machine ?? throw new InvalidOperationException("The Filter walk needs a machine.");
-        await Tools.Filter.ChooseFileInDialogAsync(Tools.Files.PickFilter(machine), machine);
+        var filter = _isHidingAll ? Tools.Files.PickFilterWithoutMatches(machine) : Tools.Files.PickFilter(machine);
+        await Tools.Filter.ChooseFileInDialogAsync(filter, machine);
         // The dialog shows the mode that the new filter got.
         _selectedMode = Session.Mode;
     }
@@ -85,6 +114,14 @@ public sealed class FilterGuide : WalkGuide
         return session.Mode == ViewMode.Hide
             ? matches.Count < machine.States.Count
             : FindReachable(machine).Overlaps(matches);
+    }
+
+    /// <summary>The modes in which the loaded filter leaves nothing on screen. Empty without a filter.</summary>
+    public static IReadOnlyList<ViewMode> FindModesWithoutStates(SessionRecord session)
+    {
+        ArgumentNullException.ThrowIfNull(session);
+        return session.Filter is null ? []
+            : Enum.GetValues<ViewMode>().Where(m => !HasVisibleStates(session.After(UserAction.SetMode(m)))).ToList();
     }
 
     private static HashSet<string> FindReachable(MachineContent machine)

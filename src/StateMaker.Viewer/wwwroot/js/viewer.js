@@ -1031,6 +1031,8 @@
 
   function openJpgDialog() {
     setSaveMenuOpen(false);
+    // Each save starts with the default, and not with the scale of the one before.
+    document.querySelector('#jpg-scale input[value="2"]').checked = true;
     document.getElementById('jpg-message').hidden = true;
     document.getElementById('jpg-dialog').showModal();
   }

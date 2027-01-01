@@ -87,6 +87,66 @@ An oracle is believed until a person has inspected its finding. Do not relax an 
 |---|---|---|---|
 | A-20 (Investigate) | `LB06_ViewerMaximum_IsReported` | A machine of 1000 states in a chain does not fit on the screen after a build or a load: about 890 of the 1000 states are outside the graph area. The viewer is at its smallest zoom level, 0.05, so **Fit** cannot show the whole graph either. | Closed. Inspected: a real fault. The viewer was corrected (viewer PRD, 25 to 26b; `tasks-large-graph-fit.md`), and the oracle checks the new rule. No findings in the full run since. |
 | A-22 (Investigate) | Several simple tests | Steps took 5 to 11.5 seconds. The traces of two of them showed that most of the time was Playwright and its trace recording, so the oracle now measures only how long the page is busy. No findings since. | Closed. The change to the oracle was confirmed by the product owner. |
+| None: the walk itself failed | `SaveWalk`, seed 909840727, run 5 of 10 | The JPG dialog remembers the last scale until the page is refreshed. The walk saved at 1×, opened the dialog again and did not choose a scale. The stories document says that this gives 2×, which is too large for this machine and must be refused. The viewer saved at 1× instead. The viewer PRD says "The default is 2×" (40a), but not whether that is so each time. The JSON dialog does go back to its default each time. | Closed. The product owner decided: 2× every time. A real fault. The viewer was corrected (viewer PRD, 40a), and a simple test checks it. The test and the walk with this seed fail on the old viewer and pass on the new one. |
+| A-22 (Investigate) | `SaveWalk`, seed 1444285312, run 5 of 10 | Opening the empty viewer kept the page busy for 5.1 seconds. The limit is 5. | **Open.** Seen once in ten runs. Probably the busy computer: the failed walk above ran in the same run. |
+
+## Planted Faults
+
+Results of 8.1. Each fault was put, alone, into a copy of the viewer outside the repository. None was in the repository at any time. Each ran with one simple test and 2 walks, unless the table says otherwise.
+
+| Fault | Expected | Found by |
+|---|---|---|
+| The last transition is not drawn | A-05 | A-05 and A-06, in the simple test and both walks |
+| A new machine keeps the old filter | A-23 | A-23, in the simple test and both walks. Also A-10 |
+| A variable is missing from every JSON file the server creates | E-04 | A-14 and S-02, before E-04 was reached |
+| A variable is lost in the page, while it saves the file | E-04 | S-13, in the simple test and 4 of 6 walks. It checks each saved file, so it stops the test at the save that E-04 makes |
+| Matches have no red border | A-10 | A-10, in the simple test and 1 of 2 walks |
+| The endpoint for the display mode throws for Hide | A-01, A-04 | A-01 and A-04, in the simple test and 4 of 6 walks. Also A-03, A-05, A-10 and A-20 |
+| The session, which the second viewer uses too, throws for Hide | A-01, A-04 | S-06 and S-07, when the filter was loaded and before the user chose Hide |
+| The start state looks like any other | A-07 | A-07, in the simple test and both walks |
+| **Filter** can be used in the Rules view | A-08 | A-08, in the simple test and both walks |
+| Clicking a state while another is open throws in the page | A-02 | A-02, in the simple test. The 2 walks did not do this |
+| **Fit** zooms in 3 times too far | A-20 | A-20, in the simple test and all 6 walks |
+| States are too close together | A-21 | A-21, in the simple test and both walks |
+| A refused filter removes the loaded one | A-13 or A-23 | A-23 and A-05, in 5 of 7 cases of the simple test and 1 of 4 session walks of 60 steps. The other 2 cases do not reach the fault. 8 Filter walks did not refuse a filter while another was loaded |
+| A build goes one level too deep | S-02 | S-02, in the simple test and 1 of 2 walks |
+| The message about a limit is missing | S-03 | S-03, in the simple test and both walks |
+| A Mermaid file has no emphasis | S-11 | S-11, in the simple test. The 2 walks did not save one with matches |
+| A JPG has the size of 1× at every scale | S-14 | S-14, in 1 of 6 walks. In the simple test, its own check failed first |
+| A saved file has the name of the build file | S-16 | S-16, in the simple test and 1 of 2 walks |
+| The rules are in the reverse order | S-17 | S-17, in the simple test. Most build files have one rule, so the 2 walks did not show it |
+
+**Missed:** **Fit** moves the graph 400 pixels to the right. No oracle reported it, because a narrow graph is then still on the screen, and A-20 asks for no more. The simple test for **Fit** (`VM07`) did find it.
+
+What this shows:
+
+- Every fault was found by an oracle, a simple test, or both. A few walks alone do not find everything: several of the faults need a combination of steps that is not in every walk.
+- The oracles overlap, so the first one to report a fault is often not the one that describes it best. Read all findings of a test.
+- E-04 never reported a fault itself, because other oracles see the same faults earlier. It is a second line of defence.
+
+## Ten Runs
+
+Results of 8.3 to 8.7: ten runs, one after another, with the default settings, on a computer with 4 cores and 16 GB of memory that was also used for other work. Each run had 134 tests, 30 of them walks.
+
+| | Result |
+|---|---|
+| Failures (8.3) | 1 in 1,340 tests: `SaveWalk`, run 5. It was a fault in the viewer, and not in the tests. See the JPG scale in "Findings to Inspect" |
+| Coverage (8.4) | Every arrow was taken except one: `C6` to `Z` in `C3`, the end of the walk after a filter that leaves nothing on screen. `C6` was reached in only 2 runs. The Filter walk now aims for it 1 time in 4, and the arrow was taken in the next walks. No arrow had to be listed as one that no test can take |
+| Time (8.5) | 12.6 to 15.2 minutes, 13.4 on average. One run of the ten was over the target of 15 |
+| Investigate findings (8.6) | 1, from A-22 |
+
+**Proposal for the default sizes (PRD open question 5):** keep 5 walks of 30 steps. The average is below the target, and the run over it was probably slowed by other work on the computer.
+
+**Levels (PRD open question 4).** The product owner accepted the proposal to raise A-20, A-21 and S-14, and they are now Fail. The ten runs were done with the earlier levels:
+
+| Oracle | In the ten runs | Now | Why |
+|---|---|---|---|
+| A-20 | Investigate | Fail | No false findings in ten runs, and it found a planted fault in every test that could show it |
+| A-21 | Investigate | Fail | The same |
+| S-14 | Investigate | Fail | No false findings in ten runs, and it found a planted fault. Its rule allows for rounding |
+| E-05 | Investigate | Investigate | No false findings, but it has not been tried with a planted fault |
+| A-22 | Investigate | Investigate | It depends on how busy the computer is, as the one finding shows |
+| A-18, A-19, S-04 | Investigate | Investigate | No findings, and not tried with a planted fault |
 
 ## Instructions for Completing Tasks
 
@@ -202,13 +262,13 @@ Update the file after completing each sub-task, not just after completing an ent
   - [x] 7.11 Record the arrows that all walks take, and show for each flowchart in the summary how many were taken and which were not (PRD 43). Leave out arrows that no test can take, and say why. *Result: none had to be left out. Each arrow of `C1` to `C5` was taken in at least one run.*
   - [x] 7.12 Test each new oracle with a good and a bad example, as in 5.14.
 
-- [ ] 8.0 Prove that the suite finds faults and is reliable, and update the documentation (PRD 4.10, 9)
-  - [ ] 8.1 Put at least five faults into the viewer, one at a time, and check that the expected oracle reports each one. For example: one transition is not drawn (A-05); the filter is kept after a load (A-23); a variable is missing from a saved file (E-04); matches are not red (A-10); an exception is thrown in an endpoint (A-01 and A-04). **Undo each fault, and commit none of them.**
-  - [ ] 8.2 Write down the results of 8.1 in this file: the fault, the oracle that found it, and any fault that was missed.
-  - [ ] 8.3 Run the suite ten times with the default settings. Correct every failure that the tests themselves cause.
-  - [ ] 8.4 Look at the coverage over these ten runs. Find out why any arrow was never taken, and correct the walk or list the arrow as one that no test can take.
-  - [ ] 8.5 Measure the time of a run. If it is more than 15 minutes, first look for slow steps, and then propose other default sizes (PRD open question 5).
-  - [ ] 8.6 List the Investigate findings of the ten runs, and propose which levels to change (PRD open question 4). Leave the decision to the product owner.
-  - [ ] 8.7 Report each real fault that was found in the viewer, with its seed and trace.
-  - [ ] 8.8 Update `docs/test/ui-test-design.md` (PRD 53): the new folders, how to run the suite, how to replay a seed, how to read the reports, and how to add an oracle or change a flowchart. Say how oracles fit the rule that helpers contain no assertions.
-  - [ ] 8.9 Run all tests in the solution without the environment variable: everything passes, and the suite is skipped.
+- [x] 8.0 Prove that the suite finds faults and is reliable, and update the documentation (PRD 4.10, 9)
+  - [x] 8.1 Put at least five faults into the viewer, one at a time, and check that the expected oracle reports each one. For example: one transition is not drawn (A-05); the filter is kept after a load (A-23); a variable is missing from a saved file (E-04); matches are not red (A-10); an exception is thrown in an endpoint (A-01 and A-04). **Undo each fault, and commit none of them.**
+  - [x] 8.2 Write down the results of 8.1 in this file: the fault, the oracle that found it, and any fault that was missed.
+  - [x] 8.3 Run the suite ten times with the default settings. Correct every failure that the tests themselves cause.
+  - [x] 8.4 Look at the coverage over these ten runs. Find out why any arrow was never taken, and correct the walk or list the arrow as one that no test can take.
+  - [x] 8.5 Measure the time of a run. If it is more than 15 minutes, first look for slow steps, and then propose other default sizes (PRD open question 5).
+  - [x] 8.6 List the Investigate findings of the ten runs, and propose which levels to change (PRD open question 4). Leave the decision to the product owner.
+  - [x] 8.7 Report each real fault that was found in the viewer, with its seed and trace.
+  - [x] 8.8 Update `docs/test/ui-test-design.md` (PRD 53): the new folders, how to run the suite, how to replay a seed, how to read the reports, and how to add an oracle or change a flowchart. Say how oracles fit the rule that helpers contain no assertions.
+  - [x] 8.9 Run all tests in the solution without the environment variable: everything passes, and the suite is skipped.

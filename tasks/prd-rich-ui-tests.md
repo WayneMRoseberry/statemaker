@@ -218,8 +218,8 @@ In these tables, "machine" means the whole loaded machine, and "visible" means w
 | A-17 | The page becomes idle within 30 seconds, and "Building…" does not stay on screen | Fail |
 | A-18 | The viewer log has no Warning, except for a step that used an input that must be refused | Investigate |
 | A-19 | No text on the page contains `undefined`, `NaN` or `[object Object]`, unless the loaded file does | Investigate |
-| A-20 | After **Fit**, the whole graph is on screen. After a load, a build, a switch of view or a change of filter or display mode, it is too, unless it would fit only at a zoom below 0.25. Then the zoom is 0.25, the start state is on screen (or the topmost visible state, or the first rule), and the note "Graph is larger than the screen" is shown | Investigate |
-| A-21 | After an automatic layout, no two states or rules overlap | Investigate |
+| A-20 | After **Fit**, the whole graph is on screen. After a load, a build, a switch of view or a change of filter or display mode, it is too, unless it would fit only at a zoom below 0.25. Then the zoom is 0.25, the start state is on screen (or the topmost visible state, or the first rule), and the note "Graph is larger than the screen" is shown | Fail |
+| A-21 | After an automatic layout, no two states or rules overlap | Fail |
 | A-22 | A step that does not build takes less than 5 seconds for a machine of up to 100 states | Investigate |
 | A-23 | The loaded file, filter, display mode and active view shown on the page are the ones that the actions so far should give. For example, no filter is loaded after a new machine is loaded | Fail |
 
@@ -255,7 +255,7 @@ E-04 implements the rule from the requirements: *any machine built from a build 
 | S-11 | A Mermaid file has exactly the visible states and transitions, and emphasizes the same states as the screen | A Mermaid save | Fail |
 | S-12 | A file of visible states, when loaded, shows exactly the states and transitions that were visible | A JSON save of visible states | Fail |
 | S-13 | Zooming and panning do not change what a Mermaid or JSON file contains | A save | Fail |
-| S-14 | A JPG opens as an image, is not blank, and is about twice as wide and high at 2× as at 1× | A JPG save | Investigate |
+| S-14 | A JPG opens as an image, is not blank, and is about twice as wide and high at 2× as at 1× | A JPG save | Fail |
 | S-15 | Saving, or cancelling a save, changes nothing on screen | A save | Fail |
 | S-16 | The suggested name of a file saved from a built machine is never the name of its build file | A save of a built machine | Fail |
 | S-17 | The Rules view has one rectangle per rule, in file order, with the text exactly as in the file | A build file | Fail |
@@ -286,7 +286,7 @@ C3 Filter walk, seed 48213
   C3/A6: Hide the matching states
   C3/D6: Apply
   Check the oracles
-    - INVESTIGATE A-20: 1 of 8 states is outside the graph area
+    - INVESTIGATE A-22: the page was busy for 5.1 seconds, and the limit is 5
   ...
 PASSED WITH 1 FINDING TO INVESTIGATE
 Replay with:
@@ -346,7 +346,7 @@ answer: a build rule that uses an undefined variable should be reported on load 
 answer: yes - the viewer is a web application, so the console would only be visible to operations
 
 4. **Are the levels in section 5 right?** The levels are a proposal. The ones to look at first are A-20, A-21 and E-05, which could become Fail once they have proven reliable.
-answer: deferring answer for now
+answer: raise A-20, A-21 and S-14 to Fail. The others keep their levels. *(Done: section 5, after the ten runs in `tasks-rich-ui-tests.md`.)*
 
 5. **Are the default sizes right?** 5 walks of up to 30 steps for each of the 6 walk tests is an estimate. It should be checked against the 15-minute target once the first walks run.
 answer: deferring answer for now
