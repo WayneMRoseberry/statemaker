@@ -19,6 +19,14 @@ internal static class EditingEndpoints
             return session.GetGraph();
         });
 
+        app.MapGet("/api/build-file/json", () =>
+            Run(logger, "create build file", () => session.BuildFileName, () =>
+                JsonFile(session.BuildFileName, session.CreateBuildFileJson())));
+        app.MapPost("/api/build-file/saved", (LoadFileRequest request) =>
+            RecordSave(session, logger, "record saved build file", () => session.BuildFileName, request,
+                file => session.RecordBuildFileSave(file.FileName, file.Content),
+                graph => ViewerLog.BuildFileSaved(logger, graph.BuildFile?.FileName, graph.BuildFile?.Rules.Count ?? 0)));
+
         MapRules(app, session, logger);
         MapVariables(app, session, logger);
         MapFilters(app, session, logger);
@@ -108,9 +116,13 @@ internal static class EditingEndpoints
                 {
                     var (fileName, content) = session.CreateFilterJson(request.IsNew, rules);
                     ViewerLog.FilterFileCreated(logger, fileName, rules.Count);
-                    return Results.File(Encoding.UTF8.GetBytes(content), "application/json; charset=utf-8", fileName);
+                    return JsonFile(fileName, content);
                 })
                 : Missing(logger, "create filter file", "rules"));
+        app.MapPost("/api/filter/saved", (LoadFileRequest request) =>
+            RecordSave(session, logger, "record saved filter", () => session.FilterFileName, request,
+                session.RecordFilterSave,
+                graph => ViewerLog.FilterSaved(logger, graph.FilterFileName, graph.FilterRules?.Count ?? 0)));
         app.MapPost("/api/filter/keep", (KeepFilterRequest request) =>
         {
             if (request.Keep is not { } keep)
@@ -127,6 +139,10 @@ internal static class EditingEndpoints
         if (request.Rules is not { } rules)
             return Missing(logger, Operation, "rules");
 
+        var saved = ToSavedFile(request.Saved);
+        if (request.Saved is not null && saved is null)
+            return Missing(logger, Operation, SavedFileParts);
+
         ViewMode? mode = null;
         if (request.Mode is not null)
         {
@@ -137,7 +153,7 @@ internal static class EditingEndpoints
 
         return Run(logger, Operation, () => FilterName(session, request), () =>
         {
-            session.ApplyFilter(request.IsNew, rules, mode);
+            session.ApplyFilter(request.IsNew, rules, mode, saved);
             var graph = session.GetGraph();
             ViewerLog.FilterApplied(logger, graph.FilterFileName, rules.Count, graph.Mode);
             return Results.Ok(graph);
@@ -146,6 +162,26 @@ internal static class EditingEndpoints
 
     private static string? FilterName(ViewerSession session, EditFilterRequest request) =>
         request.IsNew ? ViewerSession.NewFilterFileName : session.FilterFileName;
+
+    private const string SavedFileParts = "a file name and its content";
+
+    private static SavedContent? ToSavedFile(LoadFileRequest? request) =>
+        request is { FileName: { Length: > 0 } fileName, Content: { } content } ? new SavedContent(fileName, content) : null;
+
+    private static IResult RecordSave(ViewerSession session, ILogger logger, string operation, Func<string?> getFileName,
+        LoadFileRequest request, Action<SavedContent> record, Action<GraphDto> logSaved) =>
+        ToSavedFile(request) is not { } file
+            ? Missing(logger, operation, SavedFileParts)
+            : Run(logger, operation, getFileName, () =>
+            {
+                record(file);
+                var graph = session.GetGraph();
+                logSaved(graph);
+                return Results.Ok(graph);
+            });
+
+    private static IResult JsonFile(string? fileName, string content) =>
+        Results.File(Encoding.UTF8.GetBytes(content), "application/json; charset=utf-8", fileName);
 
     private static IResult Edit(ViewerSession session, ILogger logger, string operation, Action edit) =>
         Run(logger, operation, () => session.BuildFileName, () =>

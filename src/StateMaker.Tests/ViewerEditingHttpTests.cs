@@ -461,6 +461,93 @@ public sealed class ViewerEditingHttpTests : IAsyncLifetime
         Assert.DoesNotContain(log, entry => entry.Message.Contains(Secret, StringComparison.Ordinal));
     }
 
+    // Saving
+
+    private async Task<string> BuildFileJson()
+    {
+        using var response = await _client!.GetAsync(new Uri("/api/build-file/json", UriKind.Relative));
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.Equal("application/json", response.Content.Headers.ContentType!.MediaType);
+        var bytes = await response.Content.ReadAsByteArrayAsync();
+        Assert.Equal((byte)'{', bytes[0]); // No byte order mark.
+        return Encoding.UTF8.GetString(bytes);
+    }
+
+    private static string Saved(string name, string content) =>
+        JsonSerializer.Serialize(new { fileName = name, content });
+
+    [Fact]
+    public async Task SavedBuildFile_IsRecordedWithItsNameAndContent()
+    {
+        DocumentTestHelpers.AssertContent(BuildJson, await BuildFileJson());
+        Assert.True((await Succeeds("build-file/rules/delete", """{"position":0}""")).HasUnsavedBuildChanges);
+        var content = await BuildFileJson();
+
+        var graph = await Succeeds("build-file/saved", Saved("mine.json", content));
+
+        Assert.Equal("mine.json", graph.BuildFile!.FileName);
+        Assert.False(graph.HasUnsavedBuildChanges);
+    }
+
+    [Fact]
+    public async Task BuildFileJson_WithoutABuildFile_IsRefused()
+    {
+        _session.LoadModelFromJson("m.json", """{"startingStateId":"S0","states":{"S0":{}},"transitions":[]}""");
+
+        using var response = await _client!.GetAsync(new Uri("/api/build-file/json", UriKind.Relative));
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        await IsRefused("build-file/saved", Saved("mine.json", "{}"));
+    }
+
+    [Fact]
+    public async Task SavedFilter_IsRecordedAtOnceOrWhenItIsApplied()
+    {
+        await Succeeds("build");
+        await IsRefused("filter/saved", Saved("mine.json", "{}"));
+        var request = $$"""{"isNew":true,"rules":[{{FilterRule}}]}""";
+        Assert.True((await Succeeds("filter/apply", request)).HasUnsavedFilterChanges);
+        var (_, content) = await Post("filter/json", request);
+
+        var graph = await Succeeds("filter/saved", Saved("mine.json", content));
+        Assert.Equal(("mine.json", false), (graph.FilterFileName, graph.HasUnsavedFilterChanges));
+
+        graph = await Succeeds("filter/apply", $$"""{"isNew":true,"rules":[{{FilterRule}}],"saved":{{Saved("new.json", content)}}}""");
+        Assert.Equal(("new.json", false), (graph.FilterFileName, graph.HasUnsavedFilterChanges));
+    }
+
+    [Theory]
+    [InlineData("{}")]
+    [InlineData("""{"fileName":"mine.json"}""")]
+    [InlineData("""{"fileName":"","content":"{}"}""")]
+    public async Task IncompleteSave_IsRefused(string json)
+    {
+        await Succeeds("build");
+        await Succeeds("filter/apply", """{"isNew":true,"rules":[]}""");
+
+        await IsRefused("build-file/saved", json);
+        await IsRefused("filter/saved", json);
+        await IsRefused("filter/apply", $$"""{"rules":[],"saved":{{json}}}""");
+    }
+
+    [Fact]
+    public async Task Saves_AreLoggedWithNamesAndCountsOnly()
+    {
+        await Succeeds("build");
+        await Succeeds("filter/apply", $$"""{"isNew":true,"rules":[{{FilterRule}}]}""");
+        _log.Clear();
+
+        await Succeeds("build-file/saved", Saved("mine.json", await BuildFileJson()));
+        await Succeeds("filter/saved", Saved("f.json", Secret));
+
+        Assert.Equal(
+            [
+                (Level.Information, "Saved build file 'mine.json' with 2 rules."),
+                (Level.Information, "Saved filter 'f.json' with 1 rules."),
+            ],
+            _log);
+    }
+
     private sealed class Provider(ConcurrentQueue<(Level, string)> log) : ILoggerProvider, ILogger
     {
         public ILogger CreateLogger(string categoryName) => this;

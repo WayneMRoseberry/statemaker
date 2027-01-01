@@ -30,7 +30,7 @@ New file names are suggestions.
 ### Tests
 
 - `src/StateMaker.Tests/Editing/*Tests.cs` - New. One class for each class in `Editing/`.
-- `src/StateMaker.Tests/ViewerBuildEditingTests.cs`, `ViewerFilterEditingTests.cs` - New. Editing with `ViewerSession`.
+- `src/StateMaker.Tests/ViewerBuildEditingTests.cs`, `ViewerFilterEditingTests.cs`, `ViewerUnsavedChangesTests.cs` - New. Editing with `ViewerSession`.
 - `src/StateMaker.Tests/ViewerEditingHttpTests.cs` - New. The new endpoints.
 - `src/StateMaker.Tests/ViewerEditingConsistencyTests.cs` - New. Sample files and comparison with the console.
 - `src/StateMaker.UITests/Tests/Components/` - New. Tests of each page component without the viewer.
@@ -186,17 +186,17 @@ Update the file after completing each sub-task, not just after completing an ent
   - [x] 7.9 Add the page objects, and simple end-to-end tests: make a new filter with one rule and apply it; edit a loaded filter; cancel an edit; build with the setting on and off; write a filter for a variable that is not in the machine yet, and see why it cannot be applied.
 
 - [ ] 8.0 Save build files and filters, and protect unsaved changes (PRD 4.11)
-  - [ ] 8.1 Tests for unsaved changes on the server: none after loading, creating or saving; some after an edit; none after an edit that is changed back. Compare the current JSON with the JSON that was loaded, created or last saved.
-  - [ ] 8.2 Track unsaved changes in `ViewerSession` for the build file and the filter, and add them to `GraphDto`.
-  - [ ] 8.3 Tests and code for the endpoints that return the build file's JSON, and that record a save with the name and content that were saved. Recording the content matters, because the user can make an edit while the save dialog is open. The filter's JSON comes from 4.8.
-  - [ ] 8.4 Let `saveFile` in `viewer.js` also report the chosen name. Without a save dialog (Firefox and Safari), use the suggested name. Keep its result for the existing callers (PRD 68, 70).
-  - [ ] 8.5 Add **Save Build File** to the Rules view and **Save filter** to the Filter screen. **Save filter** saves what is on the screen and does not apply it (PRD 67, 69).
-  - [ ] 8.6 Show the mark for unsaved changes in elements of its own, next to the file names (PRD 74). Count edits that have not been applied as unsaved too.
-  - [ ] 8.7 Component tests and code for the **Save / Discard / Cancel** question: each answer, Escape as **Cancel**, a cancelled save and a failed save.
-  - [ ] 8.8 Ask the question before each action in PRD 75. If both the build file and the filter have unsaved changes, ask about each. Building needs the question only when the keep-filter setting is off.
-  - [ ] 8.9 Ask before opening the file picker. After **Save**, the browser may refuse to open the picker without a new click. Try this in Chrome and Firefox; if it is refused, tell the user to choose the command again.
-  - [ ] 8.10 Show the browser's own warning when the tab is closed with unsaved changes, and only then (PRD 76).
-  - [ ] 8.11 UI tests: save a build file and a filter and load them again; every action in PRD 75 with each of the three answers, as one test with a table of cases (PRD 8, metric 6); closing the tab.
+  - [x] 8.1 Tests for unsaved changes on the server: none after loading, creating or saving; some after an edit; none after an edit that is changed back. Compare the current JSON with the JSON that was loaded, created or last saved.
+  - [x] 8.2 Track unsaved changes in `ViewerSession` for the build file and the filter, and add them to `GraphDto`.
+  - [x] 8.3 Tests and code for the endpoints that return the build file's JSON, and that record a save with the name and content that were saved. Recording the content matters, because the user can make an edit while the save dialog is open. The filter's JSON comes from 4.8.
+  - [x] 8.4 Let `saveFile` in `viewer.js` also report the chosen name. Without a save dialog (Firefox and Safari), use the suggested name. Keep its result for the existing callers (PRD 68, 70).
+  - [x] 8.5 Add **Save Build File** to the Rules view and **Save filter** to the Filter screen. **Save filter** saves what is on the screen and does not apply it (PRD 67, 69).
+  - [x] 8.6 Show the mark for unsaved changes in elements of its own, next to the file names (PRD 74). Count edits that have not been applied as unsaved too.
+  - [x] 8.7 Component tests and code for the **Save / Discard / Cancel** question: each answer, Escape as **Cancel**, a cancelled save and a failed save.
+  - [x] 8.8 Ask the question before each action in PRD 75. If both the build file and the filter have unsaved changes, ask about each. Building needs the question only when the keep-filter setting is off.
+  - [ ] 8.9 Ask before opening the file picker. After **Save**, the browser may refuse to open the picker without a new click. Try this in Chrome and Firefox; if it is refused, tell the user to choose the command again. **Done in code and tested with a stand-in for the save dialog. Still to do: try it by hand in Chrome and Firefox.**
+  - [x] 8.10 Show the browser's own warning when the tab is closed with unsaved changes, and only then (PRD 76).
+  - [x] 8.11 UI tests: save a build file and a filter and load them again; every action in PRD 75 with each of the three answers, as one test with a table of cases (PRD 8, metric 6); closing the tab.
 
 - [ ] 9.0 Change existing behavior on purpose, and update the tests that check the old behavior (PRD 5, 48, 6)
   - [ ] 9.1 Before any change, run all tests, including the rich UI tests, and record the result. Everything must pass.

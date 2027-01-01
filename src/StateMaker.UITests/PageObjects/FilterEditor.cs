@@ -16,12 +16,14 @@ public sealed class FilterEditor
         _log = log;
     }
 
+    public ILocator NewFilterButton => ById(UiElementIds.FilterNew);
+    public ILocator ChooseFileButton => ById(UiElementIds.FilterChoose);
     public ILocator KeepFilterOption => ById(UiElementIds.FilterKeep);
 
     /// <summary>The dialog of one rule.</summary>
     public ILocator RuleDialog => _page.GetByRole(AriaRole.Dialog, new() { NameRegex = new("filter rule$") });
 
-    public Task NewFilterAsync() => ClickAsync(ById(UiElementIds.FilterNew), "New filter");
+    public Task NewFilterAsync() => ClickAsync(NewFilterButton, "New filter");
 
     public Task AddRuleAsync() => ClickAsync(ById(UiElementIds.FilterAddRule), "Add rule");
 

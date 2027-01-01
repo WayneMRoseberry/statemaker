@@ -72,4 +72,10 @@ internal static partial class ViewerLog
     [LoggerMessage(18, LogLevel.Warning, "The filter '{FileName}' was kept after the build, but does not work on the"
         + " new machine.")]
     public static partial void KeptFilterNotApplied(ILogger logger, string? fileName);
+
+    [LoggerMessage(19, LogLevel.Information, "Saved build file '{FileName}' with {RuleCount} rules.")]
+    public static partial void BuildFileSaved(ILogger logger, string? fileName, int ruleCount);
+
+    [LoggerMessage(20, LogLevel.Information, "Saved filter '{FileName}' with {RuleCount} rules.")]
+    public static partial void FilterSaved(ILogger logger, string? fileName, int ruleCount);
 }

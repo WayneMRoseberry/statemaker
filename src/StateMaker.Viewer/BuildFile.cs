@@ -38,7 +38,7 @@ public sealed class BuildFile
         IsMaxDepthDefault = config.MaxDepth is null;
     }
 
-    public string FileName { get; }
+    public string FileName { get; private set; }
 
     /// <summary>The JSON of the file, with everything that the editors must keep.</summary>
     public BuildDocument Document { get; }
@@ -138,6 +138,14 @@ public sealed class BuildFile
         var edited = edit(Document);
         var content = edited.ToJson();
         return content == Document.ToJson() ? this : Parse(FileName, content, () => edited);
+    }
+
+    /// <summary>The same file under another name.</summary>
+    public BuildFile WithFileName(string fileName)
+    {
+        var renamed = (BuildFile)MemberwiseClone();
+        renamed.FileName = fileName;
+        return renamed;
     }
 
     // The document is created after the checks, because it needs content that the loader accepts.

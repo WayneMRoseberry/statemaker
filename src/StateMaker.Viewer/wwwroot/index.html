@@ -33,7 +33,9 @@
     <div id="out-of-date-mark" role="status" title="The build file was changed after this machine was built. Choose Build." hidden>Machine is out of date</div>
     <div class="file-names">
       <span id="model-file-name"></span>
+      <span id="build-unsaved-mark" class="unsaved-mark" title="Has unsaved changes" hidden>(unsaved)</span>
       <span id="active-filter-name" hidden></span>
+      <span id="filter-unsaved-mark" class="unsaved-mark" title="Has unsaved changes" hidden>(unsaved)</span>
     </div>
   </header>
 
@@ -56,6 +58,7 @@
     <aside id="build-panel" class="side-panel" aria-labelledby="build-panel-title" hidden>
       <div class="detail-header">
         <h2 id="build-panel-title">Build file</h2>
+        <button type="button" id="build-save">Save Build File&hellip;</button>
       </div>
       <section class="detail-section">
         <h3>Initial state</h3>
@@ -129,7 +132,8 @@
   <dialog id="filter-dialog" class="dialog" aria-labelledby="filter-title">
     <h2 id="filter-title">Filter</h2>
     <div class="filter-file">
-      <span>Filter file: <strong id="filter-file-name">No filter loaded</strong></span>
+      <span>Filter file: <strong id="filter-file-name">No filter loaded</strong>
+        <small id="filter-edits-mark" class="unsaved-mark" hidden>(unsaved changes)</small></span>
       <button type="button" id="filter-new">New filter</button>
       <button type="button" id="filter-choose">Choose file&hellip;</button>
       <input type="file" id="filter-file-input" accept=".json" hidden>
@@ -155,6 +159,7 @@
     <label class="keep-filter"><input type="checkbox" id="filter-keep"> Keep the filter after a build</label>
     <div class="dialog-buttons">
       <button type="button" id="filter-clear">Clear filter</button>
+      <button type="button" id="filter-save">Save filter&hellip;</button>
       <span class="spacer"></span>
       <button type="button" id="filter-cancel">Cancel</button>
       <button type="button" id="filter-apply">Apply</button>

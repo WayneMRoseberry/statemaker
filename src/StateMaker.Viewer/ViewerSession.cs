@@ -2,6 +2,9 @@ using StateMaker.Viewer.Editing;
 
 namespace StateMaker.Viewer;
 
+/// <summary>A file as it was saved: the name that the user chose, and its content.</summary>
+public sealed record SavedContent(string FileName, string Content);
+
 /// <summary>
 /// Holds the viewer's current state on the server and builds the graph sent to the browser.
 /// All public members are thread-safe.
@@ -20,14 +23,18 @@ public sealed class ViewerSession
     private FilterDefinition? _filter;
     private string? _filterFileName;
     private FilterDocument? _filterDocument;
+    // The content of the filter when it was loaded, created or last saved, or null without one.
+    private string? _savedFilterJson;
     // Why a filter that was kept after a build is not applied, or null.
-    private string? _filterNotAppliedReason;
+    private string? _filterProblem;
     private bool _keepFilter;
     private IReadOnlyList<FilterRuleDto>? _filterRules;
     private ViewMode _mode = ViewMode.ShowAll;
     // The visible part of the model, or null when no filter is loaded (the whole model shows).
     private ViewFilterResult? _view;
     private BuildFile? _buildFile;
+    // The content of the build file when it was loaded, created or last saved.
+    private string? _savedBuildJson;
     // Made once for each build file, because it parses every expression.
     private BuildFileDto? _buildFileDto;
     // Goes up when a file is loaded or created, but not when one is edited.
@@ -133,6 +140,7 @@ public sealed class ViewerSession
             // This model does not come from the build file.
             _buildFile = null;
             _buildFileDto = null;
+            _savedBuildJson = null;
             _loadCount++;
         }
     }
@@ -172,7 +180,9 @@ public sealed class ViewerSession
 
         lock (_lock)
         {
-            if (!ReferenceEquals(_buildFile, file))
+            // Saving during the build changes only the name. Two new files share their document, so
+            // the document alone does not show that another file was created.
+            if (_loadCount != loadCount || !ReferenceEquals(_buildFile!.Document, file.Document))
             {
                 var reason = loadCount == _loadCount
                     ? "the build file was edited before it finished. Build again."
@@ -180,10 +190,11 @@ public sealed class ViewerSession
                 throw new BuildFileLoadException($"The build of '{file.FileName}' was discarded, because {reason}");
             }
 
-            var (filterFileName, filterDocument, filter, mode) = (_filterFileName, _filterDocument, _filter, _mode);
-            SetModel(Path.GetFileNameWithoutExtension(file.FileName) + "-machine.json", json, model);
+            var (filterFileName, filterDocument, savedFilterJson) = (_filterFileName, _filterDocument, _savedFilterJson);
+            var (filter, mode) = (_filter, _mode);
+            SetModel(Path.GetFileNameWithoutExtension(_buildFile.FileName) + "-machine.json", json, model);
             if (_keepFilter && filter is not null)
-                RestoreFilter(filterFileName!, filterDocument!, filter, mode);
+                RestoreFilter(filterFileName!, filterDocument!, savedFilterJson!, filter, mode);
             _buildNotice = file.DescribeLimits(result);
         }
     }
@@ -275,6 +286,28 @@ public sealed class ViewerSession
         }
     }
 
+    /// <summary>Creates the build file with its edits, to be saved. Throws
+    /// <see cref="EditException"/> if there is none.</summary>
+    public string CreateBuildFileJson() => GetBuildDocument().ToJson();
+
+    /// <summary>
+    /// Records that the user saved the build file. <paramref name="content"/> is what was saved,
+    /// because the user can make an edit while the save dialog is open: that edit is still unsaved.
+    /// Throws <see cref="EditException"/> if there is no build file.
+    /// </summary>
+    public void RecordBuildFileSave(string fileName, string content)
+    {
+        ArgumentNullException.ThrowIfNull(fileName);
+        ArgumentNullException.ThrowIfNull(content);
+
+        lock (_lock)
+        {
+            _buildFile = GetBuildFile().WithFileName(fileName);
+            _buildFileDto = _buildFileDto! with { FileName = fileName };
+            _savedBuildJson = content;
+        }
+    }
+
     // Call only while holding _lock.
     private BuildFile GetBuildFile() =>
         _buildFile ?? throw new EditException("Create or load a build file before editing.");
@@ -284,6 +317,7 @@ public sealed class ViewerSession
     {
         _buildFile = buildFile;
         _buildFileDto = ToDto(buildFile);
+        _savedBuildJson = buildFile.Document.ToJson();
         _loadCount++;
         _isOutOfDate = false;
         _activeView = ViewerView.Rules;
@@ -345,17 +379,19 @@ public sealed class ViewerSession
                 throw new FilterLoadException(ex.Message, ex);
             }
 
-            SetFilter(fileName, FilterDocument.Parse(content), evaluated);
+            var document = FilterDocument.Parse(content);
+            SetFilter(fileName, document, document.ToJson(), evaluated);
         }
     }
 
     /// <summary>
     /// Applies the rules of the filter editor, and the display mode with them. Without a
     /// <paramref name="mode"/>, a first filter starts as <see cref="ViewMode.Emphasize"/> and a
-    /// later one keeps the current mode. Throws <see cref="EditException"/> if a rule is invalid
+    /// later one keeps the current mode. <paramref name="saved"/> is set if the rules were saved
+    /// in the editor before they are applied. Throws <see cref="EditException"/> if a rule is invalid
     /// or does not work on the machine; the previous filter and mode are kept in that case.
     /// </summary>
-    public void ApplyFilter(bool isNew, IReadOnlyList<FilterRuleModel> rules, ViewMode? mode)
+    public void ApplyFilter(bool isNew, IReadOnlyList<FilterRuleModel> rules, ViewMode? mode, SavedContent? saved = null)
     {
         lock (_lock)
         {
@@ -365,7 +401,8 @@ public sealed class ViewerSession
             if (problems.Count > 0)
                 throw new EditException(problems.Select(p => new EditError(p.Reason, $"rules[{p.Position}].condition")).ToList());
 
-            SetFilter(fileName, document, EvaluateFilter(_originalJson!, filter, mode ?? NextFilterMode));
+            var savedJson = saved?.Content ?? (isNew ? FilterDocument.Empty.ToJson() : _savedFilterJson!);
+            SetFilter(saved?.FileName ?? fileName, document, savedJson, EvaluateFilter(_originalJson!, filter, mode ?? NextFilterMode));
         }
     }
 
@@ -388,6 +425,22 @@ public sealed class ViewerSession
         {
             var (fileName, document) = EditFilter(isNew, rules);
             return (fileName, document.ToJson());
+        }
+    }
+
+    /// <summary>Records that the user saved the filter in use. Throws <see cref="EditException"/>
+    /// if there is none.</summary>
+    public void RecordFilterSave(SavedContent file)
+    {
+        ArgumentNullException.ThrowIfNull(file);
+
+        lock (_lock)
+        {
+            if (_filter is null)
+                throw new EditException("Apply or load a filter before saving it.");
+
+            _filterFileName = file.FileName;
+            _savedFilterJson = file.Content;
         }
     }
 
@@ -432,35 +485,43 @@ public sealed class ViewerSession
     }
 
     // Call only while holding _lock.
-    private void SetFilter(string fileName, FilterDocument document, EvaluatedFilter evaluated)
+    private void SetFilter(string fileName, FilterDocument document, string savedJson, EvaluatedFilter evaluated)
     {
         _filter = evaluated.Filter;
         _filterFileName = fileName;
         _filterDocument = document;
+        _savedFilterJson = savedJson;
         _filterRules = ToDto(evaluated.Filter, document, evaluated.RuleCounts);
-        _filterNotAppliedReason = null;
+        _filterProblem = null;
         _mode = evaluated.Mode;
         _view = evaluated.View;
     }
 
     // Puts the filter back after a build. If it does not work on the new machine, it stays
     // loaded with its mode, and the whole machine shows. Call only while holding _lock.
-    private void RestoreFilter(string fileName, FilterDocument document, FilterDefinition filter, ViewMode mode)
+    private void RestoreFilter(
+        string fileName, FilterDocument document, string savedJson, FilterDefinition filter, ViewMode mode)
     {
         var problems = FilterChecker.GetProblems(_originalJson!, filter, document.GetRules(), GetFilterVariables());
         if (problems.Count == 0)
         {
-            SetFilter(fileName, document, EvaluateFilter(_originalJson!, filter, mode));
+            SetFilter(fileName, document, savedJson, EvaluateFilter(_originalJson!, filter, mode));
             return;
         }
 
         _filter = filter;
         _filterFileName = fileName;
         _filterDocument = document;
+        _savedFilterJson = savedJson;
         _filterRules = ToDto(filter, document, new int[filter.Filters.Count]);
-        _filterNotAppliedReason = $"The filter '{fileName}' is not applied. Rule {problems[0].Position + 1}: {problems[0].Reason}";
+        _filterProblem = $"Rule {problems[0].Position + 1}: {problems[0].Reason}";
         _mode = mode;
     }
+
+    // Call only while holding _lock.
+    private string? FilterNotAppliedReason => _filterProblem is null
+        ? null
+        : $"The filter '{_filterFileName}' is not applied. {_filterProblem}";
 
     private static List<FilterRuleDto> ToDto(FilterDefinition filter, FilterDocument document, IReadOnlyList<int> counts)
     {
@@ -489,8 +550,8 @@ public sealed class ViewerSession
                     throw new InvalidOperationException("Load a filter before choosing a display mode.");
                 return;
             }
-            if (_filterNotAppliedReason is not null)
-                throw new InvalidOperationException(_filterNotAppliedReason);
+            if (FilterNotAppliedReason is { } reason)
+                throw new InvalidOperationException(reason);
 
             _view = ViewFilter.Apply(_originalJson, _filter, mode);
             _mode = mode;
@@ -512,7 +573,8 @@ public sealed class ViewerSession
         _filter = null;
         _filterFileName = null;
         _filterDocument = null;
-        _filterNotAppliedReason = null;
+        _savedFilterJson = null;
+        _filterProblem = null;
         _filterRules = null;
         _mode = ViewMode.ShowAll;
         _view = null;
@@ -636,6 +698,9 @@ public sealed class ViewerSession
         rule.Changes!.Select(ExpressionDescriber.DescribeChange).ToList(),
         document.GetNameWarning(position, rule.Name!));
 
+    // Call only while holding _lock.
+    private bool HasUnsavedBuildChanges => _buildFile is not null && _buildFile.Document.ToJson() != _savedBuildJson;
+
     /// <summary>
     /// Converts the visible part of the current model, and the loaded build file, into the data
     /// sent to the browser.
@@ -652,6 +717,7 @@ public sealed class ViewerSession
                     View = _activeView.ToString(),
                     BuildFile = _buildFileDto,
                     KeepFilter = _keepFilter,
+                    HasUnsavedBuildChanges = HasUnsavedBuildChanges,
                 };
             }
 
@@ -687,9 +753,11 @@ public sealed class ViewerSession
                 BuildFile: _buildFileDto,
                 BuildNotice: _buildNotice,
                 IsOutOfDate: _isOutOfDate,
-                FilterNotAppliedReason: _filterNotAppliedReason,
+                FilterNotAppliedReason: FilterNotAppliedReason,
                 FilterVariables: GetFilterVariables(),
-                KeepFilter: _keepFilter);
+                KeepFilter: _keepFilter,
+                HasUnsavedBuildChanges: HasUnsavedBuildChanges,
+                HasUnsavedFilterChanges: _filterDocument is not null && _filterDocument.ToJson() != _savedFilterJson);
         }
     }
 }

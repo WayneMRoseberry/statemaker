@@ -99,14 +99,29 @@ body {
 }
 
 .file-names {
+  display: flex;
+  gap: 4px;
+  min-width: 0;
+  white-space: nowrap;
+}
+
+.file-names span {
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
-  white-space: nowrap;
+}
+
+/* Long names must not hide the marks. */
+.file-names .unsaved-mark {
+  flex: none;
 }
 
 #model-file-name {
   font-weight: 600;
+}
+
+.unsaved-mark {
+  color: #9a6700;
 }
 
 #active-filter-name::before {
@@ -683,6 +698,7 @@ body {
 
 /* The buttons that edit the build file, in its panel */
 .panel-button,
+#build-save,
 .rule-buttons button {
   padding: 2px 8px;
   border: 1px solid #d0d7de;
@@ -698,6 +714,7 @@ body {
 }
 
 .panel-button:hover,
+#build-save:hover,
 .rule-buttons button:hover:not(:disabled) {
   background: #eaeef2;
 }

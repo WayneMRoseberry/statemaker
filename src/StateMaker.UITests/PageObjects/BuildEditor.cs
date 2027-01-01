@@ -19,6 +19,7 @@ public sealed class BuildEditor
         _log = log;
     }
 
+    public ILocator NewBuildButton => ById(UiElementIds.MenuNewBuild);
     public ILocator OutOfDateMark => ById(UiElementIds.OutOfDateMark);
     public ILocator InitialState => ById(UiElementIds.BuildInitialState);
     public ILocator RuleNames => ById(UiElementIds.BuildRules).Locator(".rule-name");
@@ -26,7 +27,7 @@ public sealed class BuildEditor
     /// <summary>The dialog that is open.</summary>
     public ILocator Dialog => _page.GetByRole(AriaRole.Dialog);
 
-    public Task NewBuildAsync() => ClickAsync(ById(UiElementIds.MenuNewBuild), "New Build");
+    public Task NewBuildAsync() => ClickAsync(NewBuildButton, "New Build");
 
     public Task AddRuleAsync() => ClickAsync(ById(UiElementIds.BuildAddRule), "Add rule");
 

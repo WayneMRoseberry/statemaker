@@ -3,7 +3,7 @@ using StateMaker.Viewer.Editing;
 
 namespace StateMaker.Viewer;
 
-/// <summary>A file the user picked in the browser: its name and its text.</summary>
+/// <summary>A file the user picked or saved in the browser: its name and its text.</summary>
 public sealed record LoadFileRequest(string? FileName, string? Content);
 
 /// <summary>Sent with HTTP 400 when a request fails; the page shows <see cref="Error"/>. A refused
@@ -48,9 +48,11 @@ public sealed record VariableAsTextResponse(string Expression);
 public sealed record CheckResponse(IReadOnlyList<EditError> Warnings);
 
 /// <summary>The rules of the filter editor. They start from the loaded filter, or from an empty
-/// one if <see cref="IsNew"/> is true. <see cref="Mode"/> is the display mode to apply them with;
-/// only applying uses it.</summary>
-public sealed record EditFilterRequest(bool IsNew, IReadOnlyList<FilterRuleModel>? Rules, string? Mode);
+/// one if <see cref="IsNew"/> is true. Only applying uses the rest: <see cref="Mode"/> is the display
+/// mode to apply them with, and <see cref="Saved"/> is what was last saved from the editor, if
+/// anything was.</summary>
+public sealed record EditFilterRequest(
+    bool IsNew, IReadOnlyList<FilterRuleModel>? Rules, string? Mode, LoadFileRequest? Saved = null);
 
 /// <summary>Whether building keeps the filter.</summary>
 public sealed record KeepFilterRequest(bool? Keep);

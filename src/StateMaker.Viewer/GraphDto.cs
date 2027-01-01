@@ -9,7 +9,8 @@ namespace StateMaker.Viewer;
 /// null. <see cref="IsOutOfDate"/> is true when the build file was edited after the machine was
 /// built from it. <see cref="FilterNotAppliedReason"/> is set when the filter was kept after a
 /// build but does not work on the new machine: then the whole machine shows, and the counts have no
-/// meaning. <see cref="KeepFilter"/> is the setting that keeps it.</summary>
+/// meaning. <see cref="KeepFilter"/> is the setting that keeps it. A file has unsaved changes
+/// if it differs from what was loaded, created or last saved.</summary>
 public sealed record GraphDto(
     string? ModelFileName,
     IReadOnlyList<StateDto> States,
@@ -29,7 +30,9 @@ public sealed record GraphDto(
     bool IsOutOfDate = false,
     string? FilterNotAppliedReason = null,
     IReadOnlyList<FilterVariable>? FilterVariables = null,
-    bool KeepFilter = false)
+    bool KeepFilter = false,
+    bool HasUnsavedBuildChanges = false,
+    bool HasUnsavedFilterChanges = false)
 {
     public static GraphDto Empty { get; } = new(
         null, Array.Empty<StateDto>(), Array.Empty<TransitionDto>(), 0, 0, 0, 0, 0);

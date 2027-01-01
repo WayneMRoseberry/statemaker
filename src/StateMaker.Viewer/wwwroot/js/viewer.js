@@ -31,6 +31,8 @@
   // File types offered in the browser's save dialog. The first extension is the default.
   const MERMAID_FILE = { description: 'Mermaid diagram', mime: 'text/vnd.mermaid', extensions: ['.mmd', '.mermaid'] };
   const JSON_FILE = { description: 'State machine', mime: 'application/json', extensions: ['.json'] };
+  const BUILD_FILE = { ...JSON_FILE, description: 'Build file' };
+  const FILTER_FILE = { ...JSON_FILE, description: 'Filter' };
   const JPG_FILE = { description: 'JPG image', mime: 'image/jpeg', extensions: ['.jpg', '.jpeg'] };
 
   // The components of the editors, from js/editors.
@@ -45,6 +47,9 @@
   let lastUpdate = Promise.resolve();
   // How many requests and saves are running; see whileBusy.
   let running = 0;
+  // Goes up when a file replaces everything, so that a save that was still running does not count
+  // for the new file.
+  let loadCount = 0;
   // The rules in the build panel, with the buttons to edit them.
   let ruleList = null;
   // The same for the rules on the Filter screen.
@@ -468,6 +473,8 @@
     filterName.textContent = graph.filterFileName
       ? `Filter: ${graph.filterFileName}${filterMark(graph)}`
       : '';
+    document.getElementById('build-unsaved-mark').hidden = !graph.hasUnsavedBuildChanges;
+    document.getElementById('filter-unsaved-mark').hidden = filterName.hidden || !graph.hasUnsavedFilterChanges;
     document.getElementById('out-of-date-mark').hidden = !graph.isOutOfDate;
     document.getElementById('status-line').textContent = formatStatus(graph);
 
@@ -803,6 +810,11 @@
     const button = document.getElementById('menu-build');
     const status = document.getElementById('status-line');
     button.disabled = true;
+    if (!await mayReplace(() => (currentGraph.keepFilter ? [] : [filterInUse]))) {
+      button.disabled = false;
+      button.focus();
+      return;
+    }
     button.textContent = 'Building\u2026';
     status.textContent = 'Building\u2026';
     try {
@@ -821,14 +833,37 @@
   }
 
   function loadNewContent(url, file) {
-    return replaceContent(() => postFile(url, file));
+    return replaceContent(() => postFile(url, file), () => { loadCount++; });
+  }
+
+  async function createBuildFile() {
+    if (await mayReplace(() => [buildFile, filterInUse])) {
+      await replaceContent(() => postJson('/api/build-file/new', {}), () => { loadCount++; });
+    }
+  }
+
+  // Asks about unsaved changes before the user picks a file, and not after.
+  async function chooseFile(inputId, command) {
+    if (await mayReplace(() => [buildFile, filterInUse])) {
+      openFilePicker(inputId, command);
+    }
+  }
+
+  // The browser opens a picker only shortly after a click, and the save dialog uses up the click.
+  function openFilePicker(inputId, command) {
+    if (navigator.userActivation && !navigator.userActivation.isActive) {
+      showMessage(`The browser needs another click to open a file. Choose ${command} again.`, false);
+      return;
+    }
+    document.getElementById(inputId).click();
   }
 
   // Runs a request that replaces everything on screen.
-  function replaceContent(request) {
+  function replaceContent(request, beforeRender = () => {}) {
     // The same state ID in another model is a different state, so do not keep the panel open.
     // Forgetting the graph makes a reloaded model get a fresh layout, undoing dragged states.
     return updateGraph(request, () => {
+      beforeRender();
       closeDetailPanel();
       currentGraph = null;
     });
@@ -863,11 +898,16 @@
 
   // Sends an edit from a dialog and draws the result. The dialog shows the errors, because it
   // knows their inputs.
-  async function sendEdit(path, body) {
+  function sendEdit(path, body) {
+    return sendChange(`/api/build-file/${path}`, body);
+  }
+
+  // Sends a change and draws the result. Returns { errors } if it was refused.
+  async function sendChange(url, body) {
     let errors = null;
     await updateGraph(async () => {
       try {
-        return await postJson(`/api/build-file/${path}`, body);
+        return await postJson(url, body);
       } catch (err) {
         errors = err.errors || [{ message: err.message, input: null }];
         return null;
@@ -976,7 +1016,16 @@
   //   isEdited  whether the user changed its rules
   //   rules     each has its model for the server, and what the list shows. The count is null if
   //             it is not known
+  //   savedRules  the rules when they were last saved, as text to compare, or null if the filter in
+  //             use already has unsaved changes
+  //   saved     the name and content of a save that the server gets to know when the user applies
   let filterDraft = null;
+
+  const getModels = (rules) => rules.map((rule) => rule.model);
+
+  function hasUnsavedDraft() {
+    return filterDraft !== null && JSON.stringify(getModels(filterDraft.rules)) !== filterDraft.savedRules;
+  }
 
   function toDraftRule(rule) {
     return {
@@ -1022,22 +1071,31 @@
 
   // Makes the dialog show the filter file, rules and display mode that are in use now.
   function syncFilterDialog() {
+    const rules = (currentGraph.filterRules || []).map(toDraftRule);
     filterDraft = currentGraph.filterFileName
       ? {
         fileName: currentGraph.filterFileName,
         isNew: false,
         isEdited: false,
-        rules: currentGraph.filterRules.map(toDraftRule)
+        rules,
+        savedRules: currentGraph.hasUnsavedFilterChanges ? null : JSON.stringify(getModels(rules)),
+        saved: null
       }
       : null;
     showFilterDraft(currentGraph.mode);
   }
 
+  function showFilterName() {
+    document.getElementById('filter-file-name').textContent =
+      filterDraft ? filterDraft.fileName : 'No filter loaded';
+    document.getElementById('filter-edits-mark').hidden = !hasUnsavedDraft();
+  }
+
   function showFilterDraft(mode) {
     const hasFilter = filterDraft !== null;
-    document.getElementById('filter-file-name').textContent =
-      hasFilter ? filterDraft.fileName : 'No filter loaded';
+    showFilterName();
     document.getElementById('filter-clear').disabled = !hasFilter;
+    document.getElementById('filter-save').disabled = !hasFilter;
     document.getElementById('filter-keep').checked = currentGraph.keepFilter;
     showFilterRules();
 
@@ -1086,7 +1144,7 @@
     document.getElementById('filter-dialog').close();
   }
 
-  // Returns whether the edits on the screen may be lost. Asks only if there are any.
+  // For Cancel: returns whether the edits on the screen may be lost. Asks only if there are any.
   function mayDiscardFilterEdits() {
     if (filterDraft === null || !filterDraft.isEdited) {
       return Promise.resolve(true);
@@ -1114,8 +1172,8 @@
   }
 
   async function chooseFilterFile() {
-    if (await mayDiscardFilterEdits()) {
-      document.getElementById('filter-file-input').click();
+    if (await mayReplace(() => [filterOnScreen])) {
+      openFilePicker('filter-file-input', 'Choose file');
     }
   }
 
@@ -1126,7 +1184,7 @@
   }
 
   async function clearFilter() {
-    if (!await mayDiscardFilterEdits()) {
+    if (!await mayReplace(() => [filterOnScreen])) {
       return;
     }
     // A new filter that was never applied is only on the screen.
@@ -1136,10 +1194,12 @@
   }
 
   async function startNewFilter() {
-    if (!await mayDiscardFilterEdits()) {
+    if (!await mayReplace(() => [filterOnScreen])) {
       return;
     }
-    filterDraft = { fileName: 'new-filter.json', isNew: true, isEdited: false, rules: [] };
+    filterDraft = {
+      fileName: 'new-filter.json', isNew: true, isEdited: false, rules: [], savedRules: '[]', saved: null
+    };
     resetFilterMessage();
     // A first filter starts as Emphasize, as a loaded one does.
     showFilterDraft(currentGraph.filterFileName ? currentGraph.mode : 'Emphasize');
@@ -1151,6 +1211,7 @@
     edit(filterDraft.rules);
     filterDraft.isEdited = true;
     resetFilterMessage();
+    showFilterName();
     showFilterRules();
   }
 
@@ -1193,9 +1254,9 @@
   }
 
   async function applyFilterRules(mode) {
-    const { isNew, rules } = filterDraft;
+    const { isNew, rules, saved } = filterDraft;
     try {
-      return await postJson('/api/filter/apply', { isNew, rules: rules.map((rule) => rule.model), mode });
+      return await postJson('/api/filter/apply', { isNew, rules: getModels(rules), mode, saved });
     } catch (err) {
       // Says which rule each error belongs to.
       if (err.errors) {
@@ -1231,7 +1292,7 @@
     box.checked = currentGraph.keepFilter;
   }
 
-  // ---- Save As ----
+  // ---- Saving ----
 
   function setSaveMenuOpen(open) {
     document.getElementById('save-as-items').hidden = !open;
@@ -1242,12 +1303,18 @@
     setSaveMenuOpen(document.getElementById('save-as-items').hidden);
   }
 
-  // Asks where to save, then saves what getBlob returns. Returns false if the user cancels.
-  // Browsers without a save dialog for pages (Firefox, Safari) download the file instead.
+  // Saves a file as saveFileAs does. Returns false if the user cancels.
   async function saveFile(type, suggestedName, getBlob) {
+    return await saveFileAs(type, suggestedName, getBlob) !== null;
+  }
+
+  // Asks where to save, then saves what getBlob returns. Returns the name that the user chose, or
+  // null if the user cancels. Browsers without a save dialog for pages (Firefox, Safari) download
+  // the file instead, and do not report its name: then it is the suggested one.
+  async function saveFileAs(type, suggestedName, getBlob) {
     if (!window.showSaveFilePicker) {
       downloadBlob(await getBlob(), suggestedName);
-      return true;
+      return suggestedName;
     }
 
     let file;
@@ -1259,7 +1326,7 @@
       });
     } catch (err) {
       if (err.name === 'AbortError') {
-        return false;
+        return null;
       }
       throw err;
     }
@@ -1269,7 +1336,7 @@
     await writable.write(blob);
     // An existing file is only replaced here, once everything has been written.
     await writable.close();
-    return true;
+    return file.name;
   }
 
   function downloadBlob(blob, fileName) {
@@ -1281,19 +1348,154 @@
     setTimeout(() => URL.revokeObjectURL(link.href), 60000);
   }
 
-  // Saves a file that the server creates, under the name the server suggests. Returns false if
-  // the user cancels.
-  async function saveExport(type, url) {
-    const response = await fetch(url);
+  async function fetchExport(url, options) {
+    const response = await fetch(url, options);
     if (!response.ok) {
       const result = await response.json().catch(() => null);
       throw new Error((result && result.error) || `the server returned ${response.status}`);
     }
+    return response;
+  }
+
+  // Saves a file that the server creates, under the name the server suggests. Returns false if
+  // the user cancels.
+  async function saveExport(type, url) {
+    const response = await fetchExport(url);
     // The server always sends the name in this form, which allows any character.
     const [, name] = response.headers.get('Content-Disposition').match(/filename\*=UTF-8''([^;]+)/);
     const blob = await response.blob();
     return saveFile(type, decodeURIComponent(name), () => blob);
   }
+
+  // ---- Saving build files and filters ----
+
+  // A file that can have unsaved changes:
+  //   kind        what the question calls it
+  //   getName()
+  //   isUnsaved()
+  //   save()      returns whether it was saved, which is false if the user cancels. Throws if it fails
+  const buildFile = {
+    kind: 'build file',
+    getName: () => currentGraph.buildFile.fileName,
+    isUnsaved: () => currentGraph.hasUnsavedBuildChanges,
+    save: saveBuildFile
+  };
+  const filterInUse = {
+    kind: 'filter',
+    getName: () => currentGraph.filterFileName,
+    isUnsaved: () => currentGraph.hasUnsavedFilterChanges,
+    save: saveFilterInUse
+  };
+  const filterOnScreen = {
+    kind: 'filter',
+    getName: () => filterDraft.fileName,
+    isUnsaved: hasUnsavedDraft,
+    save: saveFilterDraft
+  };
+
+  // Returns whether an action may replace the files that getFiles returns. Asks about each one with
+  // unsaved changes. Earlier requests finish first, because they can change what is unsaved.
+  async function mayReplace(getFiles) {
+    await lastUpdate;
+    for (const file of getFiles().filter(({ isUnsaved }) => isUnsaved())) {
+      const mayGoOn = await editors.askToSave({
+        question: `The ${file.kind} '${file.getName()}' has unsaved changes. Save them first?`,
+        onSave: () => whileBusy(file.save)
+      });
+      if (!mayGoOn) {
+        return false;
+      }
+    }
+    return true;
+  }
+
+  // Saves the JSON of a response. Returns what was saved, or null if the user cancels.
+  async function saveJsonFile(type, suggestedName, response) {
+    const blob = await response.blob();
+    const fileName = await saveFileAs(type, suggestedName, () => blob);
+    return fileName === null ? null : { fileName, content: await blob.text() };
+  }
+
+  async function recordSave(url, saved) {
+    const { errors } = await sendChange(url, saved);
+    if (errors) {
+      throw new Error(errors[0].message);
+    }
+  }
+
+  async function saveBuildFile() {
+    await lastUpdate;
+    const loaded = loadCount;
+    const { fileName } = currentGraph.buildFile;
+    const saved = await saveJsonFile(BUILD_FILE, fileName, await fetchExport('/api/build-file/json'));
+    if (saved && loaded === loadCount) {
+      await recordSave('/api/build-file/saved', saved);
+    }
+    return saved !== null;
+  }
+
+  async function saveFilterRules(fileName, isNew, rules) {
+    return saveJsonFile(FILTER_FILE, fileName, await fetchExport('/api/filter/json', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ isNew, rules })
+    }));
+  }
+
+  async function saveFilterInUse() {
+    const rules = currentGraph.filterRules.map((rule) => rule.editing.rule);
+    const saved = await saveFilterRules(currentGraph.filterFileName, false, rules);
+    if (saved) {
+      await recordSave('/api/filter/saved', saved);
+    }
+    return saved !== null;
+  }
+
+  // Saves the filter on the Filter screen, without applying it.
+  async function saveFilterDraft() {
+    const draft = filterDraft;
+    const isInUse = !draft.isNew && !draft.isEdited;
+    const rules = getModels(draft.rules);
+    const saved = await saveFilterRules(draft.fileName, draft.isNew, rules);
+    if (!saved) {
+      return false;
+    }
+    if (isInUse) {
+      await recordSave('/api/filter/saved', saved);
+    } else {
+      draft.saved = saved;
+    }
+    draft.fileName = saved.fileName;
+    draft.savedRules = JSON.stringify(rules);
+    showFilterName();
+    return true;
+  }
+
+  // Runs a save from its own button. The messages about earlier problems go away when it is done.
+  async function saveFromButton(id, file, onSaved) {
+    const button = document.getElementById(id);
+    button.disabled = true;
+    try {
+      if (await file.save()) {
+        onSaved();
+      }
+    } catch (err) {
+      showError(`Could not save the ${file.kind}: ${err.message}`);
+    } finally {
+      button.disabled = false;
+      button.focus();
+    }
+  }
+
+  // The browser shows its own warning, and only after the user has done something on the page.
+  function warnBeforeClosing(event) {
+    const isEditing = document.getElementById('filter-dialog').open && hasUnsavedDraft();
+    if (isEditing || (currentGraph && (buildFile.isUnsaved() || filterInUse.isUnsaved()))) {
+      event.preventDefault();
+    }
+  }
+
+  // ---- Save As: state machines and images ----
 
   async function saveMermaid() {
     setSaveMenuOpen(false);
@@ -1493,11 +1695,11 @@
     cy.on('render', drawFarView);
 
     const onClick = (id, handler) => document.getElementById(id).addEventListener('click', handler);
-    onClick('menu-load-model', () => document.getElementById('model-file-input').click());
+    onClick('menu-load-model', () => chooseFile('model-file-input', 'Load Model'));
     onFilePicked('model-file-input', loadModelFile);
 
-    onClick('menu-new-build', () => replaceContent(() => postJson('/api/build-file/new', {})));
-    onClick('menu-load-build', () => document.getElementById('build-file-input').click());
+    onClick('menu-new-build', createBuildFile);
+    onClick('menu-load-build', () => chooseFile('build-file-input', 'Load Build'));
     onFilePicked('build-file-input', loadBuildFile);
     onClick('menu-build', buildMachine);
     onClick('view-rules', () => switchView('Rules'));
@@ -1510,6 +1712,8 @@
       onMove: (position, newPosition) => changeRuleOrder('rules/move', { position, newPosition })
     });
     document.getElementById('build-rules').append(ruleList.element);
+    onClick('build-save', () => whileBusy(
+      () => saveFromButton('build-save', buildFile, () => showGraphMessage(currentGraph))));
     onClick('build-add-rule', () => openRuleEditor(null));
     onClick('build-edit-initial-state', openInitialStateEditor);
     onClick('build-edit-config', openConfigurationEditor);
@@ -1530,6 +1734,7 @@
     onClick('filter-add-rule', () => openFilterRuleEditor(null));
     onFilePicked('filter-file-input', loadFilterFile);
     onClick('filter-clear', clearFilter);
+    onClick('filter-save', () => whileBusy(() => saveFromButton('filter-save', filterOnScreen, resetFilterMessage)));
     onClick('filter-cancel', cancelFilterDialog);
     onClick('filter-apply', applyFilter);
     document.getElementById('filter-keep').addEventListener('change', changeKeepFilter);
@@ -1581,6 +1786,8 @@
     onClick('zoom-in', () => zoomBy(ZOOM_STEP));
     onClick('zoom-out', () => zoomBy(1 / ZOOM_STEP));
     onClick('zoom-fit', fitToScreen);
+
+    window.addEventListener('beforeunload', warnBeforeClosing);
 
     window.stateMakerViewer = Object.freeze({ getDrawnGraph });
     whileBusy(loadGraph);
