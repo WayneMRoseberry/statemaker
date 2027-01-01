@@ -296,6 +296,126 @@ public sealed class ViewerEditingHttpTests : IAsyncLifetime
             _log.ToArray());
     }
 
+    // Filters
+
+    private const string FilterRule = $$"""
+        {"condition":{"group":{"match":"All","items":[{"type":"row","variable":"text","comparison":"Equals","value":{"value":{"kind":"Text","content":"{{Secret}}"} } }]} },
+         "attributes":[{"name":"mark","value":{"kind":"TrueFalse","content":"true"} }]}
+        """;
+
+    private const string MissingVariableRule = """
+        {"condition":{"group":{"match":"All","items":[{"type":"row","variable":"late","comparison":"Equals","value":{"value":{"kind":"Number","content":"1"}}}]}}}
+        """;
+
+    [Fact]
+    public async Task ApplyFilter_ReturnsTheWholeGraph()
+    {
+        await Succeeds("build");
+
+        var graph = await Succeeds("filter/apply", $$"""{"isNew":true,"rules":[{{FilterRule}}],"mode":"Hide"}""");
+        Assert.Equal(("new-filter.json", "Hide", 0, 3), (graph.FilterFileName, graph.Mode, graph.VisibleStateCount, graph.MatchedCount));
+        Assert.Equal($"text equals {Secret}", graph.FilterRules![0].Editing!.ConditionText);
+
+        var rule = JsonSerializer.Serialize(graph.FilterRules[0].Editing!.Rule, JsonSerializerOptions.Web);
+        graph = await Succeeds("filter/apply", $$"""{"rules":[{{rule}},{{rule}}]}""");
+        Assert.Equal(2, graph.FilterRules!.Count);
+        Assert.Equal("Hide", graph.Mode);
+    }
+
+    [Theory]
+    [InlineData("filter/apply", "{}", null)]
+    [InlineData("filter/apply", """{"rules":[]}""", null)]
+    [InlineData("filter/apply", """{"isNew":true,"rules":[],"mode":"Blink"}""", null)]
+    [InlineData("filter/apply", """{"isNew":true,"rules":[],"mode":"99"}""", null)]
+    [InlineData("filter/apply", """{"isNew":true,"rules":[{}]}""", "rules[0].condition")]
+    [InlineData("filter/apply", $$"""{"isNew":true,"rules":[{{MissingVariableRule}}]}""", "rules[0].condition")]
+    [InlineData("filter/check", "{}", null)]
+    [InlineData("filter/check", """{"isNew":true,"rules":[{}]}""", "rules[0].condition")]
+    [InlineData("filter/json", "{}", null)]
+    [InlineData("filter/json", """{"isNew":true,"rules":[{}]}""", "rules[0].condition")]
+    [InlineData("filter/keep", "{}", null)]
+    public async Task RefusedFilterRequest_GivesStatus400AndChangesNothing(string path, string json, string? input)
+    {
+        await Succeeds("build");
+
+        var error = await IsRefused(path, json);
+
+        Assert.Equal(input, error.Errors?[0].Input);
+    }
+
+    [Fact]
+    public async Task CheckFilter_GivesWarnings()
+    {
+        await Succeeds("build");
+
+        Assert.Empty(await Warnings("filter/check", $$"""{"isNew":true,"rules":[{{FilterRule}}]}"""));
+        Assert.Equal(["rules[0].condition.group.items[0].variable"],
+            await Warnings("filter/check", $$"""{"isNew":true,"rules":[{{MissingVariableRule}}]}"""));
+    }
+
+    [Fact]
+    public async Task FilterJson_IsAFileOfRulesThatWereNotApplied()
+    {
+        await Succeeds("build");
+        using var content = new StringContent($$"""{"isNew":true,"rules":[{{FilterRule}}]}""", Encoding.UTF8, "application/json");
+
+        using var response = await _client!.PostAsync(new Uri("/api/filter/json", UriKind.Relative), content);
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.Equal("new-filter.json", response.Content.Headers.ContentDisposition!.FileNameStar);
+        var bytes = await response.Content.ReadAsByteArrayAsync();
+        Assert.Equal((byte)'{', bytes[0]); // No byte order mark.
+        DocumentTestHelpers.AssertContent(
+            $$"""{"filters":[{"condition":"text == '{{Secret}}'","attributes":{"mark":true} }]}""", Encoding.UTF8.GetString(bytes));
+        Assert.Null(_session.FilterFileName);
+    }
+
+    [Fact]
+    public async Task KeptFilter_ThatIsNotApplied_RefusesDisplayModesWithTheReason()
+    {
+        await Succeeds("build");
+        await Succeeds("filter/apply", $$"""{"isNew":true,"rules":[{{FilterRule}}]}""");
+        Assert.True((await Succeeds("filter/keep", """{"keep":true}""")).KeepFilter);
+        _session.EditBuildFile(d => d.RenameVariable("text", "other"));
+
+        var graph = await Succeeds("build");
+
+        Assert.NotNull(graph.FilterNotAppliedReason);
+        Assert.Equal(graph.FilterNotAppliedReason, (await IsRefused("mode", """{"mode":"Hide"}""")).Error);
+        Assert.False((await Succeeds("filter/keep", """{"keep":false}""")).KeepFilter);
+    }
+
+    [Fact]
+    public async Task FilterEdits_AreLoggedWithNamesAndCountsOnly()
+    {
+        await Succeeds("build");
+        _log.Clear();
+
+        await Succeeds("filter/apply", $$"""{"isNew":true,"rules":[{{FilterRule}}],"mode":"Hide"}""");
+        await IsRefused("filter/apply", $$"""{"rules":[{{MissingVariableRule}}]}""");
+        await Warnings("filter/check", $$"""{"isNew":true,"rules":[{{FilterRule}}]}""");
+        await Post("filter/json", $$"""{"isNew":true,"rules":[{{FilterRule}}]}""");
+        await IsRefused("filter/json", """{"isNew":true,"rules":[{}]}""");
+        await Succeeds("filter/keep", """{"keep":true}""");
+        _session.EditBuildFile(d => d.RenameVariable("text", "other"));
+        await Succeeds("build");
+
+        var log = _log.ToList();
+        Assert.Equal(
+            [
+                (Level.Information, "Applied edited filter 'new-filter.json' with 1 rules. Display mode set to Hide."),
+                (Level.Warning, "Refused: apply filter in 'new-filter.json'. Problems found: 1."),
+                (Level.Information, "Created filter file 'new-filter.json' with 1 rules."),
+                (Level.Warning, "Refused: create filter file in 'new-filter.json'. Problems found: 1."),
+                (Level.Information, "Keep the filter after a build: True."),
+            ],
+            log.Take(5));
+        Assert.StartsWith("Built 'build.json'", log[5].Message, StringComparison.Ordinal);
+        Assert.Equal((Level.Warning, "The filter 'new-filter.json' was kept after the build, but does not work on the new machine."), log[6]);
+        Assert.Equal(7, log.Count);
+        Assert.DoesNotContain(log, entry => entry.Message.Contains(Secret, StringComparison.Ordinal));
+    }
+
     private sealed class Provider(ConcurrentQueue<(Level, string)> log) : ILoggerProvider, ILogger
     {
         public ILogger CreateLogger(string categoryName) => this;

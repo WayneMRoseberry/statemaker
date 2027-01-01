@@ -219,6 +219,8 @@ public static class Program
         var graph = session.GetGraph();
         ViewerLog.BuildFinished(logger, fileName, duration, graph.TotalStateCount, graph.TotalTransitionCount,
             graph.BuildNotice ?? "none.");
+        if (graph.FilterNotAppliedReason is not null)
+            ViewerLog.KeptFilterNotApplied(logger, graph.FilterFileName);
         return Results.Ok(graph);
     }
 

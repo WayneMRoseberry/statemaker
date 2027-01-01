@@ -190,7 +190,7 @@ public sealed class BuildDocument
         SubmitRule(root, position, rule, newVariables);
 
         var defined = GetDefinedVariables(root);
-        var unknown = GetVariableUses(rule)
+        var unknown = VariableUses.Get(rule)
             .Where(use => !defined.Contains(use.Name))
             .Select(use => new EditError(
                 $"There is no variable '{use.Name}'. Add it as a new variable, or write it as text.", use.Input, use.Name))
@@ -378,33 +378,6 @@ public sealed class BuildDocument
         InitialState(root).Select(v => v.Key)
             .Concat(Rules(root).SelectMany(rule => GetTransformations(rule!).Select(t => t.Key)))
             .ToHashSet();
-
-    // Every place where a submitted rule uses a variable.
-    private static IEnumerable<(string Input, string Name)> GetVariableUses(BuildRuleModel rule)
-    {
-        var uses = rule.Condition!.Group is { } group
-            ? GetVariableUses(group, "condition.group")
-            : GetVariableUses(rule.Condition.AdvancedText!, "condition.advancedText");
-        return uses.Concat((rule.Changes ?? []).SelectMany((change, i) => change.Action switch
-        {
-            ChangeAction.Copy => [($"changes[{i}].source", change.Source!)],
-            ChangeAction.Calculate when change.Operand!.Variable is { } second =>
-                [($"changes[{i}].source", change.Source!), ($"changes[{i}].operand", second)],
-            ChangeAction.Calculate => [($"changes[{i}].source", change.Source!)],
-            ChangeAction.Advanced => GetVariableUses(change.AdvancedText!, $"changes[{i}].advancedText"),
-            _ => Array.Empty<(string, string)>(),
-        }));
-    }
-
-    private static IEnumerable<(string Input, string Name)> GetVariableUses(ConditionItem item, string input) => item switch
-    {
-        ConditionGroup group => group.Items!.SelectMany((child, i) => GetVariableUses(child, $"{input}.items[{i}]")),
-        ConditionRow { Value.Variable: { } second } row => [($"{input}.variable", row.Variable!), ($"{input}.value", second)],
-        _ => [($"{input}.variable", ((ConditionRow)item).Variable!)],
-    };
-
-    private static IEnumerable<(string Input, string Name)> GetVariableUses(string expression, string input) =>
-        ExpressionReader.GetVariableNames(expression).Distinct().Select(name => (input, name));
 
     private static JsonObject GetRule(JsonObject root, int position) =>
         position >= 0 && position < Rules(root).Count

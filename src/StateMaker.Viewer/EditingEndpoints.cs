@@ -1,3 +1,4 @@
+using System.Text;
 using StateMaker.Viewer.Editing;
 
 namespace StateMaker.Viewer;
@@ -20,6 +21,7 @@ internal static class EditingEndpoints
 
         MapRules(app, session, logger);
         MapVariables(app, session, logger);
+        MapFilters(app, session, logger);
 
         app.MapPost("/api/build-file/configuration", (ConfigurationModel request) =>
             Edit(session, logger, "change configuration",
@@ -87,27 +89,84 @@ internal static class EditingEndpoints
             Check(() => CheckVariable(session.GetBuildDocument(), request)));
     }
 
-    private static IResult Edit(ViewerSession session, ILogger logger, string operation, Action edit)
+    private static void MapFilters(WebApplication app, ViewerSession session, ILogger logger)
+    {
+        app.MapPost("/api/filter/apply", (EditFilterRequest request) => ApplyFilter(session, logger, request));
+        app.MapPost("/api/filter/check", (EditFilterRequest request) =>
+            request.Rules is { } rules
+                ? Check(() => new CheckResponse(session.CheckFilter(request.IsNew, rules)))
+                : Missing(logger, "check filter", "rules"));
+        app.MapPost("/api/filter/json", (EditFilterRequest request) =>
+            request.Rules is { } rules
+                ? Run(logger, "create filter file", () => FilterName(session, request), () =>
+                {
+                    var (fileName, content) = session.CreateFilterJson(request.IsNew, rules);
+                    ViewerLog.FilterFileCreated(logger, fileName, rules.Count);
+                    return Results.File(Encoding.UTF8.GetBytes(content), "application/json; charset=utf-8", fileName);
+                })
+                : Missing(logger, "create filter file", "rules"));
+        app.MapPost("/api/filter/keep", (KeepFilterRequest request) =>
+        {
+            if (request.Keep is not { } keep)
+                return Missing(logger, "change filter setting", "whether to keep the filter");
+            session.KeepFilter = keep;
+            ViewerLog.KeepFilterSet(logger, keep);
+            return Results.Ok(session.GetGraph());
+        });
+    }
+
+    private static IResult ApplyFilter(ViewerSession session, ILogger logger, EditFilterRequest request)
+    {
+        const string Operation = "apply filter";
+        if (request.Rules is not { } rules)
+            return Missing(logger, Operation, "rules");
+
+        ViewMode? mode = null;
+        if (request.Mode is not null)
+        {
+            if (!Enum.TryParse<ViewMode>(request.Mode, out var parsed) || !Enum.IsDefined(parsed))
+                return Program.Refuse(logger, Operation, $"Unknown display mode '{request.Mode}'.");
+            mode = parsed;
+        }
+
+        return Run(logger, Operation, () => FilterName(session, request), () =>
+        {
+            session.ApplyFilter(request.IsNew, rules, mode);
+            var graph = session.GetGraph();
+            ViewerLog.FilterApplied(logger, graph.FilterFileName, rules.Count, graph.Mode);
+            return Results.Ok(graph);
+        });
+    }
+
+    private static string? FilterName(ViewerSession session, EditFilterRequest request) =>
+        request.IsNew ? ViewerSession.NewFilterFileName : session.FilterFileName;
+
+    private static IResult Edit(ViewerSession session, ILogger logger, string operation, Action edit) =>
+        Run(logger, operation, () => session.BuildFileName, () =>
+        {
+            edit();
+            var graph = session.GetGraph();
+            ViewerLog.BuildFileEdited(logger, graph.BuildFile?.FileName, operation,
+                graph.BuildFile?.Rules.Count ?? 0, graph.BuildFile?.InitialState.Count ?? 0);
+            return Results.Ok(graph);
+        });
+
+    private static IResult Run(ILogger logger, string operation, Func<string?> getFileName, Func<IResult> run)
     {
         try
         {
-            edit();
+            return run();
         }
         catch (EditException ex)
         {
-            ViewerLog.EditRefused(logger, operation, session.BuildFileName, ex.Errors.Count);
+            ViewerLog.EditRefused(logger, operation, getFileName(), ex.Errors.Count);
             return Results.BadRequest(new ErrorResponse(ex.Message, ex.Errors));
         }
         catch (BuildFileLoadException ex)
         {
-            ViewerLog.EditRefused(logger, operation, session.BuildFileName, 1);
+            ViewerLog.EditRefused(logger, operation, getFileName(), 1);
             return Results.BadRequest(new ErrorResponse(ex.Message));
         }
-
-        var graph = session.GetGraph();
-        ViewerLog.BuildFileEdited(logger, graph.BuildFile?.FileName, operation,
-            graph.BuildFile?.Rules.Count ?? 0, graph.BuildFile?.InitialState.Count ?? 0);
-        return Results.Ok(graph);
     }
 
     private static IResult Check<T>(Func<T> check)

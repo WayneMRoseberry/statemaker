@@ -129,16 +129,16 @@ Update the file after completing each sub-task, not just after completing an ent
   - [x] 3.10 Tests and code for two endpoints that do not change the session: one turns rows into an expression and plain words, and the other turns advanced text into rows, or says why it cannot (PRD 32, 33, 35).
   - [x] 3.11 Tests and code for new log messages. Log names and counts only, with no values or expressions.
 
-- [ ] 4.0 Add filter editing to the server, including variables from the edited rules and the setting that keeps the filter after a build (PRD 4.8, 4.9, answers 1 and 2)
-  - [ ] 4.1 Tests for applying an edited filter: new and loaded filters; rules and display mode together; the first filter starts as **Emphasize**; correct counts for each rule; no rules; a failure keeps the previous filter, mode and graph (PRD 53–58).
-  - [ ] 4.2 Apply an edited filter in `ViewerSession`. Share the code of `LoadFilter`, and keep its behavior.
-  - [ ] 4.3 Tests and code for the variables a filter can use: those of the machine, "State ID", and those of the loaded build file with its edits (answer 2). Mark the ones that are "not in every state" and "not in the machine yet". A variable that is `null` in a state counts as missing there.
-  - [ ] 4.4 Tests and code for the warning about such variables (PRD 61). It is a warning only, because `&&` and `||` can skip the part with the missing variable. If applying does fail, replace the evaluator's message, which mentions quotes, with one in plain words (PRD 59).
-  - [ ] 4.5 Tests for the keep-filter setting (PRD 77, 78): off by default, and building then removes the filter as before; on, and the filter and mode are applied to the new machine; on, and the filter does not work on the new machine.
-  - [ ] 4.6 Add the setting, which lasts until the viewer stops. If the filter does not work on the new machine, keep it loaded but not applied, show the whole machine, and give the reason. Send "not applied" as a separate property, so that the page shows no old counts.
-  - [ ] 4.7 Make sure that changing the display mode of a filter that is not applied gives status 400 with the reason, and not an unexpected error. Write the test first.
-  - [ ] 4.8 Tests and code for the endpoints: apply an edited filter, change the setting, and create the JSON of a filter that has not been applied (PRD 69). Add the log messages.
-  - [ ] 4.9 Extend `GraphDto` with the filter rules as rows, their typed attributes and plain words, the filter variables and the setting. Only add properties.
+- [x] 4.0 Add filter editing to the server, including variables from the edited rules and the setting that keeps the filter after a build (PRD 4.8, 4.9, answers 1 and 2)
+  - [x] 4.1 Tests for applying an edited filter: new and loaded filters; rules and display mode together; the first filter starts as **Emphasize**; correct counts for each rule; no rules; a failure keeps the previous filter, mode and graph (PRD 53–58).
+  - [x] 4.2 Apply an edited filter in `ViewerSession`. Share the code of `LoadFilter`, and keep its behavior.
+  - [x] 4.3 Tests and code for the variables a filter can use: those of the machine, "State ID", and those of the loaded build file with its edits (answer 2). Mark the ones that are "not in every state" and "not in the machine yet". A variable that is `null` in a state counts as missing there.
+  - [x] 4.4 Tests and code for the warning about such variables (PRD 61). It is a warning only, because `&&` and `||` can skip the part with the missing variable. If applying does fail, replace the evaluator's message, which mentions quotes, with one in plain words (PRD 59).
+  - [x] 4.5 Tests for the keep-filter setting (PRD 77, 78): off by default, and building then removes the filter as before; on, and the filter and mode are applied to the new machine; on, and the filter does not work on the new machine.
+  - [x] 4.6 Add the setting, which lasts until the viewer stops. If the filter does not work on the new machine, keep it loaded but not applied, show the whole machine, and give the reason. Send "not applied" as a separate property, so that the page shows no old counts.
+  - [x] 4.7 Make sure that changing the display mode of a filter that is not applied gives status 400 with the reason, and not an unexpected error. Write the test first.
+  - [x] 4.8 Tests and code for the endpoints: apply an edited filter, change the setting, and create the JSON of a filter that has not been applied (PRD 69). Add the log messages.
+  - [x] 4.9 Extend `GraphDto` with the filter rules as rows, their typed attributes and plain words, the filter variables and the setting. Only add properties.
 
 - [ ] 5.0 Make the page components that both editors share: value, variable list, new variable and condition editor (PRD 4.4, 4.5, 4.7, 6)
   - [ ] 5.1 Set up component tests in `Tests/Components`: an empty page in Playwright that loads only the component's script and `viewer.css`, with no viewer server. Add one trivial component test to prove that it works, also in CI.

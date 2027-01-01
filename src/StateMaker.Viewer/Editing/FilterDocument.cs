@@ -40,7 +40,7 @@ public sealed class FilterDocument
     {
         ArgumentNullException.ThrowIfNull(rules);
 
-        var created = rules.Select((rule, i) => (JsonNode?)CreateRule(rule, $"rules[{i}]")).ToArray();
+        var created = EditException.RunAll(rules, (rule, i) => (JsonNode?)CreateRule(rule, $"rules[{i}]")).ToArray();
         var root = (JsonObject)_root.DeepClone();
         root[FiltersProperty] = new JsonArray(created);
         return new FilterDocument(root);
@@ -54,20 +54,24 @@ public sealed class FilterDocument
             throw new EditException("This rule is no longer in the filter.", input);
 
         var created = rule.OriginalPosition is { } original ? (JsonObject)Rules[original]!.DeepClone() : [];
-        EditableJson.SetCondition(created, rule.Condition, $"{input}.condition");
-
         var attributes = rule.Attributes ?? [];
-        if (!attributes.SequenceEqual(ReadAttributes(created)))
-            created[AttributesProperty] = CreateAttributes(attributes, $"{input}.attributes");
+        EditException.RunAll(
+            () => EditableJson.SetCondition(created, rule.Condition, $"{input}.condition"),
+            () =>
+            {
+                if (!attributes.SequenceEqual(ReadAttributes(created)))
+                    created[AttributesProperty] = CreateAttributes(attributes, $"{input}.attributes");
+            });
         return created;
     }
 
     private static JsonObject CreateAttributes(IReadOnlyList<NamedValue> attributes, string input)
     {
         var created = new JsonObject();
-        for (var i = 0; i < attributes.Count; i++)
+        EditException.RunAll(attributes, (attribute, i) =>
         {
-            var attribute = attributes[i] ?? throw new EditException("The attribute is missing.", $"{input}[{i}]");
+            if (attribute is null)
+                throw new EditException("The attribute is missing.", $"{input}[{i}]");
             if (string.IsNullOrWhiteSpace(attribute.Name))
                 throw new EditException("Enter a name for the attribute.", $"{input}[{i}].name");
             if (created.ContainsKey(attribute.Name))
@@ -76,7 +80,8 @@ public sealed class FilterDocument
                     $"This rule already has an attribute named '{attribute.Name}'. Use another name.", $"{input}[{i}].name");
             }
             created[attribute.Name] = EditableJson.CreateValue(attribute, $"{input}[{i}].value");
-        }
+            return true;
+        });
         return created;
     }
 

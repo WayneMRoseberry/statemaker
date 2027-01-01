@@ -58,4 +58,18 @@ internal static partial class ViewerLog
     // Without the reasons, because they quote what the user typed.
     [LoggerMessage(14, LogLevel.Warning, "Refused: {Operation} in '{FileName}'. Problems found: {ProblemCount}.")]
     public static partial void EditRefused(ILogger logger, string operation, string? fileName, int problemCount);
+
+    [LoggerMessage(15, LogLevel.Information, "Applied edited filter '{FileName}' with {RuleCount} rules."
+        + " Display mode set to {Mode}.")]
+    public static partial void FilterApplied(ILogger logger, string? fileName, int ruleCount, string mode);
+
+    [LoggerMessage(16, LogLevel.Information, "Created filter file '{FileName}' with {RuleCount} rules.")]
+    public static partial void FilterFileCreated(ILogger logger, string fileName, int ruleCount);
+
+    [LoggerMessage(17, LogLevel.Information, "Keep the filter after a build: {Keep}.")]
+    public static partial void KeepFilterSet(ILogger logger, bool keep);
+
+    [LoggerMessage(18, LogLevel.Warning, "The filter '{FileName}' was kept after the build, but does not work on the"
+        + " new machine.")]
+    public static partial void KeptFilterNotApplied(ILogger logger, string? fileName);
 }

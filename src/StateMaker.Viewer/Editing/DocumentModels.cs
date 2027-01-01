@@ -25,3 +25,11 @@ public sealed record ConfigurationModel(string? MaxStates, string? MaxDepth, str
 /// is its position in the document being edited, or null if it is new.</summary>
 public sealed record FilterRuleModel(
     int? OriginalPosition, ConditionModel? Condition, IReadOnlyList<NamedValue>? Attributes);
+
+/// <summary>
+/// A variable that a filter can use. <see cref="Label"/> is the name to show.
+/// <see cref="IsInMachine"/> is false if no state of the machine has a value for it, for example
+/// because the build file was edited after the build.
+/// </summary>
+public sealed record FilterVariable(
+    string Name, string Label, EditorValueKind? Kind, bool IsInMachine, bool IsInEveryState);

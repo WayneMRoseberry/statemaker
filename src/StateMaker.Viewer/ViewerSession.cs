@@ -9,6 +9,7 @@ namespace StateMaker.Viewer;
 public sealed class ViewerSession
 {
     private const string NewBuildFileName = "new-build.json";
+    internal const string NewFilterFileName = "new-filter.json";
 
     private readonly object _lock = new();
     private readonly Func<State, IRule[], BuilderConfig, BuildResult> _build;
@@ -18,6 +19,10 @@ public sealed class ViewerSession
     private string? _startupError;
     private FilterDefinition? _filter;
     private string? _filterFileName;
+    private FilterDocument? _filterDocument;
+    // Why a filter that was kept after a build is not applied, or null.
+    private string? _filterNotAppliedReason;
+    private bool _keepFilter;
     private IReadOnlyList<FilterRuleDto>? _filterRules;
     private ViewMode _mode = ViewMode.ShowAll;
     // The visible part of the model, or null when no filter is loaded (the whole model shows).
@@ -133,7 +138,8 @@ public sealed class ViewerSession
     }
 
     /// <summary>
-    /// Builds the loaded build file, makes the result the current model and unloads any filter.
+    /// Builds the loaded build file, makes the result the current model and unloads any filter,
+    /// unless <see cref="KeepFilter"/> is on.
     /// Throws <see cref="BuildFileLoadException"/> if no build file is loaded or the build
     /// fails; everything loaded is kept in that case.
     /// </summary>
@@ -174,7 +180,10 @@ public sealed class ViewerSession
                 throw new BuildFileLoadException($"The build of '{file.FileName}' was discarded, because {reason}");
             }
 
+            var (filterFileName, filterDocument, filter, mode) = (_filterFileName, _filterDocument, _filter, _mode);
             SetModel(Path.GetFileNameWithoutExtension(file.FileName) + "-machine.json", json, model);
+            if (_keepFilter && filter is not null)
+                RestoreFilter(filterFileName!, filterDocument!, filter, mode);
             _buildNotice = file.DescribeLimits(result);
         }
     }
@@ -322,19 +331,10 @@ public sealed class ViewerSession
             if (string.IsNullOrWhiteSpace(content))
                 throw new FilterLoadException("The file is empty.");
 
-            var mode = _filter is null ? ViewMode.Emphasize : _mode;
-            FilterDefinition filter;
-            ViewFilterResult view;
-            IReadOnlyList<int> ruleCounts;
+            EvaluatedFilter evaluated;
             try
             {
-                filter = FilterDefinitionLoader.LoadFromJson(content);
-                view = ViewFilter.Apply(_originalJson, filter, ViewMode.Emphasize);
-                // Show All does not evaluate the conditions, so the filter always runs once
-                // above; a bad condition is then reported now and not on a later mode change.
-                if (mode != ViewMode.Emphasize)
-                    view = ViewFilter.Apply(_originalJson, filter, mode);
-                ruleCounts = ViewFilter.CountMatchesPerRule(_originalJson, filter);
+                evaluated = EvaluateFilter(_originalJson, FilterDefinitionLoader.LoadFromJson(content), NextFilterMode);
             }
             catch (InvalidOperationException ex)
             {
@@ -345,19 +345,139 @@ public sealed class ViewerSession
                 throw new FilterLoadException(ex.Message, ex);
             }
 
-            _filter = filter;
-            _filterFileName = fileName;
-            _filterRules = filter.Filters
-                .Select((rule, i) => new FilterRuleDto(rule.Condition, rule.Attributes, ruleCounts[i]))
-                .ToList();
-            _mode = mode;
-            _view = view;
+            SetFilter(fileName, FilterDocument.Parse(content), evaluated);
         }
     }
 
     /// <summary>
+    /// Applies the rules of the filter editor, and the display mode with them. Without a
+    /// <paramref name="mode"/>, a first filter starts as <see cref="ViewMode.Emphasize"/> and a
+    /// later one keeps the current mode. Throws <see cref="EditException"/> if a rule is invalid
+    /// or does not work on the machine; the previous filter and mode are kept in that case.
+    /// </summary>
+    public void ApplyFilter(bool isNew, IReadOnlyList<FilterRuleModel> rules, ViewMode? mode)
+    {
+        lock (_lock)
+        {
+            var (fileName, document) = EditFilter(isNew, rules);
+            var filter = FilterDefinitionLoader.LoadFromJson(document.ToJson());
+            var problems = FilterChecker.GetProblems(_originalJson!, filter, rules, GetFilterVariables());
+            if (problems.Count > 0)
+                throw new EditException(problems.Select(p => new EditError(p.Reason, $"rules[{p.Position}].condition")).ToList());
+
+            SetFilter(fileName, document, EvaluateFilter(_originalJson!, filter, mode ?? NextFilterMode));
+        }
+    }
+
+    /// <summary>Checks the rules of the filter editor without applying them. Returns warnings
+    /// about variables that some states do not have.</summary>
+    public IReadOnlyList<EditError> CheckFilter(bool isNew, IReadOnlyList<FilterRuleModel> rules)
+    {
+        lock (_lock)
+        {
+            EditFilter(isNew, rules);
+            return FilterChecker.GetWarnings(rules, GetFilterVariables());
+        }
+    }
+
+    /// <summary>Creates the file of the filter in the editor, without applying it. It does not
+    /// have to work on the machine.</summary>
+    public (string FileName, string Content) CreateFilterJson(bool isNew, IReadOnlyList<FilterRuleModel> rules)
+    {
+        lock (_lock)
+        {
+            var (fileName, document) = EditFilter(isNew, rules);
+            return (fileName, document.ToJson());
+        }
+    }
+
+    /// <summary>Whether building keeps the filter and applies it to the new machine. Lasts until
+    /// the viewer stops.</summary>
+    public bool KeepFilter
+    {
+        get { lock (_lock) { return _keepFilter; } }
+        set { lock (_lock) { _keepFilter = value; } }
+    }
+
+    // Call only while holding _lock.
+    private (string FileName, FilterDocument Document) EditFilter(bool isNew, IReadOnlyList<FilterRuleModel> rules)
+    {
+        if (_model is null)
+            throw new EditException("Build or load a state machine before editing a filter.");
+        if (isNew)
+            return (NewFilterFileName, FilterDocument.Empty.WithRules(rules));
+        if (_filterDocument is null)
+            throw new EditException("Create or load a filter before editing.");
+        return (_filterFileName!, _filterDocument.WithRules(rules));
+    }
+
+    // Call only while holding _lock, with a model.
+    private IReadOnlyList<FilterVariable> GetFilterVariables() =>
+        FilterChecker.GetVariables(_model!, _buildFile?.Document);
+
+    // The mode of a filter that comes without one. Call only while holding _lock.
+    private ViewMode NextFilterMode => _filter is null ? ViewMode.Emphasize : _mode;
+
+    private sealed record EvaluatedFilter(
+        FilterDefinition Filter, ViewMode Mode, ViewFilterResult View, IReadOnlyList<int> RuleCounts);
+
+    private static EvaluatedFilter EvaluateFilter(string modelJson, FilterDefinition filter, ViewMode mode)
+    {
+        var view = ViewFilter.Apply(modelJson, filter, ViewMode.Emphasize);
+        // Show All does not evaluate the conditions, so the filter always runs once
+        // above; a bad condition is then reported now and not on a later mode change.
+        if (mode != ViewMode.Emphasize)
+            view = ViewFilter.Apply(modelJson, filter, mode);
+        return new EvaluatedFilter(filter, mode, view, ViewFilter.CountMatchesPerRule(modelJson, filter));
+    }
+
+    // Call only while holding _lock.
+    private void SetFilter(string fileName, FilterDocument document, EvaluatedFilter evaluated)
+    {
+        _filter = evaluated.Filter;
+        _filterFileName = fileName;
+        _filterDocument = document;
+        _filterRules = ToDto(evaluated.Filter, document, evaluated.RuleCounts);
+        _filterNotAppliedReason = null;
+        _mode = evaluated.Mode;
+        _view = evaluated.View;
+    }
+
+    // Puts the filter back after a build. If it does not work on the new machine, it stays
+    // loaded with its mode, and the whole machine shows. Call only while holding _lock.
+    private void RestoreFilter(string fileName, FilterDocument document, FilterDefinition filter, ViewMode mode)
+    {
+        var problems = FilterChecker.GetProblems(_originalJson!, filter, document.GetRules(), GetFilterVariables());
+        if (problems.Count == 0)
+        {
+            SetFilter(fileName, document, EvaluateFilter(_originalJson!, filter, mode));
+            return;
+        }
+
+        _filter = filter;
+        _filterFileName = fileName;
+        _filterDocument = document;
+        _filterRules = ToDto(filter, document, new int[filter.Filters.Count]);
+        _filterNotAppliedReason = $"The filter '{fileName}' is not applied. Rule {problems[0].Position + 1}: {problems[0].Reason}";
+        _mode = mode;
+    }
+
+    private static List<FilterRuleDto> ToDto(FilterDefinition filter, FilterDocument document, IReadOnlyList<int> counts)
+    {
+        var models = document.GetRules();
+        return filter.Filters
+            .Select((rule, i) => new FilterRuleDto(rule.Condition, rule.Attributes, counts[i],
+                new FilterRuleEditingDto(
+                    models[i],
+                    ExpressionReader.ReadCondition(rule.Condition).Reason,
+                    ExpressionDescriber.DescribeCondition(models[i].Condition!))))
+            .ToList();
+    }
+
+    /// <summary>
     /// Changes the display mode. Throws <see cref="InvalidOperationException"/> when the mode
-    /// needs a filter and none is loaded; the current mode is kept in that case.
+    /// needs a filter and none is loaded, or when the filter does not work on the machine; the
+    /// current mode is kept in that case.
     /// </summary>
     public void SetMode(ViewMode mode)
     {
@@ -369,6 +489,8 @@ public sealed class ViewerSession
                     throw new InvalidOperationException("Load a filter before choosing a display mode.");
                 return;
             }
+            if (_filterNotAppliedReason is not null)
+                throw new InvalidOperationException(_filterNotAppliedReason);
 
             _view = ViewFilter.Apply(_originalJson, _filter, mode);
             _mode = mode;
@@ -389,6 +511,8 @@ public sealed class ViewerSession
     {
         _filter = null;
         _filterFileName = null;
+        _filterDocument = null;
+        _filterNotAppliedReason = null;
         _filterRules = null;
         _mode = ViewMode.ShowAll;
         _view = null;
@@ -527,6 +651,7 @@ public sealed class ViewerSession
                     Error = _startupError,
                     View = _activeView.ToString(),
                     BuildFile = _buildFileDto,
+                    KeepFilter = _keepFilter,
                 };
             }
 
@@ -561,7 +686,10 @@ public sealed class ViewerSession
                 View: _activeView.ToString(),
                 BuildFile: _buildFileDto,
                 BuildNotice: _buildNotice,
-                IsOutOfDate: _isOutOfDate);
+                IsOutOfDate: _isOutOfDate,
+                FilterNotAppliedReason: _filterNotAppliedReason,
+                FilterVariables: GetFilterVariables(),
+                KeepFilter: _keepFilter);
         }
     }
 }

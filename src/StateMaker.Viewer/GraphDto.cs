@@ -7,7 +7,9 @@ namespace StateMaker.Viewer;
 /// <see cref="ViewerView"/> to show, and <see cref="BuildFile"/> is null when no build file is
 /// loaded. <see cref="BuildNotice"/> says which limits cut the built machine short, or is
 /// null. <see cref="IsOutOfDate"/> is true when the build file was edited after the machine was
-/// built from it.</summary>
+/// built from it. <see cref="FilterNotAppliedReason"/> is set when the filter was kept after a
+/// build but does not work on the new machine: then the whole machine shows, and the counts have no
+/// meaning. <see cref="KeepFilter"/> is the setting that keeps it.</summary>
 public sealed record GraphDto(
     string? ModelFileName,
     IReadOnlyList<StateDto> States,
@@ -24,7 +26,10 @@ public sealed record GraphDto(
     string View = nameof(ViewerView.Machine),
     BuildFileDto? BuildFile = null,
     string? BuildNotice = null,
-    bool IsOutOfDate = false)
+    bool IsOutOfDate = false,
+    string? FilterNotAppliedReason = null,
+    IReadOnlyList<FilterVariable>? FilterVariables = null,
+    bool KeepFilter = false)
 {
     public static GraphDto Empty { get; } = new(
         null, Array.Empty<StateDto>(), Array.Empty<TransitionDto>(), 0, 0, 0, 0, 0);
@@ -82,7 +87,12 @@ public sealed record TransformationDto(string Variable, string Expression);
 public sealed record FilterRuleDto(
     string Condition,
     IReadOnlyDictionary<string, object?> Attributes,
-    int MatchCount);
+    int MatchCount,
+    FilterRuleEditingDto? Editing = null);
+
+/// <summary>A filter rule as the editor shows it, with its condition in plain words.
+/// <see cref="AdvancedTextReason"/> says why the condition cannot be shown as rows, or is null.</summary>
+public sealed record FilterRuleEditingDto(FilterRuleModel Rule, string? AdvancedTextReason, string ConditionText);
 
 /// <summary>A state as sent to the browser.</summary>
 public sealed record StateDto(

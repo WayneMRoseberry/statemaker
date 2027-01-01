@@ -40,3 +40,11 @@ public sealed record ExpressionResponse(string Expression, string Description, C
 
 /// <summary>The result of a check without errors.</summary>
 public sealed record CheckResponse(IReadOnlyList<EditError> Warnings);
+
+/// <summary>The rules of the filter editor. They start from the loaded filter, or from an empty
+/// one if <see cref="IsNew"/> is true. <see cref="Mode"/> is the display mode to apply them with;
+/// only applying uses it.</summary>
+public sealed record EditFilterRequest(bool IsNew, IReadOnlyList<FilterRuleModel>? Rules, string? Mode);
+
+/// <summary>Whether building keeps the filter.</summary>
+public sealed record KeepFilterRequest(bool? Keep);
