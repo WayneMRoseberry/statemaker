@@ -218,7 +218,7 @@ In these tables, "machine" means the whole loaded machine, and "visible" means w
 | A-17 | The page becomes idle within 30 seconds, and "Building…" does not stay on screen | Fail |
 | A-18 | The viewer log has no Warning, except for a step that used an input that must be refused | Investigate |
 | A-19 | No text on the page contains `undefined`, `NaN` or `[object Object]`, unless the loaded file does | Investigate |
-| A-20 | After a load, a build, a switch of view or a change of display mode, the whole graph is on screen | Investigate |
+| A-20 | After **Fit**, the whole graph is on screen. After a load, a build, a switch of view or a change of filter or display mode, it is too, unless it would fit only at a zoom below 0.25. Then the zoom is 0.25, the start state is on screen (or the topmost visible state, or the first rule), and the note "Graph is larger than the screen" is shown | Investigate |
 | A-21 | After an automatic layout, no two states or rules overlap | Investigate |
 | A-22 | A step that does not build takes less than 5 seconds for a machine of up to 100 states | Investigate |
 | A-23 | The loaded file, filter, display mode and active view shown on the page are the ones that the actions so far should give. For example, no filter is loaded after a new machine is loaded | Fail |

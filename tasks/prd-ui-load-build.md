@@ -74,7 +74,7 @@ This PRD extends [prd-viewmachine-ui.md](./prd-viewmachine-ui.md), called "the v
 12. No arrows or lines may be drawn between rule nodes.
 13. Long text must wrap inside the node. Text must not be cut off, and nodes must not overlap.
 14. Two rules with the same name must still be shown as two separate nodes.
-15. Zoom, pan and **Fit** must work as they do in the Machine view. The view must fit all nodes on screen when the build file is loaded.
+15. Zoom, pan and **Fit** must work as they do in the Machine view. The view must fit all nodes on screen when the build file is loaded. If they are too large for that, requirements 26a and 26b of the viewer PRD (`prd-viewmachine-ui.md`) apply, with the first rule in place of the start state.
 16. Clicking a rule node must not open the state detail panel. The node already shows everything about the rule.
 17. In the Rules view, the status line must show the number of rules and the limits the build will use, marking each limit that comes from a viewer default or from the absolute maximum (requirement 22a). For example: "2 rules · max states 1000 · max depth 50 (default)".
 17a. The Rules view must show the build file's **initial state** and **configuration** in a side panel to the right of the rules. The panel must be open whenever the Rules view is shown, and must not be shown in the Machine view.
@@ -102,7 +102,7 @@ This PRD extends [prd-viewmachine-ui.md](./prd-viewmachine-ui.md), called "the v
     - **Absolute maximum:** the message must say that the machine may be incomplete, and that the console can build more states. For example: "The build stopped at the viewer's maximum of 1000 states. The machine may be incomplete. Use statemaker.console to build more states."
 25. The message in requirement 24 must **not** appear when the machine is complete, even if its size happens to equal a limit (for example, a machine that has exactly 100 states and no more to find). See "Detecting that a limit was reached" in section 7.
 26. While the build runs, the page must show that it is working (for example, "Building…"), and the user must not be able to start a second build.
-27. If the build succeeds, the viewer must switch to the Machine view and show the new machine, fitted to the screen.
+27. If the build succeeds, the viewer must switch to the Machine view and show the new machine, fitted to the screen as in requirements 26 to 26b of the viewer PRD.
 28. If the build fails (for example, because a condition is not a valid expression), the viewer must show the error message, stay in the current view, and keep the previous machine and filter, if any.
 29. Building again must replace the previous machine and remove any filter, in the same way as loading a new model does.
 30. A built machine must support everything a loaded machine supports: state details, filters, display modes, and saving.
@@ -120,7 +120,7 @@ This PRD extends [prd-viewmachine-ui.md](./prd-viewmachine-ui.md), called "the v
     | Machine from **Load Model** | Disabled | Enabled |
 
 33. Switching views must not rebuild the machine, and must not change the machine, the filter or the display mode. Going from Machine to Rules and back must show the same states and transitions, with the same emphasis.
-34. Switching views must fit the shown graph to the screen and close the state detail panel.
+34. Switching views must fit the shown graph to the screen, as in requirements 15 and 27, and close the state detail panel.
 35. **Filter** and **Save As** must be disabled in the Rules view, because both work on the machine.
 36. Refreshing the browser page must keep the loaded build file, the machine, the filter and the active view.
 
