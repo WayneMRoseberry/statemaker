@@ -41,9 +41,12 @@ public sealed class ImageReader
     public ImageReader(IBrowserContext context) => _context = context;
 
     /// <summary>Reads a JPG file. Throws <see cref="PlaywrightException"/> if it is not an image.</summary>
-    public async Task<ImageFacts> ReadJpgAsync(string path)
+    public async Task<ImageFacts> ReadJpgAsync(string path) => await ReadJpgAsync(await File.ReadAllBytesAsync(path));
+
+    /// <summary>Reads a picture, as <see cref="ReadJpgAsync(string)"/> does.</summary>
+    public async Task<ImageFacts> ReadJpgAsync(byte[] jpg)
     {
-        var base64 = Convert.ToBase64String(await File.ReadAllBytesAsync(path));
+        var base64 = Convert.ToBase64String(jpg);
         // A page of its own, so that the viewer's page is not touched.
         var page = await _context.NewPageAsync();
         try

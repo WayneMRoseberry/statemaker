@@ -7,6 +7,7 @@ public sealed record PageArea(double X, double Y, double Width, double Height);
 /// Everything on the page that the oracles look at, read at one moment. A text is null when it
 /// is hidden or empty.
 /// </summary>
+/// <param name="SizeNote">The note that the graph is too large to open as a whole.</param>
 /// <param name="Text">All text that is visible outside the drawing.</param>
 public sealed record PageSnapshot(
     DrawnGraph Drawn,
@@ -15,6 +16,7 @@ public sealed record PageSnapshot(
     string? FilterName,
     string? Message,
     string? Placeholder,
+    string? SizeNote,
     string? StatusLine,
     string? BuildButtonText,
     bool CanBuild,

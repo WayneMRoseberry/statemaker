@@ -112,7 +112,7 @@ public sealed class OracleTests : IDisposable
         return new PageSnapshot(drawn, new PageArea(0, 0, 1000, 1000),
             graph.BuildFile?.FileName ?? graph.ModelFileName,
             isRules || graph.FilterFileName is null ? null : $"Filter: {graph.FilterFileName}{(isActive ? "" : " (off)")}",
-            message, drawn.Nodes.Count == 0 ? "Nothing to show" : null, status, "Build",
+            message, drawn.Nodes.Count == 0 ? "Nothing to show" : null, SizeNote: null, status, "Build",
             CanBuild: graph.BuildFile is not null, CanFilter: hasMachine && !isRules, CanSave: hasMachine && !isRules,
             CanShowRules: graph.BuildFile is not null, CanShowMachine: hasMachine,
             IsRulesViewActive: isRules, IsMachineViewActive: hasMachine && !isRules,
@@ -131,6 +131,36 @@ public sealed class OracleTests : IDisposable
 
     private static StepContext Refused => After(UserAction.Open, UserAction.LoadMachine(Cart), UserAction.LoadFilter(Fish),
         UserAction.LoadFilter(new FilterFileData(MachineFile.SamplePath("filter_invalid_json.json"), null)));
+
+    private const string SizeNote = "Graph is larger than the screen";
+
+    private static StepContext Loaded => After(UserAction.Open, UserAction.LoadMachine(Cart));
+
+    private static StepContext Fitted => After(UserAction.Open, UserAction.LoadMachine(Cart), UserAction.Fit);
+
+    private static StepContext WithoutStart => After(UserAction.Open, UserAction.LoadMachine(Cart),
+        UserAction.LoadFilter(FilterFileData.FromSampleData("filter_start_state.json")), UserAction.SetMode(ViewMode.Hide));
+
+    private static StepContext ManyRules => After(UserAction.Open, UserAction.LoadBuildFile(
+        BuildFileData.Valid(MachineFile.SamplePath("build_cart_3options_select_buy.json"), new BuildOutcome(9, 10))));
+
+    /// <summary>
+    /// Draws everything in one column, in an area 1000 high. With 9 states, a gap of 1000 fits only
+    /// at a zoom of 0.117, a gap of 400 at 0.29, and a gap of 450 at 0.26, so close to the limit.
+    /// </summary>
+    private static StepContext InColumn(StepContext c, double gap, double zoom, string? note, double top = 30) =>
+        WithPage(c, p => p with
+        {
+            SizeNote = note,
+            Drawn = p.Drawn with
+            {
+                View = p.Drawn.View with { Zoom = zoom },
+                Nodes = p.Drawn.Nodes.Select((n, i) => n with
+                {
+                    X = 500, Y = top + (20 + gap * i) * zoom, Width = 60 * zoom, Height = 40 * zoom,
+                }).ToList(),
+            },
+        });
 
     private static StepContext WithSelection(string selected, string title) => WithPage(Emphasized, p => p with
     {
@@ -156,6 +186,19 @@ public sealed class OracleTests : IDisposable
             AssertNone(After(UserAction.Open, UserAction.LoadMachine(Cart), UserAction.LoadFilter(Fish), UserAction.SetMode(mode)));
         AssertNone(After(UserAction.Open, UserAction.LoadMachine(Cart),
             UserAction.LoadFilter(FilterFileData.FromSampleData("filter_all_states.json")), UserAction.SetMode(ViewMode.Hide)));
+    }
+
+    [Fact]
+    public void LargeGraphs_OpenAtTheirBeginning_AndFitShowsAll()
+    {
+        AssertNone(InColumn(Loaded, 1000, 0.25, SizeNote));
+        AssertNone(InColumn(WithoutStart, 1200, 0.25, SizeNote));
+        AssertNone(InColumn(ManyRules, 1700, 0.25, SizeNote));
+        AssertNone(InColumn(Fitted, 1000, 0.117, null));
+        AssertNone(InColumn(Loaded, 400, 0.29, null));
+        // The labels of the arrows can decide whether this one fits.
+        AssertNone(InColumn(Loaded, 450, 0.258, null));
+        AssertNone(InColumn(Loaded, 450, 0.25, SizeNote));
     }
 
     private static void AssertNone(StepContext context) => Assert.Equal([], Find(context));
@@ -239,6 +282,17 @@ public sealed class OracleTests : IDisposable
         ("A-19", "undefined", () => WithPage(Emphasized, p => p with { Text = "Showing undefined states" })),
         ("A-19", "an object in a label", () => WithDrawn(Rules, d => WithNode(d, "r0", n => n with { Label = "[object Object]" }))),
         ("A-20", "a state off the screen", () => WithDrawn(Emphasized, d => WithNode(d, "S3", n => n with { X = 990 }))),
+        ("A-20", "a large graph that opens in the middle", () => InColumn(Loaded, 1000, 0.25, SizeNote, top: -1000)),
+        ("A-20", "a large graph without the note", () => InColumn(Loaded, 1000, 0.25, null)),
+        ("A-20", "a large graph that opens as a whole", () => InColumn(Loaded, 1000, 0.117, null)),
+        ("A-20", "a large graph at another zoom", () => InColumn(Loaded, 1000, 0.5, SizeNote)),
+        ("A-20", "a graph that fits but opens as a large one", () => InColumn(Loaded, 400, 0.25, SizeNote)),
+        ("A-20", "a small graph with the note", () => WithPage(Loaded, p => p with { SizeNote = SizeNote })),
+        ("A-20", "the top row off the screen without a start", () => InColumn(WithoutStart, 1200, 0.25, SizeNote, top: -200)),
+        ("A-20", "the first rule off the screen", () => InColumn(ManyRules, 1700, 0.25, SizeNote, top: -200)),
+        ("A-20", "Fit that leaves states off the screen", () => InColumn(Fitted, 1000, 0.25, null)),
+        ("A-20", "Fit that keeps the note", () => InColumn(Fitted, 1000, 0.117, SizeNote)),
+        ("A-20", "the note on an empty area", () => WithPage(After(UserAction.Open), p => p with { SizeNote = SizeNote })),
         ("A-21", "two states in one place", () => WithDrawn(Built, d => WithNode(d, "S1", n => n with { X = d.Nodes[0].X + 5 }))),
         ("A-22", "a slow step", () => Emphasized with { ResponseTime = TimeSpan.FromSeconds(5.1) }),
         ("A-23", "a filter that was kept", () => WithPage(Built, p => p with { FilterName = "Filter: old.json" })),

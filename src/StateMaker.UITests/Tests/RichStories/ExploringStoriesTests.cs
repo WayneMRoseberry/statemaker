@@ -168,6 +168,83 @@ public class ExploringStoriesTests : RichUITest
             await Log.StepAsync("Check that the graph fits after loading a machine", AssertFitsAsync);
         });
 
+    [RichFact]
+    public Task VM07_GraphTooLargeForTheScreen_OpensAtTheStart() =>
+        RunAsync("VM-07: A user sees where a very large graph starts, and can still bring all of it on the screen", async () =>
+        {
+            await BuildChainAsync(1000);
+            await Log.StepAsync("Check that the graph opens at the starting state", () => CheckOpensAtAsync("S0"));
+
+            await Graph.FitAsync();
+            await Log.StepAsync("Check that all 1000 states are on the screen", async () =>
+            {
+                Assert.Equal(1000, (await GraphArea.ReadAsync()).Nodes.Count);
+                await AssertFitsAsync();
+                await Expect(GraphArea.SizeNote).ToBeHiddenAsync();
+            });
+            await Log.StepAsync("Check that the chain can be seen from the first state to the last", CheckChainIsVisibleAsync);
+
+            await Graph.ZoomOutAsync();
+            await Log.StepAsync("Check that zooming out stops when the whole graph is on the screen", AssertFitsAsync);
+            await CheckZoomAsync(Graph.ZoomInAsync, larger: true);
+
+            await Viewer.LoadMachineAsync(CartMachine);
+            await Log.StepAsync("Check that a small graph fits again, without the note", CheckFitsWithoutNoteAsync);
+        });
+
+    [RichFact]
+    public Task VM07_LargeGraphWithoutItsStart_OpensAtTheTop() =>
+        RunAsync("VM-07: A user who hides the start of a large graph sees its top, and a few states fit", async () =>
+        {
+            await BuildChainAsync(101);
+            await Log.StepAsync("Check that the graph opens at the starting state", () => CheckOpensAtAsync("S0"));
+
+            await Filter.LoadFilterAsync(FilterFileData.FromSampleData("filter_start_state.json"));
+            await Filter.SetModeAsync(ViewMode.Hide);
+            await Log.StepAsync("Check that the graph opens at the topmost state", () => CheckOpensAtAsync("S1"));
+
+            await Filter.SetModeAsync(ViewMode.ShowOnlyAllPaths);
+            await Log.StepAsync("Check that what is left fits, without the note", CheckFitsWithoutNoteAsync);
+        });
+
+    private async Task BuildChainAsync(int stateCount)
+    {
+        await Viewer.OpenAsync();
+        await Viewer.LoadBuildFileAsync(Files.BuildWithLimits(maxStates: stateCount, maxDepth: 5000));
+        await Viewer.BuildAsync();
+    }
+
+    private async Task CheckOpensAtAsync(string stateId)
+    {
+        await Expect(GraphArea.SizeNote).ToHaveTextAsync("Graph is larger than the screen");
+        await Expect(GraphArea.SizeNote).ToBeVisibleAsync();
+        var area = await GraphArea.GetBoundsAsync();
+        var drawn = await GraphArea.ReadAsync();
+        var state = drawn.FindState(stateId)!;
+        Assert.Equal(0.25, drawn.View.Zoom, tolerance: 0.001);
+        Assert.Equal(area.X + area.Width / 2, state.X, tolerance: 2);
+        Assert.InRange(state.Y - state.Height / 2 - area.Y, 0, 50);
+    }
+
+    // At this zoom, a state is smaller than a pixel, and being on the screen is not enough.
+    private async Task CheckChainIsVisibleAsync()
+    {
+        var images = new ImageReader(Context);
+        var nodes = (await GraphArea.ReadAsync()).Nodes;
+        foreach (var index in new[] { 5, 250, 500, 750, 994 })
+        {
+            var node = nodes[index];
+            var image = await images.ReadJpgAsync(await GraphArea.TakePictureAsync(new PageArea(node.X - 10, node.Y - 2, 20, 4)));
+            Assert.False(image.IsBlank, $"Nothing can be seen at {node.Id}.");
+        }
+    }
+
+    private async Task CheckFitsWithoutNoteAsync()
+    {
+        await AssertFitsAsync();
+        await Expect(GraphArea.SizeNote).ToBeHiddenAsync();
+    }
+
     private async Task MoveOffTheScreenAsync()
     {
         await Graph.ZoomInAsync();

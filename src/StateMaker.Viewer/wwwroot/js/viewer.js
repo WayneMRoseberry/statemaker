@@ -12,6 +12,14 @@
   const RULE_MAX_WORD = 24;
   // Fitting a small graph would otherwise blow it up to a very large size.
   const FIT_MAX_ZOOM = 1.5;
+  // A graph that fits only below this zoom is too large to open as a whole (PRD requirement
+  // 26a). The Fit button still shows all of it.
+  const AUTO_FIT_MIN_ZOOM = 0.25;
+  // How far the user can zoom out, unless the whole graph needs less.
+  const MIN_ZOOM = 0.05;
+  // Below MIN_ZOOM, states and lines are drawn at least this thick, in pixels on the screen.
+  const FAR_NODE_SIZE = 3;
+  const FAR_LINE_WIDTH = 1.5;
   // Directions for the 1st, 2nd, ... self-loop on a state: right, left, lower right, lower left.
   const LOOP_DIRECTIONS = ['90deg', '-90deg', '135deg', '-135deg'];
   const ZOOM_STEP = 1.25;
@@ -453,6 +461,7 @@
     refreshDetailPanel();
 
     if (cy.elements().empty()) {
+      setSizeNoteVisible(false);
       setPlaceholder(emptyText(graph));
       return;
     }
@@ -465,7 +474,50 @@
       cy.layout(layoutOptions).run();
       applyEdgeRoutes();
     }
-    fitToScreen();
+    openView();
+  }
+
+  // The view of a graph that was just drawn: all of it, or its beginning if it is too large.
+  function openView() {
+    if (zoomThatFits() >= AUTO_FIT_MIN_ZOOM) {
+      fitToScreen();
+      return;
+    }
+    allowZoomThatFits();
+    const first = firstNode();
+    cy.viewport({
+      zoom: AUTO_FIT_MIN_ZOOM,
+      pan: {
+        x: cy.width() / 2 - first.position('x') * AUTO_FIT_MIN_ZOOM,
+        y: FIT_PADDING - (first.position('y') - first.outerHeight() / 2) * AUTO_FIT_MIN_ZOOM
+      }
+    });
+    setSizeNoteVisible(true);
+  }
+
+  // The start state or the first rule. If the start state is hidden, the topmost state, and
+  // the leftmost of those.
+  function firstNode() {
+    const first = cy.nodes('.start, .rule').first();
+    return first.nonempty() ? first : cy.nodes().sort((a, b) =>
+      a.position('y') - b.position('y') || a.position('x') - b.position('x')).first();
+  }
+
+  // The zoom at which the whole graph just fits. Cytoscape's own fit works it out the same way.
+  function zoomThatFits() {
+    const box = cy.elements().boundingBox();
+    return Math.min((cy.width() - 2 * FIT_PADDING) / box.w, (cy.height() - 2 * FIT_PADDING) / box.h);
+  }
+
+  // Lets the user zoom out until the whole graph is on screen, however large it is.
+  function allowZoomThatFits() {
+    const zoom = zoomThatFits();
+    // Not above 0 when the graph area is smaller than the padding.
+    cy.minZoom(zoom > 0 ? Math.min(MIN_ZOOM, zoom) : MIN_ZOOM);
+  }
+
+  function setSizeNoteVisible(visible) {
+    document.getElementById('graph-size-note').hidden = !visible;
   }
 
   // Sizes and centers the view so the whole graph fits, without zooming in past FIT_MAX_ZOOM.
@@ -473,10 +525,51 @@
     if (cy.elements().empty()) {
       return;
     }
+    setSizeNoteVisible(false);
+    allowZoomThatFits();
     cy.fit(undefined, FIT_PADDING);
     if (cy.zoom() > FIT_MAX_ZOOM) {
       cy.zoom(FIT_MAX_ZOOM);
       cy.center();
+    }
+  }
+
+  // Below MIN_ZOOM, a very large graph would be too thin to see. This draws its shape again on
+  // a canvas of its own, thick enough. Changing Cytoscape's styles instead would also change
+  // the size of the graph, and so the fit and saved images.
+  function drawFarView() {
+    const canvas = document.getElementById('far-view');
+    if (cy.zoom() >= MIN_ZOOM || cy.elements().empty()) {
+      // Setting the size also clears the canvas.
+      if (canvas.width > 0) {
+        canvas.width = 0;
+      }
+      return;
+    }
+    const ratio = window.devicePixelRatio || 1;
+    canvas.width = Math.round(cy.width() * ratio);
+    canvas.height = Math.round(cy.height() * ratio);
+    const context = canvas.getContext('2d');
+    context.scale(ratio, ratio);
+
+    context.lineWidth = FAR_LINE_WIDTH;
+    cy.edges().forEach((edge) => {
+      const from = edge.source().renderedPosition();
+      const to = edge.target().renderedPosition();
+      context.strokeStyle = edge.style('line-color');
+      context.beginPath();
+      context.moveTo(from.x, from.y);
+      context.lineTo(to.x, to.y);
+      context.stroke();
+    });
+    // Matches and the selected state last, so that no other state hides them.
+    const special = cy.nodes('.match, .selected');
+    for (const node of [...cy.nodes().not(special), ...special]) {
+      const { x, y } = node.renderedPosition();
+      const width = Math.max(FAR_NODE_SIZE, node.renderedOuterWidth());
+      const height = Math.max(FAR_NODE_SIZE, node.renderedOuterHeight());
+      context.fillStyle = node.style('border-color');
+      context.fillRect(x - width / 2, y - height / 2, width, height);
     }
   }
 
@@ -1077,13 +1170,16 @@
       container: document.getElementById('cy'),
       style: graphStyle,
       elements: [],
-      minZoom: 0.05,
+      minZoom: MIN_ZOOM,
       maxZoom: 5,
       boxSelectionEnabled: false,
       // The viewer tracks the selected state itself (the "selected" class), so Cytoscape's
       // own selection is turned off.
       autounselectify: true
     });
+
+    // After each time that Cytoscape has drawn.
+    cy.on('render', drawFarView);
 
     const onClick = (id, handler) => document.getElementById(id).addEventListener('click', handler);
     onClick('menu-load-model', () => document.getElementById('model-file-input').click());

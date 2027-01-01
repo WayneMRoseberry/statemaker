@@ -27,7 +27,7 @@ public static class OracleList
         LayoutOracles.BecomesIdle,
         FaultOracles.NoWarningsInLog,
         LayoutOracles.NoBrokenText,
-        LayoutOracles.WholeGraphOnScreen,
+        LayoutOracles.GraphFitsOrOpensAtStart,
         LayoutOracles.NoOverlaps,
         LayoutOracles.QuickSteps,
         SessionOracles.ShowsWhatActionsGive,

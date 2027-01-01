@@ -63,6 +63,7 @@ public static class SessionOracles
         Check("the filter", before.FilterName, now.FilterName);
         Check("the status line", before.StatusLine, now.StatusLine);
         Check("the message in the graph area", before.Placeholder, now.Placeholder);
+        Check("the note about the size", before.SizeNote, now.SizeNote);
         Check("the detail panel", before.DetailTitle, now.DetailTitle);
         Check("the build file panel", before.IsBuildPanelOpen, now.IsBuildPanelOpen);
         Check("the Rules button", (before.CanShowRules, before.IsRulesViewActive), (now.CanShowRules, now.IsRulesViewActive));

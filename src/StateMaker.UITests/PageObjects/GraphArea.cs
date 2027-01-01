@@ -34,6 +34,9 @@ public sealed class GraphArea
     public ILocator ZoomOutButton => ById(UiElementIds.ZoomOut);
     public ILocator FitButton => ById(UiElementIds.ZoomFit);
 
+    /// <summary>Says that the graph is too large to open as a whole.</summary>
+    public ILocator SizeNote => ById(UiElementIds.GraphSizeNote);
+
     /// <summary>Returns what is drawn now. Wait until the page is idle first.</summary>
     public async Task<DrawnGraph> ReadAsync()
     {
@@ -65,6 +68,18 @@ public sealed class GraphArea
     public async Task<LocatorBoundingBoxResult> GetBoundsAsync() =>
         await ById(UiElementIds.GraphCanvas).BoundingBoxAsync()
             ?? throw new InvalidOperationException("The graph area is not on the page.");
+
+    /// <summary>Takes a picture of a part of the page, as a JPG, to check what can really be seen.</summary>
+    public Task<byte[]> TakePictureAsync(PageArea part)
+    {
+        ArgumentNullException.ThrowIfNull(part);
+        return _page.ScreenshotAsync(new()
+        {
+            Type = ScreenshotType.Jpeg,
+            Quality = 100,
+            Clip = new() { X = (float)part.X, Y = (float)part.Y, Width = (float)part.Width, Height = (float)part.Height },
+        });
+    }
 
     /// <summary>
     /// Whether a click at this point reaches the drawing. It does not when the point is off the

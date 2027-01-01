@@ -70,6 +70,7 @@ This feature adds a **web-based viewer** for generated state machines. The user 
 23. The user must be able to zoom in and out using the mouse wheel.
 24. The user must be able to pan the view by clicking and dragging on an empty part of the graph area.
 25. There must be on-screen controls for **Zoom In**, **Zoom Out**, and **Fit to Screen**. Fit to Screen must size and center the view so the whole visible graph fits in the window, however small the graph then becomes.
+25a. Every state and transition must stay visible at a zoom below 0.05, where it would otherwise be too thin to see. It must then be drawn at least a few pixels thick. This must not change the fit or saved images.
 26. After a model is loaded or a filter mode is changed, the view must automatically fit the visible graph to the screen, unless the graph is too large (26a).
 26a. A graph is too large when it would fit only at a zoom below 0.25. The automatic fit must then use a zoom of 0.25 and place the start state at the top of the graph area, centered from left to right. If the start state is hidden, the topmost visible state takes its place.
 26b. While 26a applies, a note in the graph area must say "Graph is larger than the screen". It must disappear when the user clicks **Fit to Screen**, and when the next graph fits or is empty.

@@ -27,7 +27,9 @@ public static class UiElementIds
     public const string MainArea = "main-area";
     public const string GraphArea = "graph-area";
     public const string GraphCanvas = "cy";
+    public const string FarView = "far-view";
     public const string GraphPlaceholder = "graph-placeholder";
+    public const string GraphSizeNote = "graph-size-note";
     public const string ZoomControls = "zoom-controls";
     public const string ZoomIn = "zoom-in";
     public const string ZoomOut = "zoom-out";
