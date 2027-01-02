@@ -29,13 +29,15 @@ The point of the separation is that each kind of change has one place. If a butt
 | Folder in `src/StateMaker.UITests` | Contents |
 |---|---|
 | `Tests/` | Test classes that always run |
+| `Tests/Editing/` | One plain path for each way to edit and save |
+| `Tests/Components/` | The [component tests](#component-tests), with the details of the editors |
 | `Tests/RichStories/` | The [rich UI suite](#the-rich-ui-suite), which runs only when asked for: simple tests for each story, and `WalkTests` |
 | `Tests/Support/` | Tests of the suite's own parts: test data, oracles, walker and reports. They need no browser and always run |
 | `Helpers/` | What a user does (`ViewerHelper`, `FilterHelper`, `GraphHelper`, `SaveHelper`), and test data with the facts about it (`MachineFile`, `BuildFileData`, `FilterFileData`) |
 | `Helpers/Oracles/` | The oracles, and what runs them |
 | `Helpers/Walks/` | The flowcharts, the walker, and a guide for each flowchart |
-| `PageObjects/` | `ViewerPage`: the main page. One class for each other part of the page, such as `FilterDialog` and `GraphArea` |
-| `Infrastructure/` | `ViewerUITest`: base class for tests. `StepLog`: step logging. `ViewerHost`: runs the viewer. Settings, logs and reports of the suite |
+| `PageObjects/` | `ViewerPage`: the main page. One class for each other part of the page, such as `FilterDialog`, `GraphArea` and `BuildEditor` |
+| `Infrastructure/` | `ViewerUITest`: base class for tests. `ComponentTest`: base class for component tests. `StepLog`: step logging. `ViewerHost`: runs the viewer. Settings, logs and reports of the suite |
 | `docs/` | The [stories document](../../src/StateMaker.UITests/docs/view-build-ui-stories.md), with the stories and flowcharts that the suite tests |
 
 The IDs are in `src/StateMaker.Viewer/UiElementIds.cs`.
@@ -119,6 +121,47 @@ public Task LoadMachineFile_FromMainPage_ShowsTheMachine() =>
 - Do not use fixed delays.
 - A test may call a page object directly for an action that has no business meaning, such as zooming.
 
+## Component Tests
+
+The editors have many details: types, warnings, late answers, the keyboard. Testing all of them in the whole viewer would be slow, and hard to read. So each editor in `wwwroot/js/editors` has its own tests in `Tests/Components`, and `Tests/Editing` only checks that the parts work together.
+
+A component test derives from `ComponentTest`. It opens an empty page with only the component's scripts and `viewer.css`. There is no viewer: the test passes functions that stand in for the server, and decides what they answer.
+
+```csharp
+public class ConfigurationEditorTests : ComponentTest
+{
+    protected override IReadOnlyList<string> Scripts => ["editor-tools", "configuration-editor"];
+
+    [Fact]
+    public async Task EmptySetting_IsReadAsNotSet()
+    {
+        await MountAsync("editors.configurationEditor({ configuration: { maxStates: '5' }, onChange: changed })");
+
+        await Label("Maximum number of states").FillAsync("");
+
+        await AssertReadsAsync("""{"maxStates":null,"maxDepth":null,"explorationStrategy":null}""");
+    }
+}
+```
+
+- `Scripts` lists the component's script and those it uses, in the order of `index.html`.
+- `MountAsync` shows the component. `AssertReadsAsync` checks what it returns, which is what the viewer would send to the server.
+- `AssertEveryInputHasALabelAsync` checks that every input and button has a name.
+- A JavaScript error on the page fails the test at the end.
+- These tests may find elements and assert in the same place. They are short, and no page object would be used twice.
+
+What the component sends is only right if the server understands it. `ViewerEditingHttpTests` in `src/StateMaker.Tests` sends the same form to the real endpoints, and `Tests/Editing` does both together.
+
+Choose the lowest level that can show a fault:
+
+| What is tested | Where |
+|---|---|
+| Expressions, documents, checks | Unit tests in `src/StateMaker.Tests/Editing` |
+| Endpoints and the session | `ViewerEditingHttpTests`, `ViewerBuildEditingTests`, `ViewerFilterEditingTests`, `ViewerUnsavedChangesTests` |
+| The same result as the console | `ViewerEditingConsistencyTests` |
+| One editor | `Tests/Components` |
+| One plain path through the viewer | `Tests/Editing` |
+
 ## Element IDs
 
 `UiElementIds` has a constant for every element ID in `index.html`. Being in the product project, it is part of what the product offers to test code, and a removed ID becomes a compile error in the tests.
@@ -128,6 +171,8 @@ The page itself is plain HTML and JavaScript and cannot use C# constants. `UiEle
 When you change an ID in `index.html`, change `viewer.js`, `viewer.css` and `UiElementIds.cs` too.
 
 If a test needs an element that has no ID, give the element an ID instead of finding it by its text or position.
+
+The editors are the exception. Their parts can be on the page several times, so they have no fixed IDs. Page objects find them as a user does: by the role and name of the dialog or group, and the label of the input. This also checks that every input has a name for people who use a screen reader.
 
 ## Logging
 

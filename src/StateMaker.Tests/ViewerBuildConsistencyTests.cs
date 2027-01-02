@@ -18,7 +18,7 @@ public class ViewerBuildConsistencyTests
             .Select(f => new object[] { f });
 
     /// <summary>The build file with the limits that the viewer uses written into it.</summary>
-    private static JsonObject WithViewerLimits(string content)
+    internal static JsonObject WithViewerLimits(string content)
     {
         var definition = JsonNode.Parse(content)!.AsObject();
         if (definition["config"] is not JsonObject config)
@@ -28,7 +28,7 @@ public class ViewerBuildConsistencyTests
         return definition;
     }
 
-    private static string ConsoleBuild(string content)
+    internal static string ConsoleBuild(string content)
     {
         var path = Path.Combine(Path.GetTempPath(), $"viewer_build_{Guid.NewGuid():N}.json");
         File.WriteAllText(path, content);

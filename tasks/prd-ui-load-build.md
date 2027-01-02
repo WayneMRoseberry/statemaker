@@ -146,10 +146,10 @@ This PRD extends [prd-viewmachine-ui.md](./prd-viewmachine-ui.md), called "the v
 
 ## 5. Non-Goals (Out of Scope)
 
-- **Editing:** The user cannot add, change, reorder or delete rules, the initial state or the limits in the viewer.
+- **Editing:** The user cannot add, change, reorder or delete rules, the initial state or the limits in the viewer. *(Replaced by [prd-viewer-editing.md](./prd-viewer-editing.md), which adds this.)*
 - **Custom rules:** Build files with `custom` rules are not supported in this version. They may be added later.
 - **Connections between rules:** The Rules view does not show which rules can follow each other or which variables they share.
-- **Saving the Rules view:** The rules cannot be saved as JPG, Mermaid or JSON.
+- **Saving the Rules view:** The rules cannot be saved as JPG, Mermaid or JSON. *(Replaced by [prd-viewer-editing.md](./prd-viewer-editing.md) for JSON: the build file can be saved. JPG and Mermaid are still not possible.)*
 - **Filtering rules:** Filters apply only to the machine.
 - **Cancelling a build:** There is no Cancel button. The default limits keep builds short unless the build file sets high limits itself.
 - **Loading a build file from the command line:** `StateMaker.Viewer <file>` still accepts only a state machine file.

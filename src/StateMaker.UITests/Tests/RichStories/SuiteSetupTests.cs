@@ -66,7 +66,7 @@ public class SuiteSetupTests : RichUITest
             await Viewer.LoadBuildFileAsync(BuildFileData.Simple);
             await Log.StepAsync("Check that the rules and the build file panel can be read", async () =>
             {
-                Assert.Equal("User_Schedules\n\nWhen: ui == 'alerts'\nui = 'blueai'",
+                Assert.Equal("User_Schedules\n\nWhen: ui equals alerts\nset ui to blueai",
                     Assert.Single((await GraphArea.ReadAsync()).Nodes, n => n.IsRule).Label);
                 Assert.Equal([new("ui", "\"alerts\""), new("vha", "true")], await BuildPanel.ReadInitialStateAsync());
                 Assert.Equal(

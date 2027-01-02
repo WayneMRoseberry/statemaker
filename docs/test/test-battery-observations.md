@@ -15,6 +15,13 @@ that produce very few states (where a small absolute delay causes a large ms/sta
 if the failure recurs, the exact definition name, failure reason, state count, transition count,
 and elapsed time will be captured in test output.
 
+## Cause (found in January 2027)
+
+The suspected cause is confirmed. In 8 measured runs of the whole unit test project, 8 of 43,752
+builds were over the limit, and none of them because of the build itself. The time also contains
+the wait for a free thread before the build (up to 136 ms) and the time until the test thread runs
+again after it (up to 207 ms). The slowest build alone took 75 ms, for one state.
+
 ## Potential Mitigations (NOT YET COMMITTED — proposals only)
 
 The following mitigations are being considered. None have been applied because we do not yet

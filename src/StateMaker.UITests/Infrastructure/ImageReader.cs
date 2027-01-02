@@ -36,6 +36,25 @@ public sealed class ImageReader
         }
         """;
 
+    private const string DarkestScript = """
+        async (base64) => {
+          const image = new Image();
+          image.src = 'data:image/jpeg;base64,' + base64;
+          await image.decode();
+          const canvas = document.createElement('canvas');
+          canvas.width = image.naturalWidth;
+          canvas.height = image.naturalHeight;
+          const context = canvas.getContext('2d');
+          context.drawImage(image, 0, 0);
+          const data = context.getImageData(0, 0, canvas.width, canvas.height).data;
+          let darkest = 255;
+          for (let i = 0; i < data.length; i += 4) {
+            darkest = Math.min(darkest, Math.round((data[i] + data[i + 1] + data[i + 2]) / 3));
+          }
+          return darkest;
+        }
+        """;
+
     private readonly IBrowserContext _context;
 
     public ImageReader(IBrowserContext context) => _context = context;
@@ -44,15 +63,20 @@ public sealed class ImageReader
     public async Task<ImageFacts> ReadJpgAsync(string path) => await ReadJpgAsync(await File.ReadAllBytesAsync(path));
 
     /// <summary>Reads a picture, as <see cref="ReadJpgAsync(string)"/> does.</summary>
-    public async Task<ImageFacts> ReadJpgAsync(byte[] jpg)
+    public async Task<ImageFacts> ReadJpgAsync(byte[] jpg) =>
+        JsonSerializer.Deserialize<ImageFacts>(await RunAsync<string>(Script, jpg), JsonSerializerOptions.Web)!;
+
+    /// <summary>The brightness of the darkest pixel, from 0 (black) to 255 (white). A blurry line is paler than a sharp one.</summary>
+    public Task<int> ReadDarkestAsync(byte[] jpg) => RunAsync<int>(DarkestScript, jpg);
+
+    private async Task<T> RunAsync<T>(string script, byte[] jpg)
     {
         var base64 = Convert.ToBase64String(jpg);
         // A page of its own, so that the viewer's page is not touched.
         var page = await _context.NewPageAsync();
         try
         {
-            var json = await page.EvaluateAsync<string>(Script, base64);
-            return JsonSerializer.Deserialize<ImageFacts>(json, JsonSerializerOptions.Web)!;
+            return await page.EvaluateAsync<T>(script, base64);
         }
         finally
         {

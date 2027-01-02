@@ -10,21 +10,18 @@ namespace StateMaker.UITests.Helpers.Oracles;
 public static partial class GraphOracles
 {
     public static StepOracle RulesAsInFile { get; } = new("S-17", FindingLevel.Fail,
-        "The Rules view has one rectangle per rule, in file order, with the text exactly as in the file.",
+        "The Rules view has one rectangle per rule, in file order, with its text in plain words.",
         // The user can move the rectangles later.
         c => c.IsRulesView && c.IsArranged,
         c =>
         {
-            var expected = c.Session.BuildFile!.Content!.Rules.Select(Describe).ToList();
+            var expected = c.Session.BuildFile!.Content!.Rules.Select(PlainWords.OfRule).ToList();
             // In reading order: row by row, and from left to right.
             var actual = c.Drawn.Nodes.OrderBy(n => Math.Round(n.Y)).ThenBy(n => n.X).Select(n => n.Label).ToList();
             var different = Enumerable.Range(0, Math.Max(expected.Count, actual.Count))
                 .Where(i => expected.ElementAtOrDefault(i) != actual.ElementAtOrDefault(i))
                 .Select(i => $"rule {i + 1} is {Quote(actual.ElementAtOrDefault(i))} and not {Quote(expected.ElementAtOrDefault(i))}");
             return Compare.ToViolations("The rules of the file, in its order", different.ToList());
-
-            static string Describe(BuildRuleData rule) => string.Join('\n', [rule.Name, "", $"When: {rule.Condition}",
-                .. rule.Transformations.Select(t => $"{t.Key} = {t.Value}").DefaultIfEmpty("No transformations")]);
 
             static string Quote(string? text) => text is null ? "missing" : $"\"{text.Replace("\n", " / ", StringComparison.Ordinal)}\"";
         });
@@ -134,14 +131,9 @@ public static partial class GraphOracles
         c => c.Drawn.Nodes.Count == 0,
         c => c.Page.Placeholder is null ? [new Violation("A message in the empty graph area", "No message")] : []);
 
-    /// <summary>The text of a rule on screen: name, condition and transformations.</summary>
-    private static string RuleText(BuildRuleDto rule)
-    {
-        var changes = rule.Transformations.Count > 0
-            ? rule.Transformations.Select(t => $"{t.Variable} = {t.Expression}")
-            : ["No transformations"];
-        return string.Join('\n', [rule.Name, "", $"When: {rule.Condition}", .. changes]);
-    }
+    /// <summary>The text of a rule on screen: name, condition and transformations, in the server's words.</summary>
+    private static string RuleText(BuildRuleDto rule) => string.Join('\n', [rule.Name, "", $"When: {rule.Editing!.ConditionText}",
+        .. rule.Editing.ChangeTexts.DefaultIfEmpty("No transformations")]);
 
     private static int Number(Match match, int group) => int.Parse(match.Groups[group].Value, CultureInfo.InvariantCulture);
 

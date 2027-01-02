@@ -96,8 +96,8 @@ public sealed class OracleTests : IDisposable
             ? graph.BuildFile!.Rules.Select((r, i) => Node(r.Id, i) with
             {
                 Kind = "rule",
-                Label = string.Join('\n', [r.Name, "", $"When: {r.Condition}",
-                    .. r.Transformations.Select(t => $"{t.Variable} = {t.Expression}").DefaultIfEmpty("No transformations")]),
+                Label = string.Join('\n', [r.Name, "", $"When: {r.Editing!.ConditionText}",
+                    .. r.Editing.ChangeTexts.DefaultIfEmpty("No transformations")]),
             })
             : graph.States.Select((s, i) => Node(s.Id, i) with { IsStart = s.IsStart, HasRedBorder = s.IsMatch, HasBoldLabel = s.IsMatch });
         var drawn = new DrawnGraph(nodes.ToList(),

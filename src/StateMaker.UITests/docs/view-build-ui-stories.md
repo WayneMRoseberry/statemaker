@@ -374,7 +374,7 @@ flowchart TD
 | In | Display mode | One of four choices | A3 | **Emphasize filtered items** | Disabled until a filter is loaded |
 | In | Dialog button | Choice | A4, A5 | Apply, Cancel | Apply sets the selected mode. Cancel drops a changed mode but does **not** undo loading the file |
 | Out | Load error | String, T3 | C1 | Names the file and the reason | Shown in the dialog too, because the dialog covers the page |
-| Out | Rule list | List | C4 | Condition as written, number of matching states, attributes (T2) | File order. Each rule is counted on its own. With none: `This filter has no rules.` |
+| Out | Rule list | List | C4 | Condition in plain words, number of matching states, attributes (T2) | File order. Each rule is counted on its own. With none: `This filter has no rules.` |
 | Out | Emphasis | Red outline, bold label | C5 | Exactly the matching states, when the mode is Emphasize | Same states as `statemaker.console filter <model> <filter> --list` |
 | Out | Status line | String, T1 | C5, C6 | In Emphasize: all of all, plus the matched count | Matched count is 0 or more |
 | Out | Filter name in the menu bar | String | C5, C6 | `Filter: filter_cart_fish.json` | `(off)` is added in **Show all items** |
@@ -946,7 +946,7 @@ Feature: See the rules
   Scenario: Every rule is shown
     When I load a valid build file
     Then the Rules view has one rectangle for each rule, in file order
-    And each one shows the rule's name, its condition and its transformations as written in the file
+    And each one shows the rule's name, its condition and its transformations in plain words
     And there are no lines between the rules
 
   Scenario: Rules with the same name
@@ -968,11 +968,13 @@ Feature: See the rules
   Scenario: A build file without rules
     Given a build file has an empty list of rules
     When I load it
-    Then the graph area shows "This build file has no rules."
+    Then the graph area shows "This build file has no rules. Choose Add rule."
 
   Scenario: Click a rule
     When I click a rule
-    Then the state detail panel does not open
+    Then that rule is selected
+    And it opens in the rule editor
+    And the state detail panel does not open
 ```
 
 ```mermaid
@@ -996,7 +998,7 @@ flowchart TD
     C4 --> A4
     C3 -.->|skip| Z
     C4 -.->|skip| Z
-    A4 --> C5("C5: State detail panel does not open")
+    A4 --> C5("C5: Rule opens in the editor, state detail panel does not open")
     C5 ==>|repeat with the next rule| A3
     C5 --> Z
     classDef opt stroke-dasharray:6 4,stroke-width:2px
@@ -1007,12 +1009,12 @@ flowchart TD
 |---|---|---|---|---|---|
 | In | Build file | File, F2 | A1 | No rules, one, many; repeated names; long text; no transformations | Must be valid. See F2 |
 | In | Zoom, pan, Fit | See VM-07 | A2 | Any | Optional. Works as in the Machine view |
-| In | Clicked rule | Rule | A4 | Any rule | Has no effect |
+| In | Clicked rule | Rule | A4 | Any rule | Selects the rule and opens it in the rule editor. The editor covers the page until it is closed |
 | Out | Rule rectangles | Graph of rectangles | C2 | As many as there are rules | File order, left to right and then top to bottom. No lines and no overlap. Fits on the screen |
 | Out | Rule name | String | C3, C4 | `name` from the file | |
-| Out | Condition | String | C3, C4 | `When: packed < 31` | Expression exactly as written in the file |
-| Out | Transformations | Lines of text | C3, C4 | `packed = packed + 1`, or `No transformations` | One per line, expression exactly as written |
-| Out | Empty message | String | C1 | `This build file has no rules.` | Only when `rules` is empty. Build stays enabled |
+| Out | Condition | String | C3, C4 | `When: packed is less than 31` | In plain words. `true` is `Always`. An expression that the editor cannot show as rows stays as written in the file |
+| Out | Transformations | Lines of text | C3, C4 | `set packed to packed plus 1`, or `No transformations` | One per line, in plain words, with the same exception |
+| Out | Empty message | String | C1 | `This build file has no rules. Choose Add rule.` | Only when `rules` is empty. Build stays enabled |
 
 ### LB-03: See the initial state and configuration
 
@@ -1558,7 +1560,7 @@ flowchart TD
     C1 -.->|skip| D4
     C2 --> D4
     D3 -->|look at a rule| A3["OPT A3: Read or click a rule"]
-    A3 --> C3("C3: Rule text is complete, no detail panel")
+    A3 --> C3("C3: Rule text is complete, a clicked rule opens in the editor, no detail panel")
     C3 --> D4
     D3 -->|look at the panel| A4["OPT A4: Read the Build file panel"]
     A4 --> C4("C4: Initial state and configuration are shown")
@@ -1594,11 +1596,11 @@ flowchart TD
 |---|---|---|---|---|---|
 | In | What is loaded | Session state | Start | Build file; build file and machine; machine only | Decides the views that are available |
 | In | Clicked state | State ID | A1, A2 | Any visible state | Clicking the open state closes the panel |
-| In | Clicked rule | Rule | A3 | Any rule | Has no effect |
+| In | Clicked rule | Rule | A3 | Any rule | Selects the rule and opens it in the rule editor. Close the editor to go on |
 | In | Zoom, pan, Fit | Wheel, drag, buttons | A5 | In, out, any distance | Zoom level stays within 0.05 to 5 (current code) |
 | In | View | Choice | A6 | **Rules**, **Machine** | Rules needs a build file. Machine needs a machine |
 | Out | State details | Title and lists, T2 | C1, C2 | State ID, all variables, attributes if any | At most one state. Closed by a switch of view |
-| Out | Rule text | Lines of text | C3 | Name, condition, transformations or `No transformations` | Exactly as in the file. Never cut off |
+| Out | Rule text | Lines of text | C3 | Name, condition, transformations or `No transformations` | In plain words. Never cut off |
 | Out | Build file panel | Lists, T2 | C4 | Initial state; `maxStates`, `maxDepth`, `explorationStrategy` | Rules view only. Marks: `(default)`, `(viewer maximum)` |
 | Out | Zoom and position | Decimal; x, y | C5, C7 | C5: changed. C7: the graph fits | Content does not change |
 | Out | View buttons | Enabled, disabled, pressed | C6, C7 | See the table in LB-05 | One is pressed when something is loaded |

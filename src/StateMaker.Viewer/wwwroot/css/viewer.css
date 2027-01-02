@@ -99,14 +99,29 @@ body {
 }
 
 .file-names {
+  display: flex;
+  gap: 4px;
+  min-width: 0;
+  white-space: nowrap;
+}
+
+.file-names span {
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
-  white-space: nowrap;
+}
+
+/* Long names must not hide the marks. */
+.file-names .unsaved-mark {
+  flex: none;
 }
 
 #model-file-name {
   font-weight: 600;
+}
+
+.unsaved-mark {
+  color: #9a6700;
 }
 
 #active-filter-name::before {
@@ -235,7 +250,7 @@ body {
   gap: 12px;
 }
 
-.rule-main code {
+.rule-condition {
   min-width: 0;
   overflow-wrap: anywhere;
   white-space: pre-wrap;
@@ -499,4 +514,310 @@ body {
 .detail-empty {
   margin: 0;
   color: #6e7781;
+}
+
+/* Parts of the build and filter editors */
+[class*="editor-"][hidden],
+[class*="condition-"][hidden] {
+  display: none;
+}
+
+.editor-field {
+  display: inline-flex;
+  vertical-align: top;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.editor-label {
+  color: #57606a;
+  font-size: 12px;
+}
+
+.editor-field input,
+.editor-field select,
+.editor-field textarea {
+  max-width: 100%;
+  padding: 4px 6px;
+  border: 1px solid #d0d7de;
+  border-radius: 4px;
+  background: #ffffff;
+  color: inherit;
+  font: inherit;
+}
+
+.editor-field textarea {
+  min-width: 180px;
+  resize: vertical;
+}
+
+.editor-field [aria-invalid="true"] {
+  border-color: #82071e;
+}
+
+.editor-checkbox {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.editor-value {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 4px 8px;
+}
+
+.editor-value > .editor-hint,
+.editor-value > .editor-errors {
+  flex-basis: 100%;
+}
+
+.editor-other-value {
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+.editor-hint,
+.condition-sentence {
+  margin: 0;
+  color: #57606a;
+  font-size: 13px;
+}
+
+.editor-error {
+  max-width: 480px;
+  color: #82071e;
+  overflow-wrap: anywhere;
+}
+
+.editor-warning {
+  padding: 6px 10px;
+  border: 1px solid #d4a72c;
+  border-radius: 4px;
+  background: #fff8c5;
+  color: #633c01;
+}
+
+.editor-buttons,
+.editor-corrections {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-top: 6px;
+}
+
+.editor-new-variable {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+  max-width: 420px;
+  margin-top: 6px;
+  padding: 10px;
+  border: 1px solid #0969da;
+  border-radius: 4px;
+  background: #ffffff;
+}
+
+/* A line on the left of each group shows how deep it is nested. */
+.condition-items {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 8px 0;
+}
+
+.condition-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 4px 8px;
+}
+
+.condition-row > button {
+  margin-top: 18px;
+}
+
+.condition-group {
+  padding: 8px 0 8px 12px;
+  border-left: 3px solid #0969da;
+  background: #f6f8fa;
+}
+
+.condition-group .condition-group {
+  border-color: #d4a72c;
+  background: #ffffff;
+}
+
+.condition-group .condition-group .condition-group {
+  border-color: #8c959f;
+  background: #f6f8fa;
+}
+
+.condition-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.condition-header .editor-field {
+  flex-direction: row;
+  align-items: center;
+}
+
+.condition-header .editor-label {
+  color: inherit;
+  font-size: inherit;
+}
+
+.condition-title {
+  font-weight: 600;
+}
+
+.condition-sentence {
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+.condition-sentence::before {
+  content: "In words: ";
+}
+
+#out-of-date-mark {
+  flex: none;
+  margin-left: auto;
+  padding: 2px 8px;
+  border: 1px solid #d4a72c;
+  border-radius: 4px;
+  background: #fff8c5;
+  color: #633c01;
+}
+
+/* The buttons that edit the build file, in its panel */
+.panel-button,
+#build-save,
+.rule-buttons button {
+  padding: 2px 8px;
+  border: 1px solid #d0d7de;
+  border-radius: 4px;
+  background: #ffffff;
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.panel-button {
+  margin-top: 8px;
+}
+
+.panel-button:hover,
+#build-save:hover,
+.rule-buttons button:hover:not(:disabled) {
+  background: #eaeef2;
+}
+
+.rule-buttons button:disabled {
+  color: #8c959f;
+  cursor: default;
+}
+
+.rule-list {
+  margin: 0;
+  padding-left: 24px;
+}
+
+.rule-list li + li {
+  margin-top: 8px;
+}
+
+.rule-name {
+  overflow-wrap: anywhere;
+}
+
+.rule-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-top: 2px;
+}
+
+/* The dialogs of the editors */
+.editor-dialog {
+  width: min(860px, calc(100vw - 32px));
+}
+
+.editor-dialog h3 {
+  margin: 16px 0 6px;
+  font-size: 14px;
+}
+
+.editor-dialog > .dialog-buttons {
+  margin-top: 16px;
+}
+
+.change-items,
+.configuration-editor {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 8px 0;
+}
+
+.change-item,
+.change-parts {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 4px 8px;
+}
+
+.change-item > button {
+  margin-top: 18px;
+}
+
+.variable-items {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.variable-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 0;
+}
+
+.variable-text {
+  flex: 1;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+/* The buttons of a filter rule. Their icons are not text, so that an item has only its rule. */
+#filter-rules .rule-buttons button {
+  min-width: 26px;
+  padding: 1px 6px;
+}
+
+.icon-edit::before { content: "\270E"; }
+.icon-duplicate::before { content: "\29C9"; }
+.icon-delete::before { content: "\2715"; }
+.icon-up::before { content: "\2191"; }
+.icon-down::before { content: "\2193"; }
+
+#filter-add-rule {
+  margin: 8px 0;
+}
+
+.keep-filter {
+  display: block;
+  margin-bottom: 12px;
+}
+
+#filter-new {
+  margin-left: auto;
 }

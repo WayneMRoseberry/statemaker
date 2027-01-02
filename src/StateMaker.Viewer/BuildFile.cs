@@ -1,5 +1,5 @@
 using System.Text.Json;
-using NCalc;
+using StateMaker.Viewer.Editing;
 
 namespace StateMaker.Viewer;
 
@@ -23,13 +23,14 @@ public sealed class BuildFile
     public const int AbsoluteMaxStates = 1000;
 
     private BuildFile(string fileName, State initialState, IReadOnlyList<DeclarativeRule> rules, BuilderConfig config,
-        bool isStrategyDefault)
+        BuildDocument document)
     {
+        Document = document;
         FileName = fileName;
         InitialState = initialState;
         Rules = rules;
         ExplorationStrategy = config.ExplorationStrategy;
-        IsExplorationStrategyDefault = isStrategyDefault;
+        IsExplorationStrategyDefault = document.GetConfiguration().ExplorationStrategy is null;
         MaxStates = Math.Min(config.MaxStates ?? DefaultMaxStates, AbsoluteMaxStates);
         IsMaxStatesDefault = config.MaxStates is null;
         IsMaxStatesCapped = config.MaxStates > AbsoluteMaxStates;
@@ -37,7 +38,11 @@ public sealed class BuildFile
         IsMaxDepthDefault = config.MaxDepth is null;
     }
 
-    public string FileName { get; }
+    public string FileName { get; private set; }
+
+    /// <summary>The JSON of the file, with everything that the editors must keep.</summary>
+    public BuildDocument Document { get; }
+
     public State InitialState { get; }
     public IReadOnlyList<DeclarativeRule> Rules { get; }
     public ExplorationStrategy ExplorationStrategy { get; }
@@ -117,6 +122,35 @@ public sealed class BuildFile
         ArgumentNullException.ThrowIfNull(fileName);
         ArgumentNullException.ThrowIfNull(content);
 
+        return Parse(fileName, content, () => BuildDocument.Parse(content));
+    }
+
+    /// <summary>A build file without variables, rules and settings.</summary>
+    public static BuildFile CreateNew(string fileName) =>
+        Parse(fileName, BuildDocument.Empty.ToJson(), () => BuildDocument.Empty);
+
+    /// <summary>Returns the edited file, after the same checks as for a loaded one. Returns this
+    /// file if the edit changes nothing.</summary>
+    public BuildFile Edit(Func<BuildDocument, BuildDocument> edit)
+    {
+        ArgumentNullException.ThrowIfNull(edit);
+
+        var edited = edit(Document);
+        var content = edited.ToJson();
+        return content == Document.ToJson() ? this : Parse(FileName, content, () => edited);
+    }
+
+    /// <summary>The same file under another name.</summary>
+    public BuildFile WithFileName(string fileName)
+    {
+        var renamed = (BuildFile)MemberwiseClone();
+        renamed.FileName = fileName;
+        return renamed;
+    }
+
+    // The document is created after the checks, because it needs content that the loader accepts.
+    private static BuildFile Parse(string fileName, string content, Func<BuildDocument> createDocument)
+    {
         if (string.IsNullOrWhiteSpace(content))
             throw new BuildFileLoadException("The file is empty.");
 
@@ -151,7 +185,7 @@ public sealed class BuildFile
         CheckLimit("maxDepth", definition.Config.MaxDepth);
         CheckVariables(definition.InitialState, rules);
 
-        return new BuildFile(fileName, definition.InitialState, rules, definition.Config, !SetsStrategy(content));
+        return new BuildFile(fileName, definition.InitialState, rules, definition.Config, createDocument());
     }
 
     private static void CheckLimit(string setting, int? value)
@@ -170,7 +204,8 @@ public sealed class BuildFile
         {
             foreach (var expression in rule.Transformations.Values.Prepend(rule.Condition))
             {
-                var undefined = GetVariableNames(expression).FirstOrDefault(name => !defined.Contains(name));
+                // An expression with invalid syntax gives no names; the build reports it.
+                var undefined = ExpressionReader.GetVariableNames(expression).FirstOrDefault(name => !defined.Contains(name));
                 if (undefined is not null)
                 {
                     throw new BuildFileLoadException(
@@ -179,27 +214,6 @@ public sealed class BuildFile
                 }
             }
         }
-    }
-
-    // Returns no names for an expression with invalid syntax; the build reports those.
-    private static IEnumerable<string> GetVariableNames(string expression)
-    {
-        var parsed = new Expression(expression, ExpressionOptions.NoCache);
-        if (parsed.HasErrors())
-            return [];
-
-        // NCalc has no null literal and reports null as a variable. It works as a value in
-        // rules, because a build gives every unknown name the value null.
-        return parsed.GetParameterNames().Where(name => name != "null");
-    }
-
-    // The loader does not say whether the strategy came from the file. Call only with content
-    // the loader has accepted.
-    private static bool SetsStrategy(string content)
-    {
-        using var doc = JsonDocument.Parse(content);
-        return doc.RootElement.TryGetProperty("config", out var config)
-            && config.TryGetProperty("explorationStrategy", out _);
     }
 
     // Returns false for JSON that is invalid or has another shape; the loader reports those.

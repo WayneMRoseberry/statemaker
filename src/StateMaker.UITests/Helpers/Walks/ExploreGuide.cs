@@ -60,10 +60,12 @@ public sealed class ExploreGuide : WalkGuide
         Task CloseIfNotClickedAsync(bool isClicked) => isClicked ? Task.CompletedTask : Tools.Graph.CloseDetailsAsync();
     }
 
-    internal static Task ClickRuleAsync(IWalkTools tools)
+    /// <summary>Clicks a rule, and closes the editor that opens, because it blocks the rest of the page.</summary>
+    internal static async Task ClickRuleAsync(IWalkTools tools)
     {
         var rules = tools.Session.BuildFile!.Content!.Rules;
-        return tools.Graph.ClickRuleAsync(rules[tools.Random.Next(rules.Count)].Name);
+        if (await tools.Graph.ClickRuleAsync(rules[tools.Random.Next(rules.Count)].Name))
+            await tools.Viewer.CloseDialogAsync();
     }
 
     internal static Task ReadBuildPanelAsync(IWalkTools tools) =>

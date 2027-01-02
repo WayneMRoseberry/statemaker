@@ -72,7 +72,7 @@ This feature adds a **web-based viewer** for generated state machines. The user 
 25. There must be on-screen controls for **Zoom In**, **Zoom Out**, and **Fit to Screen**. Fit to Screen must size and center the view so the whole visible graph fits in the window, however small the graph then becomes.
 25a. Every state and transition must stay visible at a zoom below 0.05, where it would otherwise be too thin to see. It must then be drawn at least a few pixels thick. This must not change the fit or saved images.
 26. After a model is loaded or a filter mode is changed, the view must automatically fit the visible graph to the screen, unless the graph is too large (26a).
-26a. A graph is too large when it would fit only at a zoom below 0.25. The automatic fit must then use a zoom of 0.25 and place the start state at the top of the graph area, centered from left to right. If the start state is hidden, the topmost visible state takes its place.
+26a. A graph is too large when it would fit only at a zoom below 0.25. The automatic fit must then use a zoom of 0.25. In a direction in which the graph fits at this zoom, it must be centered. In the other direction, the view must be at the start state: at the top of the graph area, and centered from left to right, but never with empty space beside the graph while a part of it is off the screen on the other side. If the start state is hidden, the topmost visible state takes its place.
 26b. While 26a applies, a note in the graph area must say "Graph is larger than the screen". It must disappear when the user clicks **Fit to Screen**, and when the next graph fits or is empty.
 
 ### 4.5 Filtering
@@ -122,8 +122,8 @@ This feature adds a **web-based viewer** for generated state machines. The user 
 - **Variables in saved Mermaid labels:** Saved Mermaid files show state IDs only, to match the screen. Including variables in viewer exports may be added later.
 - **Other input formats:** DOT, GraphML, and Mermaid files cannot be loaded.
 - **Other save formats:** Only JPG and Mermaid are supported for saving. PNG, SVG, DOT, GraphML, and JSON are not included.
-- **Editing:** The user cannot add, remove, move permanently, or change states, transitions, variables, or filter rules in the viewer.
-- **Writing filters in the UI:** Filters come only from filter files. There is no text box for typing conditions. (The filter screen shows the loaded rules read-only; see requirement 29c.)
+- **Editing:** The user cannot add, remove, move permanently, or change states, transitions, variables, or filter rules in the viewer. *(Replaced by [prd-viewer-editing.md](./prd-viewer-editing.md), which adds editing of filter rules and of the variables and rules of build files. The states and transitions of a machine still cannot be edited directly.)*
+- **Writing filters in the UI:** Filters come only from filter files. There is no text box for typing conditions. (The filter screen shows the loaded rules read-only; see requirement 29c.) *(Replaced by [prd-viewer-editing.md](./prd-viewer-editing.md), which adds this.)*
 - **Multiple filters at once:** Only one filter file can be loaded at a time.
 - **Custom styling from attributes:** Filter attributes are shown in the detail view but do not change node styling. The only emphasis style is red and bold.
 - **Remote access and multiple users:** The viewer is a local, single-user tool. It does not need authentication, and it must only listen on the local machine (`localhost`).
