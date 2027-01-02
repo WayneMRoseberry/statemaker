@@ -1,12 +1,29 @@
-Add the ability to specify different traversal types to the export capabilities of statemaker.
-Keep existing default export behavior.
-Add to the export command a flag called "ExportType"
-It includes the following:
-- AllStates: will export a set of traversals which across the set hit each state at least once
-- AllTransitions: will export a set of traversals which across the set hit each transition at least once
-- AllPaths: will export a set of traversals which across the set hit every possible path in the state model at least once, with guards to protect against infinite loop
-- AllStatePairs: will export a set of traversals which attempts to pair every state with every other possible state at least once if there is a path to do so
+DONE ALREADY - USE AS REFERENCE FOR EXISTING API CAPABILITY:
+    Add the ability to specify different traversal types to the export capabilities of statemaker.
+    Keep existing default export behavior.
+    Add to the export command a flag called "ExportType"
+    It includes the following:
+    - AllStates: will export a set of traversals which across the set hit each state at least once
+    - AllTransitions: will export a set of traversals which across the set hit each transition at least once
+    - AllPaths: will export a set of traversals which across the set hit every possible path in the state model at least once, with guards to protect against infinite loop
+    - AllStatePairs: will export a set of traversals which attempts to pair every state with every other possible state at least once if there is a path to do so
 
-These options are in addition to the existing default (create an appropriately named export type for the default behavior), which is what the tool will use if not specified.
+    These options are in addition to the existing default (create an appropriately named export type for the default behavior), which is what the tool will use if not specified.
 
-The Json format should express each traversal as if it were a test case, so assign it names that meaningfully describe what it does and assign each an id.
+    The Json format should express each traversal as if it were a test case, so assign it names that meaningfully describe what it does and assign each an id.
+
+Traversal support in the viewer:
+- Add ability to generate traversals for the model the user is currently viewing
+  - User selects type of model based on list that the API supports
+  - Filter settings impact traversal output
+- Add ability save traversals to a JSON file
+  - The traversals are stored in an array in the Json
+  - Each traversal is a sequence of state nodes and actions between them
+  - Each state node has the state id and each of its variables
+- Viewer displays traversals similar to how it displays state models
+  - multiple traversals do not share a common root
+  - each traversal has its nodes going left to right
+  - traversals are stacked vertically, with one traversal above the other
+  - viewer has zoom in, out, fit, and the user can scroll the viewer
+  - just like viewing state machine, the user can view details of nodes in a traversal
+- Add ability to save traversals as JPG or Mermaid flowchart
