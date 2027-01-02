@@ -1,3 +1,4 @@
+using System.Text;
 using System.Text.Encodings.Web;
 using System.Text.Json;
 using System.Text.Json.Nodes;
@@ -22,6 +23,13 @@ internal static class EditableJson
         Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping,
     };
 
+    private static readonly JsonWriterOptions WriterOptions = new()
+    {
+        Indented = WriteOptions.WriteIndented,
+        NewLine = WriteOptions.NewLine,
+        Encoder = WriteOptions.Encoder,
+    };
+
     private static readonly JsonSerializerOptions CompactOptions = new()
     {
         MaxDepth = MaxDepth,
@@ -31,7 +39,71 @@ internal static class EditableJson
     /// <summary>Reads a file that its loader accepts, so that its root is an object.</summary>
     public static JsonObject Read(string json) => (JsonObject)ReadAny(json)!;
 
-    public static string Write(JsonNode node) => node.ToJsonString(WriteOptions);
+    /// <summary>
+    /// Finds the lists and objects among the values of variables or attributes, and gives their
+    /// text in the file by their compact JSON. The loaders use this text as the value, including
+    /// its spaces and line breaks, so <see cref="Write"/> must not change it.
+    /// </summary>
+    public static IReadOnlyDictionary<string, string> FindValueTexts(IEnumerable<JsonElement> owners)
+    {
+        var texts = new Dictionary<string, string>();
+        foreach (var value in owners.Where(o => o.ValueKind == JsonValueKind.Object)
+            .SelectMany(o => o.EnumerateObject())
+            .Select(p => p.Value)
+            .Where(v => v.ValueKind is JsonValueKind.Object or JsonValueKind.Array))
+        {
+            // If the same content occurs with two layouts, both get the first one.
+            texts.TryAdd(ToNode(value)!.ToJsonString(CompactOptions), value.GetRawText());
+        }
+        return texts;
+    }
+
+    /// <summary>Writes a file with indents, except for the values in <paramref name="valueTexts"/>.</summary>
+    public static string Write(JsonNode node, IReadOnlyDictionary<string, string> valueTexts)
+    {
+        if (valueTexts.Count == 0)
+            return node.ToJsonString(WriteOptions);
+
+        using var stream = new MemoryStream();
+        using (var writer = new Utf8JsonWriter(stream, WriterOptions))
+            Write(writer, node, valueTexts);
+        return Encoding.UTF8.GetString(stream.ToArray());
+    }
+
+    private static void Write(Utf8JsonWriter writer, JsonNode? node, IReadOnlyDictionary<string, string> valueTexts)
+    {
+        if (node is JsonObject or JsonArray
+            && valueTexts.TryGetValue(node.ToJsonString(CompactOptions), out var text))
+        {
+            writer.WriteRawValue(text, skipInputValidation: true);
+            return;
+        }
+
+        switch (node)
+        {
+            case null:
+                writer.WriteNullValue();
+                break;
+            case JsonObject properties:
+                writer.WriteStartObject();
+                foreach (var (name, value) in properties)
+                {
+                    writer.WritePropertyName(name);
+                    Write(writer, value, valueTexts);
+                }
+                writer.WriteEndObject();
+                break;
+            case JsonArray items:
+                writer.WriteStartArray();
+                foreach (var item in items)
+                    Write(writer, item, valueTexts);
+                writer.WriteEndArray();
+                break;
+            default:
+                node.WriteTo(writer, WriteOptions);
+                break;
+        }
+    }
 
     /// <summary>Reads a value for the editors. Anything they cannot edit becomes read-only JSON.</summary>
     public static NamedValue ReadValue(string name, JsonNode? node)

@@ -1,3 +1,4 @@
+using System.Text.Json;
 using System.Text.Json.Nodes;
 
 namespace StateMaker.Viewer.Editing;
@@ -13,15 +14,29 @@ public sealed class FilterDocument
 
     private readonly JsonObject _root;
 
-    private FilterDocument(JsonObject root) => _root = root;
+    // The text of lists and objects in the file, which the states of the machine get.
+    private readonly IReadOnlyDictionary<string, string> _valueTexts;
+
+    private FilterDocument(JsonObject root, IReadOnlyDictionary<string, string> valueTexts)
+    {
+        _root = root;
+        _valueTexts = valueTexts;
+    }
 
     /// <summary>A filter without rules.</summary>
-    public static FilterDocument Empty { get; } = new(new JsonObject { [FiltersProperty] = new JsonArray() });
+    public static FilterDocument Empty { get; } = new(
+        new JsonObject { [FiltersProperty] = new JsonArray() }, new Dictionary<string, string>());
 
     /// <summary>Call only with JSON that <see cref="FilterDefinitionLoader"/> accepts.</summary>
-    public static FilterDocument Parse(string json) => new(EditableJson.Read(json));
+    public static FilterDocument Parse(string json)
+    {
+        using var document = JsonDocument.Parse(json);
+        var attributes = document.RootElement.GetProperty(FiltersProperty).EnumerateArray()
+            .Select(rule => rule.TryGetProperty(AttributesProperty, out var found) ? found : default);
+        return new FilterDocument(EditableJson.Read(json), EditableJson.FindValueTexts(attributes));
+    }
 
-    public string ToJson() => EditableJson.Write(_root);
+    public string ToJson() => EditableJson.Write(_root, _valueTexts);
 
     private JsonArray Rules => (JsonArray)_root[FiltersProperty]!;
 
@@ -43,7 +58,7 @@ public sealed class FilterDocument
         var created = EditException.RunAll(rules, (rule, i) => (JsonNode?)CreateRule(rule, $"rules[{i}]")).ToArray();
         var root = (JsonObject)_root.DeepClone();
         root[FiltersProperty] = new JsonArray(created);
-        return new FilterDocument(root);
+        return new FilterDocument(root, _valueTexts);
     }
 
     private JsonObject CreateRule(FilterRuleModel rule, string input)

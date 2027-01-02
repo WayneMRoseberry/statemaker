@@ -38,7 +38,7 @@ The server listens on `localhost` only. It is meant for one user: there is one `
 | `ViewerSession.cs` | Holds the build file, model, filter, display mode and active view; applies edits and knows what is not saved; runs builds; makes the graph and the JSON and Mermaid exports |
 | `BuildFile.cs` | Reads and checks a build file, and applies the viewer's build limits |
 | `Editing/BuildDocument.cs`, `Editing/FilterDocument.cs` | The JSON of a file, with its edits. See [Editing](#editing) |
-| `Editing/EditableJson.cs` | What both documents share: reading and writing JSON values |
+| `Editing/EditableJson.cs` | What both documents share: reading and writing JSON values. Lists and objects in attributes and in the initial state keep their exact text, because the loaders use that text as the value |
 | `Editing/ExpressionReader.cs`, `ExpressionWriter.cs`, `ExpressionDescriber.cs` | Turn expressions into rows, rows into expressions, and rows into plain words |
 | `Editing/FilterChecker.cs`, `VariableUses.cs` | Which variables a filter can use, and which of them may keep it from working |
 | `Editing/ConditionModel.cs`, `ChangeModel.cs`, `EditorValue.cs`, `DocumentModels.cs` | What the editors show and send |

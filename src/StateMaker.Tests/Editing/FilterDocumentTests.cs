@@ -179,4 +179,30 @@ public class FilterDocumentTests
     {
         AssertRefused(() => FilterDocument.Parse(Json).WithRules([New(All()), rule]), input);
     }
+
+    [Theory]
+    [InlineData("[1,2.0]")]
+    [InlineData("[ 1, 2 ]")]
+    [InlineData("[\n        1,\n        2\n      ]")]
+    [InlineData("[\r\n  1,\r\n  2\r\n]")]
+    [InlineData("{ \"k\": [1, {}], \"q\": \"it's é\" }")]
+    [InlineData("[]")]
+    public void WithRules_ListOrObject_KeepsItsText(string value)
+    {
+        // The loader gives the states of the machine the text of the value, including its layout.
+        var original = FilterDocument.Parse(
+            $$$"""{"filters":[{"condition":"a = 1","attributes":{"x":{{{value}}},"y":1}},{"condition":"b = 1"}]}""");
+        var rules = original.GetRules();
+        var changed = rules[0] with { Attributes = [rules[0].Attributes![0], new NamedValue("y", NumberValue("2"))] };
+
+        foreach (var edited in new[] { original.WithRules([rules[1], rules[0]]), original.WithRules([rules[1], changed]) })
+        {
+            var again = FilterDocument.Parse(edited.ToJson());
+            Assert.Equal(value, Load(edited));
+            Assert.Equal(value, Load(again.WithRules(again.GetRules())));
+        }
+
+        static object? Load(FilterDocument document) =>
+            FilterDefinitionLoader.LoadFromJson(document.ToJson()).Filters[1].Attributes["x"];
+    }
 }

@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Text.Json;
 using System.Text.Json.Nodes;
 
 namespace StateMaker.Viewer.Editing;
@@ -24,15 +25,20 @@ public sealed class BuildDocument
     // Whether the file had a config before any edit. Only then may an empty one stay.
     private readonly bool _fileHasConfig;
 
-    private BuildDocument(JsonObject root, bool fileHasConfig)
+    // The text of lists and objects in the file, which the initial state gets.
+    private readonly IReadOnlyDictionary<string, string> _valueTexts;
+
+    private BuildDocument(JsonObject root, IReadOnlyDictionary<string, string> valueTexts, bool fileHasConfig)
     {
         _root = root;
+        _valueTexts = valueTexts;
         _fileHasConfig = fileHasConfig;
     }
 
     /// <summary>A build file without variables, rules and settings.</summary>
     public static BuildDocument Empty { get; } = new(
         new JsonObject { [InitialStateProperty] = new JsonObject(), [RulesProperty] = new JsonArray() },
+        new Dictionary<string, string>(),
         fileHasConfig: false);
 
     /// <summary>Call only with JSON that <see cref="BuildDefinitionLoader"/> accepts, without
@@ -40,10 +46,12 @@ public sealed class BuildDocument
     public static BuildDocument Parse(string json)
     {
         var root = EditableJson.Read(json);
-        return new BuildDocument(root, root.ContainsKey(ConfigProperty));
+        using var document = JsonDocument.Parse(json);
+        var valueTexts = EditableJson.FindValueTexts([document.RootElement.GetProperty(InitialStateProperty)]);
+        return new BuildDocument(root, valueTexts, root.ContainsKey(ConfigProperty));
     }
 
-    public string ToJson() => EditableJson.Write(_root);
+    public string ToJson() => EditableJson.Write(_root, _valueTexts);
 
     private static JsonObject InitialState(JsonObject root) => (JsonObject)root[InitialStateProperty]!;
 
@@ -313,7 +321,7 @@ public sealed class BuildDocument
         var root = (JsonObject)_root.DeepClone();
         edit(root);
         CheckUndefinedVariables(root);
-        return new BuildDocument(root, _fileHasConfig);
+        return new BuildDocument(root, _valueTexts, _fileHasConfig);
     }
 
     // Variables that were undefined before the edit are not the fault of the edit.

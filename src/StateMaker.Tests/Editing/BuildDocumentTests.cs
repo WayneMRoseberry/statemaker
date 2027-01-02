@@ -629,4 +629,22 @@ public class BuildDocumentTests
     {
         AssertRefused(() => Document().ChangeConfiguration(new ConfigurationModel(null, null, "Random")), "explorationStrategy");
     }
+
+    [Theory]
+    [InlineData("[1,2.0]")]
+    [InlineData("[ 1, 2 ]")]
+    [InlineData("[\n        1,\n        2\n      ]")]
+    [InlineData("[\r\n  1,\r\n  2\r\n]")]
+    [InlineData("{ \"k\": [1, {}], \"q\": \"it's é\" }")]
+    [InlineData("[]")]
+    public void Edit_ListOrObjectInInitialState_KeepsItsText(string value)
+    {
+        // The loader uses the text of the value, including its layout, and conditions can compare it.
+        var original = BuildDocument.Parse($$$"""{"initialState":{"x":{{{value}}},"y":1},"rules":[]}""");
+
+        var edited = original.AddRule(new BuildRuleModel("New", Model(All()), []));
+
+        var (state, _) = new RuleFileLoader(new ExpressionEvaluator()).LoadFromJson(edited.ToJson());
+        Assert.Equal(value, state!.Variables["x"]);
+    }
 }

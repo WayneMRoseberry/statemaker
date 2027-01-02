@@ -242,7 +242,7 @@ Update the file after completing each sub-task, not just after completing an ent
   - [x] 10.6 Update `docs/statemaker-viewer-usage.md`: editing, new variables, saving, the setting, and new entries under Troubleshooting. Write for people who do not know JSON.
   - [x] 10.7 Update `docs/architecture/viewer-architecture.md` (components, endpoints, documents, unsaved changes) and `docs/test/ui-test-design.md` (component tests). Update the descriptions in `README.md` and `docs/README.md` if needed.
   - [x] 10.8 Mark the "Editing" non-goals in the two earlier PRDs as replaced.
-  - [ ] 10.9 Build in Release with `--warnaserror`, and run all tests a last time, including the rich UI tests. (Waits for 11.3 and 11.7. After 11.1, 11.2, 11.4 and 11.6, a full run of the rich tests had 27 failures of 135: 25 because of a mistake in the new test data, which is corrected, and 2 timeouts of 30 seconds on a click, whose cause is not known. All 27 passed when run again. The whole rich suite has not run again since.)
+  - [ ] 10.9 Build in Release with `--warnaserror`, and run all tests a last time, including the rich UI tests. (11.3 stays open, so a run of the unit tests can still fail because of its time check. After 11.1, 11.2, 11.4 and 11.6, a full run of the rich tests had 27 failures of 135: 25 because of a mistake in the new test data, which is corrected, and 2 timeouts of 30 seconds on a click, whose cause is not known. All 27 passed when run again. The whole rich suite has not run again since.)
 
 - [ ] 11.0 Bugs found along the way. Add each bug here when it is found. Finish this task before the last full test run (10.9).
   - [x] 11.1 After loading `src/StateMaker.Tests/sampledata/machine_cart_3options_select_buy_2loopback.json` with **Load Model**, the graph is not centered: it goes far off the right side of the screen. Expected: a graph of this size is fitted and centered (usage guide, "Large State Machines").
@@ -251,7 +251,7 @@ Update the file after completing each sub-task, not just after completing an ent
     - [x] 11.1.2 Write a UI test that loads this file and checks that every state is inside the graph area and that the graph is centered. See it fail for the expected reason. Find out why the existing checks of the automatic fit did not report this.
       - `DrawingTests.WideGraph_OpensWithoutEmptySpaceBesideIt`. It does not check that every state is inside, because of the limit in 26a. Oracle A-20 asks only that the starting state is on the screen, and the exact tests use a chain, which is narrow.
     - [x] 11.1.3 Fix it, and check that large graphs still open at the starting state.
-      - The graph is now centered from top to bottom, and starts at the left edge. The right part is still off the screen, because the zoom stays at 0.25; **Fit** shows all of it. Requirement 26a is changed to match. To fit this whole machine automatically, the limit itself would have to be lower.
+      - The graph is now centered from top to bottom, and starts at the left edge. The right part is still off the screen, because the zoom stays at 0.25; **Fit** shows all of it. Requirement 26a is changed to match. To fit this whole machine automatically, the limit itself would have to be lower. Decided: the limit stays.
   - [x] 11.2 After clicking states, the borders of the other states become blurry. Seen once, with the machine built from `src/StateMaker.Tests/sampledata/build_5actions_5deep.json` and the filter `filter_state_id_s4.json` from the same folder. Expected: every border stays sharp. In the picture, S0 was just clicked and is sharp; S1 to S5 are blurry, including the filter match S4. Lines and text look sharp.
 
     ![S0 is selected and sharp. The borders of S1 to S5 are blurry.](images/bug-11.2-blurry-state-borders.png)
@@ -271,6 +271,7 @@ Update the file after completing each sub-task, not just after completing an ent
       - Measured with a copy of the project that also recorded the waiting times, in 8 runs of the whole unit test project. 5 runs failed. Of 43,752 builds, 8 were over the limit, all with a single state, and none because of the build: the slowest took 75 ms, and five of the 8 took less than 0.3 ms.
       - The idea is right, but it is only one of two causes. The build waited up to 136 ms for a free thread, or the test was woken up to 207 ms after the build was done. `TestBatteryExecutor.Run` counts both as build time.
     - [ ] 11.3.2 Propose a fix, and agree on it before changing the check. Do not just raise the limit or remove the check. Possible fixes: measure only the build itself, or do not run these tests at the same time as others.
+      - Proposed: measure only the build, and if it is over the limit, build up to two more times and fail only if every try is too slow. Left open for now by decision of the user; the check is not changed.
     - [ ] 11.3.3 Fix it, show that the check still fails for a build that is really too slow, and run the whole unit test project at least 20 times without a failure.
   - [x] 11.4 The labels of transitions overlap and cannot be read. Seen with a small machine of 4 states (S0 to S3) whose rules include "Make Var1 True", "Make Var1 false", "Add food" and "remove food". Expected: every label can be read.
 
@@ -302,9 +303,13 @@ Update the file after completing each sub-task, not just after completing an ent
     - [x] 11.6.1 Decide which of the two to show. The states of the machine have the text, so the quotes are what the user gets. Decided: with quotes.
     - [x] 11.6.2 Write a UI test that fails because of it, and fix `formatAttribute` in `viewer.js`.
       - `FilterEditingTests.AttributeWithAList_IsAlwaysShownTheSame`. The list leaves out line breaks and spaces between the parts of the value; see 11.7.
-  - [ ] 11.7 After any edit of a filter, a list or an object in an attribute gets line breaks in the states of the machine. Loaded from a file with `"list": [1,2]`, the states get the text `[1,2]`. After an edit and **Apply**, they get `[`, `1,`, `2` and `]` on separate lines, also if the edit was in another rule. Expected: the text does not change. Found while fixing 11.6.
+  - [x] 11.7 After any edit of a filter, a list or an object in an attribute gets line breaks in the states of the machine. Loaded from a file with `"list": [1,2]`, the states get the text `[1,2]`. After an edit and **Apply**, they get `[`, `1,`, `2` and `]` on separate lines, also if the edit was in another rule. Expected: the text does not change. Found while fixing 11.6.
 
     Cause, from reading the code: `EditableJson.Write` writes the whole filter with indents, and the filter loader of the library uses the text of a list exactly as it is in the file. The console does the same with the saved file, so the viewer and the console agree.
 
-    - [ ] 11.7.1 Decide whether to fix it. Keeping lists and objects on one line in the written filter would be enough, unless the original file had spaces or line breaks in them.
-    - [ ] 11.7.2 Write a test that fails because of it, and fix it.
+    - [x] 11.7.1 Decide whether to fix it. Keeping lists and objects on one line in the written filter would be enough, unless the original file had spaces or line breaks in them. Decided: fix it.
+      - Lists and objects keep the exact text that they have in the file, instead of always being on one line. One line would have changed values that are spread over several lines in the file, as in `filter_attribute_types.json`.
+      - Build files had the same mistake: a list in the initial state is also used as its text, and a condition can compare it. This is fixed as well.
+      - What is left: if a file has the same list twice with different spaces, both get the spaces of the first one after an edit.
+    - [x] 11.7.2 Write a test that fails because of it, and fix it.
+      - `FilterDocumentTests.WithRules_ListOrObject_KeepsItsText` and `BuildDocumentTests.Edit_ListOrObjectInInitialState_KeepsItsText`.
