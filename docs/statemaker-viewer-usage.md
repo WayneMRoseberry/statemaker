@@ -184,7 +184,7 @@ Some conditions and changes cannot be shown as rows, for example `step % 2 == 0`
 ## Reading the Graph
 
 - Each oval is a state, labeled with its state ID. The starting state has a thicker outline.
-- Each arrow is a transition, labeled with the name of its rule.
+- Each arrow is a transition, labeled with the name of its rule. Where lines cross, labels move along their lines so that they do not cover each other. In very crowded graphs, a few can still overlap; drag a state to make room.
 - The line at the bottom shows how many states and transitions are visible.
 
 | To do this | Do this |
@@ -280,7 +280,7 @@ You then choose the file name and location. Firefox and Safari do not let a page
 
 The viewer was tried with 528 states and 992 transitions (`samples/large-build.json`). Drawing a new graph of that size takes a second or two; panning and zooming stay smooth. See [Performance](./architecture/viewer-architecture.md#performance) for the measurements.
 
-A new graph is normally fitted to the screen. If it is so large that its states would be too small to recognize, it opens at the starting state instead, and a note in the corner says "Graph is larger than the screen". The same happens after you change the filter or display mode, or switch views. If the filter hides the starting state, the graph opens at its topmost state. The Rules view opens at the first rule.
+A new graph is normally fitted to the screen. If it is so large that its states would be too small to recognize, it opens at the starting state instead, without empty space beside the graph, and a note in the corner says "Graph is larger than the screen". The same happens after you change the filter or display mode, or switch views. If the filter hides the starting state, the graph opens at its topmost state. The Rules view opens at the first rule.
 
 To see the rest, drag an empty area, zoom out, or click **Fit** to show the whole graph. A very large graph then shows only its shape: states are dots, and a long chain is a single line. Zoom in to see the states again.
 

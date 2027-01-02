@@ -134,6 +134,25 @@ public sealed class TestFiles : IDisposable
             new BuildOutcome(1, 3));
     }
 
+    /// <summary>
+    /// Four states in a diamond, with two transitions between each state and the next. Lines
+    /// cross below the first state and above the last one.
+    /// </summary>
+    public BuildFileData BuildWithCrossingTransitions() =>
+        BuildFileData.Valid(
+            Write("build-crossing.json", """
+                {
+                  "initialState": { "Var1": false, "food": false },
+                  "rules": [
+                    { "name": "Make Var1 True", "condition": "Var1 == false", "transformations": { "Var1": "true" } },
+                    { "name": "Make Var1 false", "condition": "Var1 == false", "transformations": { "Var1": "true" } },
+                    { "name": "Add food", "condition": "food == false", "transformations": { "food": "true" } },
+                    { "name": "remove food", "condition": "food == true", "transformations": { "food": "false" } }
+                  ]
+                }
+                """),
+            new BuildOutcome(4, 8));
+
     public BuildFileData BuildWithoutInitialVariables() =>
         BuildFileData.Valid(Write("build-no-variables.json", """{ "initialState": {}, "rules": [] }"""), new BuildOutcome(1, 0));
 

@@ -212,11 +212,15 @@ Dagre lays the graph out in rows from the starting state down. Two choices keep 
 
 Rules have no connections, so the Rules view uses a plain grid in file order.
 
+**Labels.** Cytoscape.js puts a label at the middle of its line, and two lines that cross can have the same middle. Neither it nor dagre prevents that. After the layout, `placeLabels` moves such a label along its own line, to the first place where it covers no other label and no state. If there is none, it takes the place where the label covers the least. This happens again after the user drags a state. A fifth self-transition of a state, and each one after it, is drawn as a larger loop, because there are only four directions.
+
+**Sharp states.** Cytoscape.js draws states from stored pictures. If it has only one for a smaller zoom, it shows that one enlarged, which is blurry, makes a better one, and draws again. In version 3.35.1, this last step can be missing: when the style of a state changed just before, for example with a click, Cytoscape.js asks for a new drawing while it is drawing, and then forgets what has to be drawn. That empty drawing takes the place of the one with the better pictures. So `drawAgainAtRest` draws the graph once more when nothing was drawn for a quarter of a second.
+
 ### Fitting the Graph to the Screen
 
 There are two ways to fit, and both are in `viewer.js`:
 
-- **`openView`** runs after every drawing. If the whole graph fits at a zoom of `AUTO_FIT_MIN_ZOOM` (0.25) or more, it shows all of it. If not, it uses that zoom, puts the starting state at the top, and shows the note `graph-size-note`.
+- **`openView`** runs after every drawing. If the whole graph fits at a zoom of `AUTO_FIT_MIN_ZOOM` (0.25) or more, it shows all of it. If not, it uses that zoom and shows the note `graph-size-note`. In a direction in which the graph fits at that zoom, it is centered. In the other, the view is at the starting state, but moved so far that no empty space shows beside the graph (`panWithoutEmptySpace`).
 - **`fitToScreen`** runs when the user clicks **Fit**. It always shows the whole graph and hides the note. Cytoscape.js does not zoom out past its `minZoom`, normally `MIN_ZOOM` (0.05), so both ways lower it when the whole graph needs less.
 
 The note is not in the message area, because a message there makes the graph area smaller.
@@ -248,6 +252,7 @@ The server uses the standard .NET logging, and shows its entries in the console.
 |------|----------|
 | `nodes` | `id`, `kind` (`state` or `rule`), `label`, `x` and `y` of the center, `width`, `height`, `isStart`, `hasRedBorder`, `hasBoldLabel`, `isSelected` |
 | `edges` | `id`, `source`, `target`, `label` |
+| `labels` | The places of the labels of `edges`: `edgeId`, `x` and `y` of the center, `width`, `height` |
 | `view` | `zoom`, `panX`, `panY`, `isIdle` |
 
 - **What is drawn.** The values come from the graph library's elements and their current styles, and not from the server's answer or CSS classes. Otherwise a test could not find a drawing fault. Elements that are not visible are left out. If a color or border in `graphStyle` changes, change the hook too.

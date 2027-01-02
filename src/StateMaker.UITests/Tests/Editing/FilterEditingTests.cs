@@ -195,6 +195,29 @@ public class FilterEditingTests : ViewerUITest
         });
 
     [Fact]
+    public Task AttributeWithAList_IsAlwaysShownTheSame() =>
+        RunAsync("A user sees an attribute with a list as its value in the same way before and after editing its rule", async () =>
+        {
+            const string AfterLoading = "ui equals alerts1 statelist=\"[1,2]\", object=\"{\\\"a\\\":1}\"";
+            using var files = new TestFiles();
+            await BuildSimpleMachineAsync();
+            await Dialog.OpenAsync();
+            await Dialog.ChooseFileAsync(files.Write("list.json",
+                """{ "filters": [ { "condition": "ui == 'alerts'", "attributes": { "list": [1,2], "object": {"a":1} } } ] }"""));
+            await AssertRulesAsync(AfterLoading);
+
+            await Editor.ClickRuleButtonAsync("Edit", 1);
+            await Editor.SetValueAsync("blueai");
+            await Editor.OkAsync();
+            await AssertRulesAsync(AfterLoading.Replace("alerts1 state", "blueaicount unknown", StringComparison.Ordinal));
+
+            await Dialog.ClickApplyAsync();
+            await AssertMatchesAsync("S1");
+            await Dialog.OpenAsync();
+            await AssertRulesAsync(AfterLoading.Replace("alerts", "blueai", StringComparison.Ordinal));
+        });
+
+    [Fact]
     public Task RuleThatWasOnlyLookedAt_IsNotEdited() =>
         RunAsync("A user who opens a filter rule and changes nothing still sees its count, and keeps what cannot be edited", async () =>
         {

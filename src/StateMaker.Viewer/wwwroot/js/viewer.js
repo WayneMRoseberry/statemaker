@@ -20,8 +20,13 @@
   // Below MIN_ZOOM, states and lines are drawn at least this thick, in pixels on the screen.
   const FAR_NODE_SIZE = 3;
   const FAR_LINE_WIDTH = 1.5;
+  // How long nothing was drawn before the graph is drawn once more; see drawAgainAtRest.
+  const DRAW_AGAIN_DELAY_MS = 250;
   // Directions for the 1st, 2nd, ... self-loop on a state: right, left, lower right, lower left.
+  // Further ones go around these, each time larger by LOOP_SIZE_STEP.
   const LOOP_DIRECTIONS = ['90deg', '-90deg', '135deg', '-135deg'];
+  const LOOP_SIZE = 50;
+  const LOOP_SIZE_STEP = 45;
   const ZOOM_STEP = 1.25;
   // Largest JPG to save. Past the side limit, browsers return an empty image without an error.
   // The pixel limit is far below what browsers allow: images of 63 million pixels and more
@@ -54,6 +59,13 @@
   let ruleList = null;
   // The same for the rules on the Filter screen.
   let filterRuleList = null;
+
+  // What boundingBox needs to measure only the label of an arrow.
+  const LABEL_ONLY = { includeNodes: false, includeEdges: false, includeOverlays: false };
+
+  // See drawAgainAtRest.
+  let drawAgainTimer = null;
+  let isDrawingAgain = false;
 
   // Styles. Classes such as "emphasized" and "selected" are added by later features,
   // so all node styling lives here in one place.
@@ -128,7 +140,10 @@
         'text-background-opacity': 0.85,
         'text-background-padding': 2,
         'text-wrap': 'wrap',
-        'text-max-width': 160
+        'text-max-width': 160,
+        // See placeLabels.
+        'text-margin-x': 'data(labelX)',
+        'text-margin-y': 'data(labelY)'
       }
     },
     {
@@ -139,7 +154,7 @@
       style: {
         'loop-direction': (ele) => ele.data('loopDirection'),
         'loop-sweep': '-30deg',
-        'control-point-step-size': 50
+        'control-point-step-size': 'data(loopSize)'
       }
     },
     {
@@ -218,11 +233,12 @@
 
     const loopCounts = new Map();
     const edges = graph.transitions.map((t) => {
-      const data = { id: t.id, source: t.source, target: t.target, label: t.ruleName };
+      const data = { id: t.id, source: t.source, target: t.target, label: t.ruleName, labelX: 0, labelY: 0 };
       if (t.source === t.target) {
         const index = loopCounts.get(t.source) || 0;
         loopCounts.set(t.source, index + 1);
         data.loopDirection = LOOP_DIRECTIONS[index % LOOP_DIRECTIONS.length];
+        data.loopSize = LOOP_SIZE + LOOP_SIZE_STEP * Math.floor(index / LOOP_DIRECTIONS.length);
         return { group: 'edges', data, classes: 'loop' };
       }
       const isSingle = pairCounts.get(pairKey(t.source, t.target)) === 1;
@@ -295,6 +311,124 @@
         edge.toggleClass('routed', bends);
       });
     });
+  }
+
+  // The points at which a label can be on its line, as parts of the line's length, best first.
+  // Not at the ends, where the arrows are.
+  const LABEL_PLACES = [0.5, 0.45, 0.55, 0.4, 0.6, 0.35, 0.65, 0.3, 0.7, 0.25, 0.75, 0.2, 0.8];
+
+  // Cytoscape puts a label at the middle of its line, also where another label already is. This
+  // moves such a label along its own line, to the first place where it covers no other label and
+  // no state. If there is none, to the place where it covers the least.
+  function placeLabels() {
+    const edges = cy.edges().filter((edge) => edge.data('label'));
+    // Measured in the middle of the line, where Cytoscape puts them.
+    cy.batch(() => edges.forEach((edge) => edge.data({ labelX: 0, labelY: 0 })));
+    const labels = edges.map((edge) => ({ edge, box: edge.boundingBox(LABEL_ONLY) }));
+
+    const taken = createBoxIndex();
+    cy.nodes().forEach((node) => taken.add(node.boundingBox({ includeLabels: false, includeOverlays: false })));
+    const all = createBoxIndex();
+    labels.forEach(({ box }) => all.add(box));
+    // Labels that are in nobody's way stay, and the others go around them.
+    const inTheWay = labels.filter(({ box }) => {
+      const isFree = taken.covered(box) === 0 && all.covered(box) <= box.w * box.h + 1;
+      return !isFree;
+    });
+    const moving = new Set(inTheWay);
+    labels.filter((label) => !moving.has(label)).forEach(({ box }) => taken.add(box));
+
+    cy.batch(() => inTheWay.forEach(({ edge, box }) => {
+      const line = linePoints(edge);
+      const middle = edge.midpoint();
+      let best = null;
+      for (const place of LABEL_PLACES) {
+        const point = place === 0.5 ? middle : pointOnLine(line, place);
+        const x = point.x - middle.x;
+        const y = point.y - middle.y;
+        const moved = { x1: box.x1 + x, x2: box.x2 + x, y1: box.y1 + y, y2: box.y2 + y };
+        const covered = taken.covered(moved);
+        if (!best || covered < best.covered) {
+          best = { x, y, moved, covered };
+        }
+        if (covered === 0) {
+          break;
+        }
+      }
+      taken.add(best.moved);
+      edge.data({ labelX: best.x, labelY: best.y });
+    }));
+  }
+
+  // Finds the boxes near a box quickly. covered() is the area of a box that others cover, and
+  // counts an area twice if two boxes cover it.
+  function createBoxIndex() {
+    const CELL = 200;
+    const cells = new Map();
+    const forCells = (box, action) => {
+      for (let i = Math.floor(box.x1 / CELL); i <= Math.floor(box.x2 / CELL); i++) {
+        for (let j = Math.floor(box.y1 / CELL); j <= Math.floor(box.y2 / CELL); j++) {
+          action(`${i},${j}`);
+        }
+      }
+    };
+    return {
+      add: (box) => forCells(box, (key) => {
+        if (!cells.has(key)) {
+          cells.set(key, []);
+        }
+        cells.get(key).push(box);
+      }),
+      covered: (box) => {
+        const near = new Set();
+        forCells(box, (key) => (cells.get(key) || []).forEach((other) => near.add(other)));
+        let area = 0;
+        for (const other of near) {
+          area += Math.max(0, Math.min(box.x2, other.x2) - Math.max(box.x1, other.x1))
+            * Math.max(0, Math.min(box.y2, other.y2) - Math.max(box.y1, other.y1));
+        }
+        return area;
+      }
+    };
+  }
+
+  // Points along the line of an edge. Cytoscape draws a curve for each control point, and the
+  // curves meet halfway between two control points.
+  function linePoints(edge) {
+    const STEPS = 12;
+    const controls = edge.controlPoints() || [];
+    const points = [edge.sourceEndpoint()];
+    controls.forEach((control, i) => {
+      const from = points[points.length - 1];
+      const next = controls[i + 1];
+      const to = next ? { x: (control.x + next.x) / 2, y: (control.y + next.y) / 2 } : edge.targetEndpoint();
+      for (let step = 1; step <= STEPS; step++) {
+        const t = step / STEPS;
+        const along = (axis) => (1 - t) ** 2 * from[axis] + 2 * t * (1 - t) * control[axis] + t ** 2 * to[axis];
+        points.push({ x: along('x'), y: along('y') });
+      }
+    });
+    if (controls.length === 0) {
+      points.push(edge.targetEndpoint());
+    }
+    return points;
+  }
+
+  // The point at a part of the length of a line, from 0 (its start) to 1 (its end).
+  function pointOnLine(points, part) {
+    const lengths = points.slice(1).map((p, i) => Math.hypot(p.x - points[i].x, p.y - points[i].y));
+    let rest = part * lengths.reduce((sum, length) => sum + length, 0);
+    for (let i = 0; i < lengths.length; i++) {
+      if (rest <= lengths[i] && lengths[i] > 0) {
+        const t = rest / lengths[i];
+        return {
+          x: points[i].x + t * (points[i + 1].x - points[i].x),
+          y: points[i].y + t * (points[i + 1].y - points[i].y)
+        };
+      }
+      rest -= lengths[i];
+    }
+    return points[points.length - 1];
   }
 
   function setPlaceholder(text) {
@@ -498,6 +632,7 @@
     } else if (!keepLayout) {
       cy.layout(layoutOptions).run();
       applyEdgeRoutes();
+      placeLabels();
     }
     if (!keepViewport) {
       openView();
@@ -511,15 +646,27 @@
       return;
     }
     allowZoomThatFits();
+    const zoom = AUTO_FIT_MIN_ZOOM;
+    const box = cy.elements().boundingBox();
     const first = firstNode();
     cy.viewport({
-      zoom: AUTO_FIT_MIN_ZOOM,
+      zoom,
       pan: {
-        x: cy.width() / 2 - first.position('x') * AUTO_FIT_MIN_ZOOM,
-        y: FIT_PADDING - (first.position('y') - first.outerHeight() / 2) * AUTO_FIT_MIN_ZOOM
+        x: panWithoutEmptySpace(box.x1 * zoom, box.x2 * zoom, cy.width(),
+          cy.width() / 2 - first.position('x') * zoom),
+        y: panWithoutEmptySpace(box.y1 * zoom, box.y2 * zoom, cy.height(),
+          FIT_PADDING - (first.position('y') - first.outerHeight() / 2) * zoom)
       }
     });
     setSizeNoteVisible(true);
+  }
+
+  // Where to put a graph that goes from start to end in one direction. If it fits, in the middle.
+  // Otherwise as close to the wanted place as possible without empty space beside the graph.
+  function panWithoutEmptySpace(start, end, areaSize, wanted) {
+    const atStart = FIT_PADDING - start;
+    const atEnd = areaSize - FIT_PADDING - end;
+    return atStart <= atEnd ? (atStart + atEnd) / 2 : Math.max(atEnd, Math.min(atStart, wanted));
   }
 
   // The start state or the first rule. If the start state is hidden, the topmost state, and
@@ -559,6 +706,22 @@
       cy.zoom(FIT_MAX_ZOOM);
       cy.center();
     }
+  }
+
+  // Draws the graph once more when drawing has come to rest. Cytoscape draws states from stored
+  // pictures. If it has only a small one, it shows that one enlarged, which is blurry, until it
+  // has made a better one. When the style of a state changed just before, Cytoscape sometimes
+  // does not draw again after that, and the states stay blurry.
+  function drawAgainAtRest() {
+    if (isDrawingAgain) {
+      isDrawingAgain = false;
+      return;
+    }
+    clearTimeout(drawAgainTimer);
+    drawAgainTimer = setTimeout(() => {
+      isDrawingAgain = true;
+      cy.forceRender();
+    }, DRAW_AGAIN_DELAY_MS);
   }
 
   // Below MIN_ZOOM, a very large graph would be too thin to see. This draws its shape again on
@@ -1038,15 +1201,35 @@
     return {
       model: rule.editing.rule,
       conditionText: rule.editing.conditionText,
-      attributes: Object.entries(rule.attributes).map(([name, value]) => [name, formatValue(value).text]),
+      attributes: Object.entries(rule.attributes).map(([name, value]) =>
+        [name, formatValue(typeof value === 'string' ? withoutJsonLayout(value) : value).text]),
       count: currentGraph.filterNotAppliedReason ? null : rule.matchCount
     };
   }
 
-  // What the list shows for an attribute that was just edited.
+  // What the list shows for an attribute that was just edited. A list or an object is shown as
+  // text, because that is what the states of the machine get.
   function formatAttribute({ name, value, otherJson }) {
-    const text = value && value.kind === 'Text' ? JSON.stringify(value.content) : (value && value.content) || otherJson;
-    return [name, text];
+    if (value) {
+      return [name, value.kind === 'Text' ? JSON.stringify(value.content) : value.content];
+    }
+    return [name, isListOrObject(otherJson) ? JSON.stringify(withoutJsonLayout(otherJson)) : otherJson];
+  }
+
+  const isListOrObject = (json) => /^\s*[[{]/.test(json);
+
+  // The server sends a list or an object as its text in the file, with the line breaks and
+  // spaces between its parts. Leaves these out, so that it always looks the same in the list.
+  function withoutJsonLayout(text) {
+    if (!isListOrObject(text)) {
+      return text;
+    }
+    try {
+      JSON.parse(text);
+    } catch {
+      return text;
+    }
+    return text.replace(/("(?:[^"\\]|\\.)*")|\s+/g, '$1');
   }
 
   // The content of a rule in the list. Everything is inserted as text, never as HTML.
@@ -1649,6 +1832,12 @@
     return ele.style('label').replace(/\u200b/g, '');
   }
 
+  // The center and the size of an arrow's label on the page.
+  function drawnLabelBox(edge, area) {
+    const box = edge.renderedBoundingBox(LABEL_ONLY);
+    return { edgeId: edge.id(), x: area.left + (box.x1 + box.x2) / 2, y: area.top + (box.y1 + box.y2) / 2, width: box.w, height: box.h };
+  }
+
   // Returns what is drawn, for UI tests; the page itself does not use it. Everything comes from
   // the drawn elements and their styles, and not from the server's answer or from CSS classes,
   // so that tests can find drawing faults. Returns only copies, so a caller cannot change the page.
@@ -1684,8 +1873,9 @@
       target: e.target().id(),
       label: drawnLabel(e)
     }));
+    const labels = cy.edges().filter((e) => isDrawn(e) && drawnLabel(e)).map((e) => drawnLabelBox(e, area));
     const pan = cy.pan();
-    return { nodes, edges, view: { zoom: cy.zoom(), panX: pan.x, panY: pan.y, isIdle: isIdle() } };
+    return { nodes, edges, labels, view: { zoom: cy.zoom(), panX: pan.x, panY: pan.y, isIdle: isIdle() } };
   }
 
   function init() {
@@ -1703,6 +1893,8 @@
 
     // After each time that Cytoscape has drawn.
     cy.on('render', drawFarView);
+    cy.on('render', drawAgainAtRest);
+    cy.on('dragfree', 'node', placeLabels);
 
     const onClick = (id, handler) => document.getElementById(id).addEventListener('click', handler);
     onClick('menu-load-model', () => chooseFile('model-file-input', 'Load Model'));
